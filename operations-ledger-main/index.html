@@ -2901,9 +2901,20 @@ async function callVoice(blob, payload) {
     body: JSON.stringify({ audio, mimeType: blob.type || 'audio/webm', ...payload }),
   });
   let data;
-  try { data = await res.json(); } catch { throw new Error('The voice service returned an unexpected response.'); }
-  if (!res.ok) throw new Error(data.error || ('Voice service error (' + res.status + ').'));
+  try { data = await res.json(); }
+  catch {
+    if (!res.ok) throw new Error(voiceApiError(res.status));
+    throw new Error('The voice service returned an unexpected response.');
+  }
+  if (!res.ok) throw new Error(voiceApiError(res.status, data.error));
   return data;
+}
+
+function voiceApiError(status, detail) {
+  if (status === 404 || status === 501) {
+    return 'Voice API is unavailable. Run the app with `vercel dev --local`; a static server cannot handle /api routes.';
+  }
+  return detail || ('Voice service error (' + status + ').');
 }
 
 function handleDictation(button) {
@@ -3024,70 +3035,123 @@ function applyVoiceAction(action, transcript) {
   toast(action.summary || 'Done.', null);
 }
 
-/* ───────────────────────── VOICE CHAT (Sarvam live transcription) ─────────────────────────
-   A mic opens this modal → streams mic audio to /api/realtime (Sarvam Saaras v4 realtime
-   bridge, key server-side) → shows live captions → you edit the text → act on it:
-     mode 'assistant' → run it as a command (reuses applyVoiceAction)
-     mode 'dictate'   → insert the text into a target field. */
-const VC_WORKLET = `class PcmCapture extends AudioWorkletProcessor{constructor(){super();this.buf=new Float32Array(4096);this.n=0}process(inputs){const ch=inputs[0]&&inputs[0][0];if(ch){let i=0;while(i<ch.length){const k=Math.min(ch.length-i,4096-this.n);this.buf.set(ch.subarray(i,i+k),this.n);this.n+=k;i+=k;if(this.n===4096){this.port.postMessage(this.buf,[this.buf.buffer]);this.buf=new Float32Array(4096);this.n=0}}}return true}}registerProcessor('pcm-capture',PcmCapture);`;
-let _vcWorkletURL = null;
-function vcWorkletURL() { if (!_vcWorkletURL) _vcWorkletURL = URL.createObjectURL(new Blob([VC_WORKLET], { type: 'application/javascript' })); return _vcWorkletURL; }
-function vcResampler(inRate) {
-  const ratio = inRate / 16000; let pos = 0;
-  return input => {
-    const n = input.length, out = new Int16Array(Math.max(0, Math.ceil((n - pos) / ratio))); let k = 0;
-    while (pos < n && k < out.length) {
-      const idx = Math.floor(pos), frac = pos - idx, a = input[idx], b = idx + 1 < n ? input[idx + 1] : a;
-      let s = a + (b - a) * frac; s = s < -1 ? -1 : s > 1 ? 1 : s; out[k++] = s < 0 ? s * 32768 : s * 32767; pos += ratio;
-    }
-    pos -= n; return k === out.length ? out : out.subarray(0, k);
-  };
-}
-function vcB64(int16) {
-  const bytes = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
-  let binary = ''; const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + step, bytes.length)));
-  return btoa(binary);
-}
-
+/* ───────────────────────── VOICE CHAT (browser speech recognition) ─────────────────────────
+   Live recognition stays in the browser. The optional Whisper fallback uploads a recording
+   only after the user explicitly starts and stops that fallback recording. */
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let vc = null;
 function vcStatus(text, cls) { const el = document.getElementById('vcStatus'); if (el) { el.textContent = text; el.className = 'vc-status ' + (cls || ''); } }
-function vcStopCapture() {
-  if (!vc) return;
-  vc.recording = false;
-  try { if (vc.ws && vc.ws.readyState === WebSocket.OPEN) vc.ws.send('{"event":"end"}'); } catch {}
-  try { if (vc.ws) vc.ws.close(); } catch {}
-  try { if (vc.node) vc.node.disconnect(); } catch {}
-  try { if (vc.stream) vc.stream.getTracks().forEach(t => t.stop()); } catch {}
-  try { if (vc.audioCtx && vc.audioCtx.state !== 'closed') vc.audioCtx.close(); } catch {}
-  vc.ws = vc.node = vc.stream = vc.audioCtx = null;
+function vcSetMicRecording(recording) {
   const mic = document.getElementById('vcMic'); if (mic) mic.classList.remove('recording');
+  if (recording && mic) mic.classList.add('recording');
+  const stop = document.getElementById('vcStop');
+  if (stop) stop.disabled = !recording;
+}
+function vcStopCapture(message) {
+  if (!vc) return;
+  vc.manualStop = true;
+  vc.stopMessage = message || 'Stopped. Your transcript is kept; tap the microphone to resume.';
+  if (vc.recognition && (vc.listening || vc.starting)) {
+    vcStatus('Stopping listening…', 'warn');
+    try { vc.recognition.stop(); }
+    catch {
+      vc.listening = false;
+      vc.starting = false;
+      vcSetMicRecording(false);
+      if (vc.fallbackPending) {
+        vc.fallbackPending = false;
+        vcStartWhisperRecording(vc);
+      } else {
+        vcStatus(vc.stopMessage, '');
+        if (vc.doneRequested) {
+          vc.doneRequested = false;
+          vcDone();
+        }
+      }
+    }
+  } else {
+    vc.manualStop = false;
+    vcSetMicRecording(false);
+    vcStatus(vc.stopMessage, '');
+  }
+}
+function vcAbortRecognition(session) {
+  if (!session || !session.recognition) return;
+  try { session.recognition.abort(); } catch {}
+  session.listening = false;
+  session.starting = false;
+}
+function vcCancelWhisperFallback(session) {
+  if (!session) return;
+  session.fallbackCancelled = true;
+  if (session.fallbackRecorder && session.fallbackRecorder.state !== 'inactive') {
+    try { session.fallbackRecorder.stop(); } catch {}
+  }
+  if (session.fallbackStream) session.fallbackStream.getTracks().forEach(t => t.stop());
+  session.fallbackRecorder = null;
+  session.fallbackStream = null;
+  const button = document.getElementById('vcWhisper');
+  if (button) { button.textContent = 'Record with Whisper fallback'; button.classList.remove('recording'); }
+  const cancel = document.getElementById('vcWhisperCancel');
+  if (cancel) cancel.hidden = true;
 }
 function closeVoiceChat() {
-  if (vc) { vcStopCapture(); vc = null; }
+  if (vc) {
+    vc.closing = true;
+    vcAbortRecognition(vc);
+    vcCancelWhisperFallback(vc);
+    vc = null;
+  }
   const r = document.getElementById('voiceRoot'); if (r) r.innerHTML = '';
 }
 function openVoiceChat(mode, targetId) {
   closeVoiceChat();
-  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast('Voice capture is not supported in this browser.', 'error'); return; }
-  vc = { mode, targetId: targetId || null, ws: null, audioCtx: null, stream: null, node: null, resampler: null, backlog: [], recording: false, reconnected: false };
   const assistant = mode === 'assistant';
   const prefill = targetId && document.getElementById(targetId) ? document.getElementById(targetId).value : '';
+  vc = {
+    mode, targetId: targetId || null, prefill, language: 'en-IN',
+    recognition: null, listening: false, starting: false, manualStop: false,
+    sessionFinals: new Set(), fallbackRecorder: null, fallbackStream: null,
+    fallbackCancelled: false, fallbackPending: false, doneRequested: false, closing: false,
+  };
   const root = document.getElementById('voiceRoot');
   root.innerHTML = `
     <div class="modal-overlay" id="vcOverlay"><div class="modal" role="dialog" aria-modal="true" style="max-width:600px;">
       <div class="modal-head">
-        <div><div class="modal-eyebrow">${assistant ? 'Assistant' : 'Dictation'} · Sarvam live</div><div class="modal-title">${assistant ? 'Voice Assistant' : 'Voice Dictation'}</div></div>
+        <div><div class="modal-eyebrow">${assistant ? 'Assistant' : 'Dictation'} · Browser speech</div><div class="modal-title">${assistant ? 'Voice Assistant' : 'Voice Dictation'}</div></div>
         <button class="modal-close" id="vcClose" aria-label="Close">${ICONS.close}</button>
       </div>
       <div class="modal-body">
         <div style="font-size:12px;color:var(--ink-3);line-height:1.5;">${assistant ? 'Speak a command — e.g. “add AI project for Forest Dept, 5 lakh, follow up next week” or “mark proposal done for SECR”. Review &amp; edit below, then run it.' : 'Speak — your words appear below as you talk. Review &amp; edit, then insert.'}</div>
-        <div class="vc-status" id="vcStatus">Starting microphone…</div>
-        <div class="vc-live" id="vcLive"></div>
+        <div class="vc-status" id="vcStatus" role="status" aria-live="polite">Ready to listen.</div>
+        <div class="label-row">
+          <label class="field-label" for="vcLanguage">Recognition language</label>
+          <select class="field-select" id="vcLanguage">
+            <option value="en-IN">English (India)</option>
+            <option value="hi-IN">Hindi</option>
+          </select>
+        </div>
+        <div class="vc-live" id="vcLive" aria-live="polite"></div>
         <div>
-          <div class="label-row"><label class="field-label" for="vcText">Transcript (editable)</label><button type="button" class="mic-btn" id="vcMic" title="Stop / resume">🎤</button></div>
+          <div class="label-row">
+            <label class="field-label" for="vcText">Transcript (editable)</label>
+            <button type="button" class="mic-btn" id="vcMic" title="Start or stop listening" aria-label="Start listening">🎤</button>
+          </div>
           <textarea class="field-textarea" id="vcText" style="min-height:90px;" placeholder="Your speech appears here…">${escapeHtml(prefill)}</textarea>
         </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn-secondary" id="vcStop" disabled>Stop listening</button>
+          <button type="button" class="btn-ghost" id="vcClear">Clear transcript</button>
+          <button type="button" class="btn-ghost" id="vcReset">Reset</button>
+        </div>
+        <div style="border-top:1px solid var(--line-soft);padding-top:10px;">
+          <div style="font-size:11px;color:var(--ink-3);line-height:1.5;margin-bottom:7px;">If browser recognition is unavailable or not working, you can explicitly use Whisper. The recording is uploaded to the configured transcription provider when you stop it.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" id="vcWhisper">Record with Whisper fallback</button>
+            <button type="button" class="btn-ghost" id="vcWhisperCancel" hidden>Cancel recording</button>
+          </div>
+        </div>
+        <div style="font-size:11px;color:var(--ink-4);line-height:1.5;">Browser recognition is best supported in Chrome and may use a remote browser-managed service. Use HTTPS or localhost and allow microphone access.</div>
       </div>
       <div class="modal-foot">
         <button class="btn-ghost" id="vcCancel">Cancel</button>
@@ -3099,80 +3163,283 @@ function openVoiceChat(mode, targetId) {
   $('vcCancel').addEventListener('click', closeVoiceChat);
   $('vcOverlay').addEventListener('click', e => { if (e.target.id === 'vcOverlay') closeVoiceChat(); });
   $('vcMic').addEventListener('click', () => {
-    if (vc && vc.recording) { vcStopCapture(); vcStatus('Stopped. Edit the text, or tap the mic to speak again.', ''); }
-    else { vcStartCapture(); }
+    if (!vc) return;
+    if (vc.listening || vc.starting) vcStopCapture();
+    else vcStartCapture();
+  });
+  $('vcStop').addEventListener('click', () => vcStopCapture());
+  $('vcLanguage').addEventListener('change', e => {
+    if (!vc) return;
+    vc.language = e.target.value;
+    if (vc.recognition) vc.recognition.lang = vc.language;
+    const languageName = vc.language === 'hi-IN' ? 'Hindi' : 'English (India)';
+    if (vc.listening || vc.starting) vcStopCapture(`Language changed to ${languageName}. Tap the microphone to continue.`);
+    else vcStatus(`Language set to ${languageName}. Tap the microphone to listen.`, 'ok');
+  });
+  $('vcClear').addEventListener('click', () => {
+    const ta = $('vcText'); if (ta) ta.value = '';
+    vcShowPartial('');
+    if (vc) vcStatus('Transcript cleared.', '');
+  });
+  $('vcReset').addEventListener('click', () => {
+    if (!vc) return;
+    const session = vc;
+    if (session.listening || session.starting) vcStopCapture('Transcript reset. Tap the microphone to listen again.');
+    vcCancelWhisperFallback(session);
+    const ta = $('vcText'); if (ta) ta.value = session.prefill;
+    vcShowPartial('');
+    session.language = 'en-IN';
+    const language = $('vcLanguage'); if (language) language.value = session.language;
+    if (session.recognition) session.recognition.lang = session.language;
+    vcStatus('Transcript reset to its starting text and English (India).', '');
+  });
+  $('vcWhisper').addEventListener('click', () => {
+    if (vc && vc.fallbackRecorder) {
+      vcStatus('Sending recording to the configured transcription provider…', 'warn');
+      try { vc.fallbackRecorder.stop(); } catch (e) { vcStatus('Could not stop the fallback recording: ' + e.message, 'bad'); }
+    } else {
+      vcStartWhisperFallback();
+    }
+  });
+  $('vcWhisperCancel').addEventListener('click', () => {
+    if (!vc) return;
+    vcCancelWhisperFallback(vc);
+    vcStatus('Whisper fallback recording cancelled; no audio was uploaded.', '');
   });
   $('vcDone').addEventListener('click', vcDone);
-  vcStartCapture();
+  if (typeof SpeechRecognition !== 'function') {
+    vcStatus('Browser speech recognition is not supported here. Use the explicit Whisper fallback or try Chrome.', 'bad');
+  }
 }
 function vcAppendFinal(text) {
-  if (!text) return;
+  const finalText = String(text || '').trim();
+  if (!finalText) return;
   const ta = document.getElementById('vcText'); if (!ta) return;
-  ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + text.trim();
+  ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + finalText;
   const live = document.getElementById('vcLive'); if (live) live.textContent = '';
   ta.scrollTop = ta.scrollHeight;
 }
 function vcShowPartial(text) { const live = document.getElementById('vcLive'); if (live) live.textContent = text || ''; }
-function vcConnect() {
-  if (!vc) return;
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  let ws;
-  try { ws = new WebSocket(`${proto}://${location.host}/api/realtime?language_code=auto`); }
-  catch (e) { vcStatus('Could not start live transcription: ' + e.message, 'bad'); return; }
-  vc.ws = ws; ws._ready = false;
-  vcStatus('Connecting to live transcription…', 'warn');
-  ws.onmessage = e => {
-    let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.event === 'proxy.ready') { ws._ready = true; vcStatus('Listening… speak now.', 'ok'); for (const b of vc.backlog) { try { ws.send(b); } catch {} } vc.backlog = []; return; }
-    if (m.event === 'transcript.partial') vcShowPartial(m.text || '');
-    else if (m.event === 'transcript.final') vcAppendFinal(m.text || '');
-    else if (m.event === 'proxy.error' || m.event === 'error') { if (m.fatal || m.is_fatal) vcStatus('Transcription error: ' + (m.message || m.code || 'unknown'), 'bad'); }
+function vcRecognitionError(error) {
+  const messages = {
+    'not-allowed': 'Microphone permission was denied. Allow microphone access in browser settings and try again.',
+    'service-not-allowed': 'The browser speech recognition service is unavailable or blocked. Try Chrome or use the explicit Whisper fallback.',
+    'audio-capture': 'No usable microphone was found. Check that a microphone is connected and available.',
+    'no-speech': 'No speech detected. Tap the microphone to try again.',
+    'network': 'The browser recognition service reported a network error. Check your connection or use the explicit Whisper fallback.',
+    'language-not-supported': 'This browser recognition service does not support the selected language.',
+    'aborted': 'Recognition was interrupted.',
   };
-  ws.onerror = () => {};
-  ws.onclose = () => {
-    if (vc && vc.recording && vc.ws === ws && !vc.reconnected) { vc.reconnected = true; vcStatus('Reconnecting…', 'warn'); setTimeout(() => { if (vc && vc.recording) vcConnect(); }, 800); }
-  };
+  return messages[error] || `Speech recognition failed (${error || 'unknown error'}). Try again or use the explicit Whisper fallback.`;
 }
-function vcSend(b64) {
+function vcStartCapture() {
   if (!vc) return;
-  const m = JSON.stringify({ event: 'audio_input', audio: b64 });
-  if (vc.ws && vc.ws._ready && vc.ws.readyState === WebSocket.OPEN) vc.ws.send(m);
-  else { vc.backlog.push(m); if (vc.backlog.length > 400) vc.backlog.shift(); }
-}
-async function vcStartCapture() {
-  if (!vc) return;
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) { vcStatus('Your browser does not support audio capture.', 'bad'); return; }
-  const mic = document.getElementById('vcMic'); if (mic) mic.classList.add('recording');
-  if (!vc.stream) {
-    try { vc.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-    catch { vcStatus('Microphone permission denied.', 'bad'); if (mic) mic.classList.remove('recording'); return; }
+  if (typeof SpeechRecognition !== 'function') {
+    vcStatus('Browser speech recognition is not supported. Use the explicit Whisper fallback or try Chrome.', 'bad');
+    return;
   }
-  vc.audioCtx = new AC();
-  vc.resampler = vcResampler(vc.audioCtx.sampleRate);
-  vc.reconnected = false;
-  vcConnect();
-  const src = vc.audioCtx.createMediaStreamSource(vc.stream);
+  if (vc.listening || vc.starting) return;
+  if (vc.fallbackStarting || vc.fallbackRecorder || vc.fallbackPending) {
+    vcStatus('Stop or cancel the Whisper fallback before starting browser recognition.', 'warn');
+    return;
+  }
+  if (!vc.recognition) {
+    try {
+      const session = vc;
+      const recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      recognition.lang = session.language;
+      recognition.onstart = () => {
+        if (vc !== session) return;
+        session.starting = false;
+        session.listening = true;
+        session.manualStop = false;
+        session.errorMessage = '';
+        vcSetMicRecording(true);
+        vcStatus(`Listening in ${session.language === 'hi-IN' ? 'Hindi' : 'English (India)'}…`, 'ok');
+      };
+      recognition.onresult = event => {
+        if (vc !== session) return;
+        let interim = '';
+        for (let i = 0; i < event.results.length; i++) {
+          const result = event.results[i];
+          const transcript = result && result[0] ? result[0].transcript : '';
+          if (result.isFinal) {
+            if (i >= event.resultIndex && !session.sessionFinals.has(i)) {
+              session.sessionFinals.add(i);
+              vcAppendFinal(transcript);
+            }
+          } else {
+            interim += transcript;
+          }
+        }
+        vcShowPartial(interim);
+      };
+      recognition.onerror = event => {
+        if (vc !== session) return;
+        const message = vcRecognitionError(event.error);
+        session.errorMessage = message;
+        if (event.error !== 'aborted') vcStatus(message, event.error === 'no-speech' ? 'warn' : 'bad');
+      };
+      recognition.onend = () => {
+        if (vc !== session) return;
+        session.listening = false;
+        session.starting = false;
+        vcSetMicRecording(false);
+        vcShowPartial('');
+        if (session.fallbackPending) {
+          session.fallbackPending = false;
+          vcStartWhisperRecording(session);
+          return;
+        }
+        if (session.manualStop) {
+          session.manualStop = false;
+          vcStatus(session.stopMessage, '');
+        } else if (session.errorMessage) {
+          vcStatus(session.errorMessage, session.errorMessage.indexOf('No speech detected') === 0 ? 'warn' : 'bad');
+        } else {
+          vcStatus('Recognition ended. Your transcript is kept; tap the microphone to resume.', 'warn');
+        }
+        if (session.doneRequested) {
+          session.doneRequested = false;
+          vcDone();
+        }
+      };
+      session.recognition = recognition;
+    } catch (e) {
+      vcStatus('Could not initialize browser speech recognition: ' + e.message, 'bad');
+      return;
+    }
+  }
+  vc.recognition.lang = vc.language;
+  vc.sessionFinals = new Set();
+  vc.manualStop = false;
+  vc.errorMessage = '';
+  vc.starting = true;
+  vcStatus('Requesting microphone access…', 'warn');
+  try { vc.recognition.start(); }
+  catch (e) {
+    vc.starting = false;
+    vcSetMicRecording(false);
+    vcStatus(e.name === 'NotAllowedError'
+      ? 'Microphone permission was denied. Allow access in browser settings and try again.'
+      : 'Could not start speech recognition: ' + e.message, 'bad');
+  }
+}
+async function vcStartWhisperFallback() {
+  if (!vc) return;
+  if (vc.fallbackPending) {
+    vcStatus('The Whisper transcription is still in progress.', 'warn');
+    return;
+  }
+  if (vc.listening || vc.starting) {
+    vc.fallbackPending = true;
+    vcStopCapture('Switching to the explicitly selected Whisper fallback…');
+    return;
+  }
+  await vcStartWhisperRecording(vc);
+}
+async function vcStartWhisperRecording(session) {
+  if (!session || vc !== session || session.closing || session.fallbackStarting || session.fallbackRecorder || session.fallbackPending) return;
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || typeof MediaRecorder === 'undefined') {
+    vcStatus('Whisper fallback needs microphone access and MediaRecorder support in this browser.', 'bad');
+    return;
+  }
+  session.fallbackCancelled = false;
+  session.fallbackStarting = true;
+  let stream;
   try {
-    await vc.audioCtx.audioWorklet.addModule(vcWorkletURL());
-    vc.node = new AudioWorkletNode(vc.audioCtx, 'pcm-capture', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
-    src.connect(vc.node);
-    const sink = vc.audioCtx.createGain(); sink.gain.value = 0; vc.node.connect(sink); sink.connect(vc.audioCtx.destination);
-    vc.node.port.onmessage = e => { if (!vc || !vc.recording) return; const pcm = vc.resampler(new Float32Array(e.data)); if (pcm.length) vcSend(vcB64(pcm)); };
-  } catch (err) {
-    const sp = vc.audioCtx.createScriptProcessor(4096, 1, 1);
-    sp.onaudioprocess = e => { if (!vc || !vc.recording) return; const pcm = vc.resampler(e.inputBuffer.getChannelData(0)); if (pcm.length) vcSend(vcB64(pcm)); };
-    src.connect(sp); sp.connect(vc.audioCtx.destination); vc.node = sp;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    session.fallbackStarting = false;
+    if (vc !== session || session.fallbackCancelled) return;
+    const message = e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError'
+      ? 'Microphone permission was denied for the Whisper fallback. Allow access and try again.'
+      : e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError'
+        ? 'No microphone is available for the Whisper fallback.'
+        : 'Could not access the microphone for the Whisper fallback: ' + e.message;
+    vcStatus(message, 'bad');
+    return;
   }
-  vc.recording = true;
+  session.fallbackStarting = false;
+  if (vc !== session || session.closing || session.fallbackCancelled) { stream.getTracks().forEach(t => t.stop()); return; }
+  let recorder;
+  try { recorder = new MediaRecorder(stream); }
+  catch (e) {
+    stream.getTracks().forEach(t => t.stop());
+    vcStatus('Could not start the Whisper fallback recorder: ' + e.message, 'bad');
+    return;
+  }
+  const chunks = [];
+  session.fallbackStream = stream;
+  session.fallbackRecorder = recorder;
+  recorder.ondataavailable = event => { if (event.data && event.data.size) chunks.push(event.data); };
+  recorder.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    session.fallbackStream = null;
+    session.fallbackRecorder = null;
+    const button = document.getElementById('vcWhisper');
+    if (button) { button.textContent = 'Record with Whisper fallback'; button.classList.remove('recording'); }
+    const cancel = document.getElementById('vcWhisperCancel');
+    if (cancel) cancel.hidden = true;
+    const done = document.getElementById('vcDone');
+    if (done) done.disabled = false;
+    if (session.fallbackCancelled || session.closing || vc !== session) return;
+    const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+    if (!blob.size) { vcStatus('No audio was captured. Nothing was uploaded.', 'warn'); return; }
+    session.fallbackPending = true;
+    if (done) done.disabled = true;
+    vcStatus('Uploading your recording to the configured transcription provider…', 'warn');
+    try {
+      const { text } = await callVoice(blob, { mode: 'transcribe' });
+      if (vc !== session) return;
+      if (text) {
+        vcAppendFinal(text);
+        vcStatus('Whisper transcription added to the editable transcript.', 'ok');
+      } else {
+        vcStatus('No speech was detected in the recording.', 'warn');
+      }
+    } catch (e) {
+      if (vc === session) vcStatus('Whisper fallback failed: ' + e.message, 'bad');
+    } finally {
+      session.fallbackPending = false;
+      if (done && vc === session) done.disabled = false;
+    }
+  };
+  try {
+    recorder.start();
+    const button = document.getElementById('vcWhisper');
+    if (button) { button.textContent = 'Stop & transcribe recording'; button.classList.add('recording'); }
+    const cancel = document.getElementById('vcWhisperCancel');
+    if (cancel) cancel.hidden = false;
+    vcSetMicRecording(false);
+    vcStatus('Recording for the explicitly selected Whisper fallback. Stop to upload for transcription, or cancel to discard.', 'warn');
+  } catch (e) {
+    stream.getTracks().forEach(t => t.stop());
+    session.fallbackRecorder = null;
+    session.fallbackStream = null;
+    vcStatus('Could not record audio for the Whisper fallback: ' + e.message, 'bad');
+  }
 }
 async function vcDone() {
   if (!vc) return;
-  const mode = vc.mode, targetId = vc.targetId;
+  const session = vc;
+  if (session.fallbackRecorder || session.fallbackStarting || session.fallbackPending) {
+    vcStatus('Stop or cancel the Whisper recording and wait for transcription before continuing.', 'warn');
+    return;
+  }
+  if (session.listening || session.starting) {
+    if (session.doneRequested) return;
+    session.doneRequested = true;
+    vcStopCapture('Stopped. Capturing the final transcript…');
+    return;
+  }
+  const mode = session.mode, targetId = session.targetId;
   const ta = document.getElementById('vcText');
   const text = (ta ? ta.value : '').trim();
   if (!text) { toast('Nothing to ' + (mode === 'assistant' ? 'run' : 'insert') + ' yet.', null); return; }
-  vcStopCapture();
   if (mode === 'dictate') {
     const el = targetId && document.getElementById(targetId);
     if (el) { el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); }
@@ -3184,7 +3451,7 @@ async function vcDone() {
     const res = await fetch('/api/voice', { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ mode: 'command_text', text, context: { today: today(), projects: state.projects.map(p => ({ name: p.name, pipeline: p.pipeline })) } }) });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || ('Service error (' + res.status + ').'));
+    if (!res.ok) throw new Error(voiceApiError(res.status, data.error || ('Service error (' + res.status + ').')));
     closeVoiceChat();
     applyVoiceAction(data.action, text);
   } catch (e) {
