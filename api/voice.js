@@ -56,7 +56,7 @@ export default async function handler(req, res) {
     }
   }
 
-  // Command from text already transcribed client-side (e.g. Sarvam live chat box).
+  // Command from text already transcribed client-side (e.g. browser live voice chat).
   if (mode === 'command_text') {
     const text = (body.text || '').toString();
     if (!text.trim()) return res.status(400).json({ error: 'Missing "text".' });
