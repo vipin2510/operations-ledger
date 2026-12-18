@@ -4,9 +4,6 @@
   "trailingSlash": false,
   "fluid": true,
   "regions": ["bom1"],
-  "functions": {
-    "api/realtime.js": { "maxDuration": 300 }
-  },
   "headers": [
     {
       "source": "/(.*)",
