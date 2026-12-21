@@ -5,10 +5,12 @@
 //
 // Env: TASK_WEBHOOK_URL (optional), TASK_WEBHOOK_AUTH (optional — sent as Authorization header).
 
-export const config = { maxDuration: 15 };
+
+import { requireGate } from '../gate.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
+  if (!(await requireGate(req, res))) return;
   const url = process.env.TASK_WEBHOOK_URL;
   if (!url) return res.status(200).json({ ok: false, skipped: 'TASK_WEBHOOK_URL not configured' });
 

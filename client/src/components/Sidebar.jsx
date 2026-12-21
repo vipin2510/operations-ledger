@@ -1,0 +1,113 @@
+import { useRef, useState } from 'react';
+import { useLedger } from '../context/LedgerContext.jsx';
+import { useUI } from '../context/UIContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { Icon } from './Icon.jsx';
+import { today } from '../lib/format.js';
+import { normalizeProject } from '../lib/model.js';
+import { can } from '../lib/perms.js';
+
+export function Sidebar() {
+  const { doc, commit, view, setView, setExpandedId, me } = useLedger();
+  const { openModal } = useUI();
+  const toast = useToast();
+  const fileRef = useRef(null);
+  const [pipesOpen, setPipesOpen] = useState(true);
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ops_sidebar_collapsed') === '1'; } catch { return false; } });
+  const toggleCollapsed = () => setCollapsed(v => { const n = !v; try { localStorage.setItem('ops_sidebar_collapsed', n ? '1' : '0'); } catch { /* private mode */ } return n; });
+  const c = can(me);
+
+  const exportJson = () => {
+    try {
+      const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `ops-ledger-${today()}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      toast(`Exported ${doc.projects.length} project${doc.projects.length === 1 ? '' : 's'}.`, 'success');
+    } catch (e) { toast('Export failed: ' + e.message, 'error'); }
+  };
+
+  const importJson = file => {
+    const reader = new FileReader();
+    reader.onerror = () => toast('Could not read the file.', 'error');
+    reader.onload = e => {
+      let data;
+      try { data = JSON.parse(e.target.result); } catch { toast('Import failed — that file is not valid JSON.', 'error', 5000); return; }
+      const list = Array.isArray(data) ? data : (data && Array.isArray(data.projects) ? data.projects : null);
+      if (!list) { toast('Import failed — expected a projects array or an exported ledger file.', 'error', 5000); return; }
+      const normalized = list.map(p => normalizeProject(p, doc.pipelines)).filter(Boolean);
+      const dropped = list.length - normalized.length;
+      if (!normalized.length) { toast(`No valid projects found in that file${dropped ? ` (${dropped} skipped)` : ''}.`, 'error', 5000); return; }
+      const existing = new Set(doc.projects.map(p => p.id));
+      const fresh = normalized.filter(p => !existing.has(p.id));
+      if (!window.confirm(`Import ${fresh.length} new project${fresh.length === 1 ? '' : 's'}? This MERGES with your existing data (matching IDs are kept as-is).${dropped ? `\n\n${dropped} invalid record${dropped === 1 ? '' : 's'} will be skipped.` : ''}`)) return;
+      commit(d => { d.projects.push(...fresh); });
+      toast(`Imported ${fresh.length} project${fresh.length === 1 ? '' : 's'}${dropped ? `, skipped ${dropped}` : ''}.`, 'success', 5000);
+    };
+    reader.readAsText(file);
+  };
+
+  const counts = {};
+  for (const p of doc.projects) counts[p.pipeline] = (counts[p.pipeline] || 0) + 1;
+  const openTasks = doc.tasks.filter(t => t.status !== 'done').length;
+
+  const pipeActive = Object.prototype.hasOwnProperty.call(doc.pipelines, view);
+  const go = key => { setView(key); setExpandedId(null); };
+  const Tab = ({ k, icon, label, badge }) => (
+    <button className={'tab' + (view === k ? ' active' : '')} onClick={() => go(k)} title={collapsed ? label : undefined}>
+      <span className="tab-ic"><Icon name={icon} /></span><span className="tab-label">{label}</span>
+      {badge != null && <span className="badge">{badge}</span>}
+    </button>
+  );
+
+  return (
+    <nav className={'tabs' + (collapsed ? ' collapsed' : '')}>
+      <div className="side-brand">
+        <div className="side-brand-name">ledgeop</div>
+        <button className="side-toggle" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><line x1="9" y1="4" x2="9" y2="20" /></svg>
+        </button>
+      </div>
+
+      <div className="tabs-row">
+        <Tab k="dashboard" icon="grid" label="Dashboard" badge={doc.projects.length} />
+        <button className={'tab tab-acc' + (pipeActive && !pipesOpen ? ' active' : '')} aria-expanded={pipesOpen} aria-controls="pipelines-list"
+          onClick={() => setPipesOpen(o => !o)} title={collapsed ? 'Pipelines' : undefined}>
+          <span className="tab-ic"><Icon name="layers" /></span><span className="tab-label">Pipelines</span>
+          <span className="badge">{Object.keys(doc.pipelines).length}</span>
+        </button>
+        {pipesOpen && (
+          <div className="acc-list" id="pipelines-list">
+            {Object.keys(doc.pipelines).map(k => (
+              <Tab key={k} k={k} icon={doc.pipelines[k].icon || 'building'} label={doc.pipelines[k].label} badge={counts[k] || 0} />
+            ))}
+            {c.pipelines && (
+              <button className="tab tab-add" onClick={() => openModal('section', { editKey: null })} title="Add a new pipeline">
+                <Icon name="plus" /> <span className="tab-label">Pipeline</span>
+              </button>
+            )}
+          </div>
+        )}
+        <div className="tabs-label"><span>Workspace</span></div>
+        <Tab k="todos" icon="list" label="Todos" badge={openTasks || null} />
+        <Tab k="board" icon="board" label="Board" badge={null} />
+        {c.meetings !== 'none' && <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} />}
+        {c.people !== 'none' && <Tab k="people" icon="user" label="People" badge={doc.people.length || null} />}
+        <Tab k="report" icon="clock" label="Daily Report" badge={null} />
+        {c.users && <Tab k="team" icon="gear" label="Team & Roles" badge={null} />}
+      </div>
+
+      {c.createProject && <div className="side-foot">
+        <div className="side-foot-btns">
+          <button className="btn-ghost" onClick={exportJson} title="Export all data as JSON"><Icon name="save" /> Export</button>
+          <button className="btn-ghost" onClick={() => fileRef.current?.click()} title="Import data from JSON"><Icon name="arrow" /> Import</button>
+          <input ref={fileRef} type="file" accept="application/json,.json" style={{ display: 'none' }}
+            onChange={e => { if (e.target.files[0]) importJson(e.target.files[0]); e.target.value = ''; }} />
+        </div>
+      </div>}
+    </nav>
+  );
+}

@@ -1,0 +1,101 @@
+import { useState } from 'react';
+import { useLedger } from '../context/LedgerContext.jsx';
+import { useUI } from '../context/UIContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { Modal, ModalHead, useAutoFocus } from '../components/Modal.jsx';
+import { PeoplePicker } from '../components/PeoplePicker.jsx';
+import { MicButton } from '../components/MicButton.jsx';
+import { isValidISO, newId, today } from '../lib/format.js';
+import { normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
+import { Select } from '../components/Select.jsx';
+
+// Add / edit a task. `follow` pre-fills a follow-up to a completed task or a meeting.
+export function TaskModal({ editId, follow }) {
+  const { doc, commit, notifyTask } = useLedger();
+  const { closeModal } = useUI();
+  const toast = useToast();
+  const t = editId ? doc.tasks.find(x => x.id === editId) : null;
+  const pre = t || follow || null;
+  const titleRef = useAutoFocus();
+
+  const [title, setTitle] = useState(t?.title || '');
+  const [assignees, setAssignees] = useState(pre?.assignees || []);
+  const [priority, setPriority] = useState(pre?.priority || 'normal');
+  const [due, setDue] = useState(t?.due || '');
+  const [projectId, setProjectId] = useState(pre?.projectId || '');
+
+  const save = () => {
+    const ttl = title.trim();
+    if (!ttl) { toast('Task needs a title.'); return; }
+    const who = assignees;
+    const proj = projectId ? doc.projects.find(p => p.id === projectId) : null;
+    const dueISO = isValidISO(due) ? due : '';
+
+    if (t) {
+      const changed = who.length && who.join('|') !== (t.assignees || []).join('|');
+      commit(d => {
+        Object.assign(d.tasks.find(x => x.id === t.id), {
+          title: ttl, assignees: who, priority, due: dueISO, projectId: projectId || null, pipeline: proj ? proj.pipeline : t.pipeline,
+        });
+      });
+      if (changed) notifyTask({ ...t, title: ttl, assignees: who, priority, due: dueISO });
+    } else {
+      const nt = normalizeTask({
+        id: newId(), title: ttl, assignees: who, priority, order: nextTaskOrder(doc.tasks), due: dueISO,
+        projectId: projectId || null, pipeline: proj ? proj.pipeline : null,
+        column: follow && follow.column, source: (follow && follow.meetingId) ? 'meeting' : 'manual', createdAt: today(),
+      }, doc.pipelines);
+      commit(d => {
+        d.tasks.push(nt);
+        if (follow && follow.meetingId) {
+          const m = d.meetings.find(x => x.id === follow.meetingId);
+          if (m) m.taskIds = [...new Set([...(m.taskIds || []), nt.id])];
+        }
+      });
+      if (who.length) notifyTask(nt);
+    }
+    closeModal();
+    toast(t ? 'Task saved.' : 'Task added.', 'success');
+  };
+
+  return (
+    <Modal onClose={closeModal}>
+      <ModalHead eyebrow={t ? 'Edit task' : (follow ? 'Follow-up task' : 'New task')} title={t ? 'Edit Task' : 'Add Task'} onClose={closeModal} />
+      <div className="modal-body" onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } }}>
+        {follow && !t && follow.title && (
+          <div style={{ fontSize: 11, color: 'var(--ink-3)', background: 'var(--paper-2)', padding: '7px 10px', borderRadius: 2 }}>
+            Follow-up to completed task: <strong>{follow.title}</strong>
+          </div>
+        )}
+        <div>
+          <div className="label-row"><label className="field-label" htmlFor="tk_title">Task *</label><MicButton value={title} onText={setTitle} /></div>
+          <input ref={titleRef} className="field-input" id="tk_title" value={title} maxLength={300} placeholder="What needs doing next" onChange={e => setTitle(e.target.value)} />
+        </div>
+        <div>
+          <label className="field-label" htmlFor="tk_assignees">Assigned to</label>
+          <PeoplePicker id="tk_assignees" value={assignees} onChange={setAssignees} options={allPeople(doc)} placeholder="Type a name to search…" />
+        </div>
+        <div className="field-row">
+          <div>
+            <label className="field-label" htmlFor="tk_prio">Priority</label>
+            <Select className="field-select" id="tk_prio" value={priority} onChange={e => setPriority(e.target.value)}>
+              <option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option>
+            </Select>
+          </div>
+          <div><label className="field-label" htmlFor="tk_due">Due</label><input className="field-input mono" id="tk_due" type="date" value={due} onChange={e => setDue(e.target.value)} /></div>
+        </div>
+        <div>
+          <label className="field-label" htmlFor="tk_project">For <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(a project, or leave as General)</span></label>
+          <Select className="field-select" id="tk_project" value={projectId} onChange={e => setProjectId(e.target.value)}>
+            <option value="">General — not tied to a project</option>
+            {doc.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select>
+        </div>
+      </div>
+      <div className="modal-foot">
+        <button className="btn-ghost" onClick={closeModal}>Cancel</button>
+        <button className="btn-primary" onClick={save}>{t ? 'Save' : 'Add'}</button>
+      </div>
+    </Modal>
+  );
+}

@@ -16,9 +16,8 @@
 //   STT_PROVIDER       — "openai" (default) | "groq"
 //   ANTHROPIC_API_KEY  — required only for mode="command"
 
-import { requireGate } from './_google.js';
+import { requireGate } from '../gate.js';
 
-export const config = { maxDuration: 30 };
 
 const PIPELINES = {
   ai:       { label: 'AI Solutions',  stages: ['lead','meeting','proposal','followup','approved','delivered','paid'] },
@@ -245,7 +244,7 @@ Guidance:
    Structured tool call. Default provider = OpenAI (same key as Whisper,
    so one OPENAI_API_KEY runs the whole stack). Set LLM_PROVIDER=anthropic
    + ANTHROPIC_API_KEY to use Claude instead. */
-async function callLLM(system, userText, tool) {
+export async function callLLM(system, userText, tool) {
   const provider = (process.env.LLM_PROVIDER || 'openai').toLowerCase();
   return provider === 'anthropic'
     ? callClaude(system, userText, tool)
@@ -261,7 +260,7 @@ async function callOpenAIChat(system, userText, tool) {
     body: JSON.stringify({
       model: process.env.OPENAI_LLM_MODEL || 'gpt-4o-mini',
       temperature: 0,
-      messages: [{ role: 'system', content: system }, { role: 'user', content: userText }],
+      messages: [{ role: 'system', content: system }, ...(Array.isArray(userText) ? userText : [{ role: 'user', content: userText }])],
       tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.input_schema } }],
       tool_choice: { type: 'function', function: { name: tool.name } },
     }),
@@ -287,7 +286,7 @@ async function callClaude(system, userText, tool) {
       system,
       tools: [tool],
       tool_choice: { type: 'tool', name: tool.name },
-      messages: [{ role: 'user', content: userText }],
+      messages: Array.isArray(userText) ? userText : [{ role: 'user', content: userText }],
     }),
   });
   if (!r.ok) { const d = await r.text().catch(() => ''); throw new Error(`Anthropic HTTP ${r.status} ${d.slice(0, 300)}`); }

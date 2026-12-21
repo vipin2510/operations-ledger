@@ -1,0 +1,259 @@
+// The ledger document + persistence. localStorage is the instant offline cache; the server
+// (/api/ledger → Supabase) is the shared source of truth. Components change data through
+// commit(fn): fn receives a deep copy of the document to mutate; the result is saved.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../lib/api.js';
+import { today, newId, isValidISO } from '../lib/format.js';
+import {
+  emptyDoc, normalizeDoc, normalizeProject, normalizeStep, isPipeline,
+  firstOpenStep, syncPrimaryStep, personByName, normalizeTask, nextTaskOrder,
+} from '../lib/model.js';
+import { useToast } from './ToastContext.jsx';
+import { useAuth } from './AuthContext.jsx';
+
+export const STORAGE_KEY = 'ops_ledger_v4';
+const LedgerCtx = createContext(null);
+export const useLedger = () => useContext(LedgerCtx);
+
+const hhmm = () => {
+  const t = new Date();
+  return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+};
+
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return { doc: normalizeDoc(raw ? JSON.parse(raw) : {}), failed: false };
+  } catch (e) {
+    console.error('Load error:', e);
+    return { doc: emptyDoc(), failed: true };
+  }
+}
+
+export function LedgerProvider({ children, initialMe = null }) {   // initialMe: lets tests render as a given user
+  const toast = useToast();
+  const { phase } = useAuth();
+  const initial = useMemo(loadLocal, []);
+  const [doc, setDoc] = useState(initial.doc);
+  const [view, setView] = useState('dashboard');
+  const [expandedId, setExpandedId] = useState(null);
+  const [sync, setSync] = useState('');
+
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const dirty = useRef(false);        // a local edit not yet persisted
+  const [me, setMe] = useState(initialMe);   // who is signed in + their rights (null until the server answers)
+  const saveTimer = useRef(null);     // debounced cloud save pending
+  const blockers = useRef(false);     // set by UI when an editor is open (no background reloads)
+
+  useEffect(() => {
+    if (initial.failed) toast('Saved data was unreadable — starting fresh. Your old data is untouched until the next save.', 'error', 6000);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ── persist after local edits ── */
+  useEffect(() => {
+    if (!dirty.current) return;
+    dirty.current = false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+      setSync('Saved ' + hhmm());
+    } catch (e) {
+      console.error('Save error:', e);
+      toast('Could not save — storage may be full or blocked (private window?). Export your data as a backup.', 'error', 7000);
+    }
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(async () => {
+      saveTimer.current = null;
+      try {
+        const r = await api('/api/ledger', { method: 'POST', body: { data: docRef.current } });
+        setSync(r.ok ? 'Synced ' + hhmm() : 'offline (local only)');
+      } catch { setSync('offline (local only)'); }
+    }, 600);
+  }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const commit = useCallback(fn => {
+    dirty.current = true;
+    setDoc(prev => {
+      const next = structuredClone(prev);
+      fn(next);
+      return next;
+    });
+  }, []);
+
+  /* ── cloud load (on sign-in, and when the tab regains focus) ── */
+  const cloudLoad = useCallback(async () => {
+    if (dirty.current || saveTimer.current) return; // never clobber unsaved edits
+    try {
+      const r = await api('/api/ledger');
+      if (!r.ok) { setSync('offline (local only)'); return; }
+      if (r.data.me) setMe(r.data.me);
+      const data = r.data.data;
+      if (data && typeof data === 'object' && Object.keys(data).length) {
+        const next = normalizeDoc(data);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+        setDoc(next);
+      }
+      setSync('Synced ' + hhmm());
+    } catch { setSync('offline (local only)'); }
+  }, []);
+
+  useEffect(() => { if (phase === 'open') cloudLoad(); }, [phase, cloudLoad]);
+
+  useEffect(() => {
+    const onFocus = () => { if (phase === 'open' && !blockers.current) cloudLoad(); };
+    // Another browser tab saved → reflect it here.
+    const onStorage = e => {
+      if (e.key === STORAGE_KEY && !dirty.current) {
+        try { setDoc(normalizeDoc(JSON.parse(e.newValue || '{}'))); } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('storage', onStorage);
+    return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('storage', onStorage); };
+  }, [phase, cloudLoad]);
+
+  // A view that no longer exists (e.g. a deleted section) falls back to the dashboard.
+  useEffect(() => {
+    const fixed = ['dashboard', 'todos', 'board', 'meetings', 'people', 'report', 'team'];
+    if (!fixed.includes(view) && !isPipeline(doc.pipelines, view)) setView('dashboard');
+  }, [view, doc.pipelines]);
+
+  /* ── helpers shared by several screens ── */
+  const whatsappTo = useCallback((name, msg) => {
+    const person = personByName(docRef.current.people, name);
+    if (!person || !person.phone) {
+      toast('No WhatsApp number saved for "' + name + '". Add it under People.');
+      setView('people');
+      return;
+    }
+    const ph = person.phone.replace(/[^\d]/g, '');
+    window.open('https://wa.me/' + ph + (msg ? '?text=' + encodeURIComponent(msg) : ''), '_blank', 'noopener');
+  }, [toast]);
+
+  const notifyTask = useCallback(task => {
+    api('/api/notify', { method: 'POST', body: { type: 'task_assigned', task } }).catch(() => {});
+  }, []);
+
+  const calendarAdd = useCallback(async events => {
+    if (!events.length) { toast('Nothing to add.'); return; }
+    toast('Adding to Google Calendar…', null, 2000);
+    try {
+      const r = await api('/api/calendar', { method: 'POST', body: { events } });
+      if (!r.ok) throw new Error(r.data.error || ('Calendar error (' + r.status + ').'));
+      toast('Added ' + (r.data.created || events.length) + ' to Google Calendar.', 'success', 5000);
+    } catch (e) { toast(e.message, 'error', 7000); }
+  }, [toast]);
+
+  // Jump to a project's section with its row expanded.
+  const openProject = useCallback(id => {
+    const proj = docRef.current.projects.find(p => p.id === id);
+    if (!proj) return;
+    setView(proj.pipeline);
+    setExpandedId(id);
+    setTimeout(() => {
+      const el = document.querySelector(`[data-row-id="${CSS.escape(id)}"]`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 100);
+  }, []);
+
+  /* ── apply a structured action coming from the voice assistant ── */
+  const applyVoiceAction = useCallback((action, transcript) => {
+    if (!action || !action.action || action.action === 'none') {
+      toast(action && action.summary ? action.summary : ('Heard: “' + (transcript || '') + '” — no command recognised.'), null, 7000);
+      return;
+    }
+    const d = docRef.current;
+    const findProject = guess => {
+      if (!guess) return null;
+      const n = String(guess).toLowerCase().trim();
+      return d.projects.find(p => p.name.toLowerCase() === n)
+        || d.projects.find(p => p.name.toLowerCase().includes(n) || n.includes(p.name.toLowerCase()));
+    };
+
+    if (action.action === 'add_project') {
+      const pipeline = isPipeline(d.pipelines, action.pipeline) ? action.pipeline : (isPipeline(d.pipelines, view) ? view : 'ai');
+      const id = newId();
+      const proj = normalizeProject({
+        id, pipeline, stages: {}, createdAt: today(), updatedAt: today(),
+        name: action.name || transcript || 'Untitled Project',
+        client: action.client || '', firm: action.firm || '',
+        value: Number(action.value) || 0, contact: action.contact || '',
+        assignee: action.assignee || '', nextStep: action.nextStep || '',
+        nextDue: action.nextDue || '', notes: action.notes || '',
+      }, d.pipelines);
+      commit(x => { x.projects.push(proj); });
+      setView(pipeline); setExpandedId(id);
+      toast('Added: ' + proj.name, 'success', 5000);
+      return;
+    }
+
+    if (action.action === 'add_report') {
+      const text = String(action.text || transcript || '').trim();
+      if (!text) return;
+      api('/api/report', { method: 'POST', body: { date: today(), text } })
+        .then(r => (r.ok ? toast('Added to today’s report.', 'success', 4000) : toast(r.data.error || 'Could not add to the report.', 'error', 6000)))
+        .catch(() => toast('Could not reach the server.', 'error', 6000));
+      return;
+    }
+
+    if (action.action === 'add_task') {
+      const t = normalizeTask({
+        title: action.title || action.name || transcript, assignee: action.assignee || '',
+        due: action.due || '', priority: action.priority || 'normal', source: 'manual',
+        order: nextTaskOrder(d.tasks),
+      }, d.pipelines);
+      if (!t) { toast('Couldn’t add that task — it needs a title.', 'error', 6000); return; }
+      commit(x => { x.tasks.push(t); });
+      toast('Task added: ' + t.title, 'success', 5000);
+      return;
+    }
+
+    const target = findProject(action.targetProject || action.name);
+    if (!target) {
+      toast('Couldn’t find a project matching “' + (action.targetProject || action.name || '?') + '”.', 'error', 7000);
+      return;
+    }
+
+    if (action.action === 'update_stage') {
+      const stageDef = d.pipelines[target.pipeline].stages.find(s => s.id === action.stage);
+      if (!stageDef) { toast('Unknown stage “' + action.stage + '” for ' + target.name + '.', 'error', 7000); return; }
+      const status = ['pending', 'in_progress', 'done'].includes(action.status) ? action.status : 'done';
+      commit(x => {
+        const p = x.projects.find(q => q.id === target.id);
+        p.stages = p.stages || {};
+        if (status === 'pending') delete p.stages[stageDef.id];
+        else p.stages[stageDef.id] = { status, date: status === 'done' ? today() : (p.stages[stageDef.id]?.date || today()) };
+        p.updatedAt = today();
+      });
+      setView(target.pipeline); setExpandedId(target.id);
+      toast(target.name + ': ' + stageDef.label + ' → ' + status.replace('_', ' '), 'success', 5000);
+      return;
+    }
+
+    if (action.action === 'set_next_step') {
+      commit(x => {
+        const p = x.projects.find(q => q.id === target.id);
+        if (action.assignee) p.assignee = String(action.assignee);
+        if (action.nextStep) {
+          p.steps = p.steps || [];
+          const fo = firstOpenStep(p);
+          if (fo) { fo.text = String(action.nextStep); if (isValidISO(action.nextDue)) fo.due = action.nextDue; }
+          else p.steps.push(normalizeStep({ text: String(action.nextStep), assignee: p.assignee, due: isValidISO(action.nextDue) ? action.nextDue : '' }));
+          syncPrimaryStep(p);
+        }
+        p.updatedAt = today();
+      });
+      setView(target.pipeline); setExpandedId(target.id);
+      toast('Updated action for ' + target.name, 'success', 5000);
+      return;
+    }
+    toast(action.summary || 'Done.');
+  }, [commit, toast, view]);
+
+  const value = useMemo(() => ({
+    doc, commit, view, setView, expandedId, setExpandedId, sync, blockers, me,
+    whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction,
+  }), [doc, commit, view, expandedId, sync, me, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
+
+  return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
+}

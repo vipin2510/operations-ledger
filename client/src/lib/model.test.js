@@ -1,0 +1,205 @@
+import { describe, it, expect } from 'vitest';
+import { formatINR, isValidISO, today, formatDueDate, slugify } from './format.js';
+import {
+  DEFAULT_PIPELINES, clonePipelines, normalizeProject, normalizeDoc, normalizeTask, normalizeMeeting,
+  normalizePerson, dedupePeople, getHealth, syncPrimaryStep, firstOpenStep,
+} from './model.js';
+
+const P = clonePipelines(DEFAULT_PIPELINES);
+
+describe('formatting', () => {
+  it('formatINR', () => {
+    expect(formatINR(0)).toBe('—');
+    expect(formatINR(null)).toBe('—');
+    expect(formatINR('abc')).toBe('—');
+    expect(formatINR(500)).toBe('₹500');
+    expect(formatINR(5500)).toBe('₹5.5K');
+    expect(formatINR(550000)).toBe('₹5.50 L');
+    expect(formatINR(12500000)).toBe('₹1.25 Cr');
+  });
+  it('dates', () => {
+    expect(isValidISO('2026-01-15')).toBe(true);
+    expect(isValidISO('15/01/2026')).toBe(false);
+    expect(isValidISO('')).toBe(false);
+    expect(isValidISO(today())).toBe(true);
+    expect(formatDueDate('2020-01-01').status).toBe('overdue');
+  });
+  it('slugify', () => expect(slugify('Hardware Supply!')).toBe('hardware_supply'));
+});
+
+describe('normalizeProject', () => {
+  it('drops garbage, keeps valid', () => {
+    expect(normalizeProject(null, P)).toBeNull();
+    expect(normalizeProject({ pipeline: 'xyz', name: 'x' }, P)).toBeNull();
+    const n1 = normalizeProject({ pipeline: 'ai', name: '  Test  ', value: '55000', stages: { lead: { status: 'done', date: '2026-01-01' }, bogus: { status: 'done' } } }, P);
+    expect(n1.name).toBe('Test');
+    expect(n1.value).toBe(55000);
+    expect(n1.stages.bogus).toBeUndefined();
+    expect(n1.stages.lead).toBeTruthy();
+    const n2 = normalizeProject({ pipeline: 'gem', name: '', value: -5, nextDue: 'bad' }, P);
+    expect(n2.name).toBe('Untitled Project');
+    expect(n2.value).toBe(0);
+    expect(n2.nextDue).toBe('');
+  });
+  it('status defaults', () => {
+    expect(normalizeProject({ pipeline: 'ai', name: 'x' }, P).status).toBe('pipeline');
+    expect(normalizeProject({ pipeline: 'ai', name: 'x', status: 'completed' }, P).status).toBe('completed');
+    expect(normalizeProject({ pipeline: 'ai', name: 'x', status: 'zzz' }, P).status).toBe('pipeline');
+  });
+  it('multi-firm value = sum, primary firm = first', () => {
+    const pf = normalizeProject({ pipeline: 'ai', name: 'Fair', firms: [{ firm: 'Bhavin', value: 100000 }, { firm: 'B', value: '50000' }, { firm: '', value: 0 }] }, P);
+    expect(pf.value).toBe(150000);
+    expect(pf.firm).toBe('Bhavin');
+    expect(pf.firms.length).toBe(2);
+    const legacy = normalizeProject({ pipeline: 'ai', name: 'L', firm: 'Solo', value: 7000 }, P);
+    expect(legacy.value).toBe(7000);
+    expect(legacy.firm).toBe('Solo');
+    expect(legacy.firms.length).toBe(0);
+  });
+  it('steps: legacy nextStep migration + sync', () => {
+    const ps = normalizeProject({ pipeline: 'ai', name: 'S', nextStep: 'Call client', assignee: 'Aman ji', nextDue: '2026-12-20' }, P);
+    expect(ps.steps.length).toBe(1);
+    expect(ps.nextStep).toBe('Call client');
+    ps.steps[0].done = true; syncPrimaryStep(ps);
+    expect(ps.nextStep).toBe('');
+    expect(firstOpenStep(ps)).toBeNull();
+    const ps2 = normalizeProject({ pipeline: 'ai', name: 'S2', steps: [{ text: 'One', done: true }, { text: 'Two' }, { text: 'Three' }] }, P);
+    expect(ps2.nextStep).toBe('Two');
+  });
+});
+
+describe('getHealth', () => {
+  it('detects missed steps', () => {
+    const h = getHealth({ pipeline: 'ai', stages: { lead: { status: 'done', date: today() }, proposal: { status: 'done', date: today() } } }, P);
+    expect(h.missedSet.has('meeting')).toBe(true);
+    expect(h.isComplete).toBe(false);
+  });
+  it('complete + unknown pipeline', () => {
+    const all = { pipeline: 'ai', stages: {} };
+    P.ai.stages.forEach(s => { all.stages[s.id] = { status: 'done', date: today() }; });
+    expect(getHealth(all, P).isComplete).toBe(true);
+    expect(getHealth(all, P).progressPct).toBe(100);
+    expect(getHealth({ pipeline: 'zzz' }, P).progressPct).toBe(0);
+  });
+});
+
+describe('document', () => {
+  it('wraps arrays and defaults', () => {
+    const d1 = normalizeDoc([{ pipeline: 'ai', name: 'A' }]);
+    expect(d1.projects.length).toBe(1);
+    expect(Array.isArray(d1.tasks) && Array.isArray(d1.meetings)).toBe(true);
+    const d2 = normalizeDoc({ tasks: [{ title: 'T', due: '2020-01-01' }], targets: { ai: 400000000, bad: -5 } });
+    expect(d2.tasks[0].status).toBe('open');
+    expect(d2.targets.ai).toBe(400000000);
+    expect(d2.targets.bad).toBeUndefined();
+  });
+  it('custom pipelines survive; unknown-pipeline projects are dropped', () => {
+    const d = normalizeDoc({ pipelines: { hw: { label: 'Hardware', stages: [{ id: 'a', label: 'A' }] } }, projects: [{ pipeline: 'hw', name: 'x' }, { pipeline: 'nope', name: 'y' }] });
+    expect(d.pipelines.hw.label).toBe('Hardware');
+    expect(d.projects.length).toBe(1);
+  });
+});
+
+describe('tasks, meetings, people', () => {
+  it('tasks', () => {
+    expect(normalizeTask({ title: '' })).toBeNull();
+    const t = normalizeTask({ title: 'x', assignee: 'Vipin ji' });
+    expect(t.assignees).toEqual(['Vipin ji']);
+    expect(t.priority).toBe('normal');
+    const t3 = normalizeTask({ title: 'y', assignees: ['A', 'B', 'A'], priority: 'high', order: 5 });
+    expect(t3.assignees.length).toBe(2);
+    expect(t3.priority).toBe('high');
+    expect(t3.order).toBe(5);
+  });
+  it('meetings', () => {
+    const m = normalizeMeeting({ title: 'M', location: 'HQ', attendees: ['X', 'Y'] });
+    expect(m.location).toBe('HQ');
+    expect(m.attendees.length).toBe(2);
+    const m2 = normalizeMeeting({ title: 'M2', done: true, completedAt: '2026-12-01' });
+    expect(m2.done).toBe(true);
+    expect(m2.completedAt).toBe('2026-12-01');
+  });
+  it('people', () => {
+    expect(normalizePerson('Aman ji').name).toBe('Aman ji');
+    expect(normalizePerson({ name: 'X', phone: '+91 98765-43210' }).phone).toBe('+919876543210');
+    expect(dedupePeople(['Aman ji', { name: 'aman ji' }, { name: 'Vipin ji' }, { name: '' }]).length).toBe(2);
+  });
+});
+
+describe('project target', () => {
+  it('is kept as a positive whole number, otherwise 0', () => {
+    expect(normalizeProject({ pipeline: 'ai', name: 'a', target: '2500000.4' }, P).target).toBe(2500000);
+    expect(normalizeProject({ pipeline: 'ai', name: 'a', target: -5 }, P).target).toBe(0);
+    expect(normalizeProject({ pipeline: 'ai', name: 'a' }, P).target).toBe(0);
+  });
+});
+
+import { workloadByOwner, upcomingMeetings, myDueItems, seesEverything, canSeeMoney } from './insights.js';
+describe('dashboard insights', () => {
+  const doc = {
+    projects: [
+      { id: 'p', name: 'P', assignee: 'Aman', status: 'pending', steps: [{ text: 'a', due: '2026-12-10' }, { text: 'b', assignee: 'Riya', due: '2026-12-23' }, { text: 'done', done: true, due: '2026-01-01' }, { text: 'far', due: '2027-03-01' }] },
+      { id: 'q', name: 'Q', assignee: 'Aman', status: 'completed', steps: [{ text: 'ignored', due: '2020-01-01' }] },
+    ],
+    tasks: [{ title: 't', assignees: ['Riya', 'Aman'], due: '2026-12-20', status: 'open' }, { title: 'x', assignees: [], status: 'open' }, { title: 'gone', assignees: ['Aman'], status: 'done', due: '2020-01-01' }],
+    meetings: [{ title: 'old', datetime: '2026-12-01T10:00' }, { title: 'later', datetime: '2026-12-25T10:00' }, { title: 'soon', datetime: '2026-12-21T09:00' }, { title: 'done', datetime: '2026-12-22T09:00', done: true }],
+  };
+  it('counts overdue / this week / open per person, worst first, skipping finished work', () => {
+    const w = workloadByOwner(doc, '2026-12-20');
+    expect(w[0]).toMatchObject({ name: 'Aman', overdue: 1, week: 1, open: 3 });   // overdue step, task due today, undated far step
+    expect(w.find(x => x.name === 'Riya')).toMatchObject({ overdue: 0, week: 2, open: 2 });
+    expect(w.find(x => x.name === 'Unassigned').open).toBe(1);
+  });
+  it('lists upcoming meetings soonest first, dropping past and done ones', () => {
+    expect(upcomingMeetings(doc, '2026-12-20').map(m => m.title)).toEqual(['soon', 'later']);
+  });
+  it('shows only what is due today or late for me', () => {
+    expect(myDueItems(doc, 'aman', '2026-12-20').map(i => i.text)).toEqual(['a', 't']);
+    expect(myDueItems(doc, '', '2026-12-20')).toEqual([]);
+  });
+  it('treats an unknown user as full access (local mode) and respects roles', () => {
+    expect(seesEverything(null)).toBe(true); expect(canSeeMoney(null)).toBe(true);
+    const dev = { perms: { projects: { view: 'own' }, tasks: { view: 'own' }, financials: false } };
+    expect(seesEverything(dev)).toBe(false); expect(canSeeMoney(dev)).toBe(false);
+  });
+});
+
+import { can, viewAllowed } from './perms.js';
+describe('role rights in the UI', () => {
+  const dev = { email: 'd@x.com', name: 'Dev', perms: { projects: { view: 'own', edit: 'own', create: false, delete: false }, tasks: { view: 'own', edit: 'own', create: true, delete: false }, financials: false, targets: 'none', meetings: 'view', people: 'view', pipelines: false, users: false, comment: true, logTime: true } };
+  const mgr = { email: 'm@x.com', name: 'Meera', perms: { projects: { view: 'all', edit: 'all', create: true, delete: true }, tasks: { view: 'all', edit: 'all', create: true, delete: true }, financials: true, targets: 'edit', meetings: 'edit', people: 'edit', pipelines: false, users: false, comment: true, logTime: true } };
+  it('no user known yet → everything allowed', () => {
+    const c = can(null); expect(c.createProject && c.money && c.users).toBe(true); expect(c.editProject({})).toBe(true);
+  });
+  it('developer edits only their own work and cannot create or delete projects', () => {
+    const c = can(dev);
+    expect(c.editProject({ assignee: 'dev' })).toBe(true); expect(c.editProject({ assignee: 'Someone' })).toBe(false);
+    expect(c.createProject).toBe(false); expect(c.deleteProject({ assignee: 'Dev' })).toBe(false);
+    expect(c.createTask).toBe(true); expect(c.editTask({ assignees: ['Dev'] })).toBe(true); expect(c.deleteTask({ assignees: ['Dev'] })).toBe(false);
+    expect(c.money).toBe(false);
+  });
+  it('manager can delete any project but cannot touch pipelines', () => {
+    const c = can(mgr); expect(c.deleteProject({ assignee: 'x' })).toBe(true); expect(c.pipelines).toBe(false);
+  });
+  it('screens are gated by role', () => {
+    expect(viewAllowed('team', dev)).toBe(false); expect(viewAllowed('people', dev)).toBe(true);
+    expect(viewAllowed('team', null)).toBe(true);
+  });
+});
+
+import { taskColumn, normalizeTask as nt, BOARD_COLUMNS } from './model.js';
+describe('kanban columns', () => {
+  it('a finished task is always in Done, otherwise its saved column (default To do)', () => {
+    expect(taskColumn({ status: 'done', column: 'doing' })).toBe('done');
+    expect(taskColumn({ status: 'open', column: 'review' })).toBe('review');
+    expect(taskColumn({ status: 'open', column: 'done' })).toBe('todo');       // reopened task
+    expect(taskColumn({ status: 'open' })).toBe('todo');
+    expect(BOARD_COLUMNS.map(c => c.id)).toEqual(['todo', 'doing', 'review', 'done']);
+  });
+  it('keeps the column through normalisation and keeps server-stamped fields', () => {
+    const t = nt({ title: 'x', column: 'doing', createdBy: 'a@x.com', comments: [{ id: 'c' }], timeLogs: [{ id: 'l' }] });
+    expect(t).toMatchObject({ column: 'doing', status: 'open', createdBy: 'a@x.com' });
+    expect(t.comments).toHaveLength(1); expect(t.timeLogs).toHaveLength(1);
+    expect(nt({ title: 'y', status: 'done', column: 'todo' }).column).toBe('done');
+  });
+});

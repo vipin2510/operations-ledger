@@ -1,0 +1,140 @@
+import { useMemo, useRef, useState } from 'react';
+import { useLedger } from '../context/LedgerContext.jsx';
+import { useUI } from '../context/UIContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { Icon } from '../components/Icon.jsx';
+import { Select } from '../components/Select.jsx';
+import { formatDueDate, today } from '../lib/format.js';
+import { BOARD_COLUMNS, taskColumn, nextTaskOrder } from '../lib/model.js';
+import { can } from '../lib/perms.js';
+
+const PRIO = { high: 'High', normal: 'Normal', low: 'Low' };
+const lc = s => String(s || '').trim().toLowerCase();
+const DONE_SHOWN = 8;
+const initials = n => String(n).trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
+
+export function Board() {
+  const { doc, commit, me } = useLedger();
+  const { openModal } = useUI();
+  const toast = useToast();
+  const c = can(me);
+  const [project, setProject] = useState('all');   // all | general | <project id>
+  const [owner, setOwner] = useState('all');       // all | me | <name>
+  const [allDone, setAllDone] = useState(false);
+  const [over, setOver] = useState(null);
+  const dragId = useRef(null);
+
+  const projById = useMemo(() => new Map(doc.projects.map(p => [p.id, p])), [doc.projects]);
+  const owners = useMemo(() => [...new Set([...doc.tasks.flatMap(t => t.assignees || []), ...doc.people.map(p => p.name)].filter(Boolean))].sort((a, b) => a.localeCompare(b)), [doc.tasks, doc.people]);
+
+  const visible = doc.tasks.filter(t => {
+    if (project === 'general' && t.projectId) return false;
+    if (project !== 'all' && project !== 'general' && t.projectId !== project) return false;
+    if (owner === 'me') return !!me && (t.assignees || []).some(a => lc(a) === lc(me.name));
+    if (owner !== 'all') return (t.assignees || []).some(a => lc(a) === lc(owner));
+    return true;
+  });
+  const byOrder = (x, y) => (x.order || 0) - (y.order || 0) || (x.due || '9999').localeCompare(y.due || '9999');
+  const cols = BOARD_COLUMNS.map(col => {
+    let list = visible.filter(t => taskColumn(t) === col.id);
+    list = col.id === 'done' ? list.sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || '')) : list.sort(byOrder);
+    return { ...col, all: list, shown: col.id === 'done' && !allDone ? list.slice(0, DONE_SHOWN) : list };
+  });
+
+  const move = (t, col) => {
+    if (taskColumn(t) === col || !c.editTask(t)) return;
+    let reason = null;
+    if (col === 'done') {
+      const dd = t.due ? formatDueDate(t.due) : null;
+      if (dd && dd.status === 'overdue') {
+        reason = window.prompt('This task is overdue. Why was it delayed? (required)');
+        if (reason == null || !reason.trim()) { toast('A delay reason is required to complete an overdue task.', null, 5000); return; }
+      }
+    }
+    commit(d => {
+      const x = d.tasks.find(q => q.id === t.id);
+      if (!x) return;
+      x.column = col; x.order = nextTaskOrder(d.tasks);
+      if (col === 'done') { x.status = 'done'; x.completedAt = today(); if (reason) x.delayReason = reason.trim().slice(0, 300); }
+      else { x.status = 'open'; x.completedAt = null; x.delayReason = null; }
+    });
+  };
+
+  const add = column => openModal('task', { follow: { ...(project !== 'all' && project !== 'general' ? { projectId: project } : {}), ...(column ? { column } : {}) } });
+  const projectOptions = [{ v: 'all', l: 'All projects' }, { v: 'general', l: 'General (no project)' }, ...doc.projects.map(p => ({ v: p.id, l: p.name }))];
+
+  return (
+    <div className="kb-page">
+      <div className="dash-section-head">
+        <div className="dash-section-title">Board</div>
+        <div className="kb-filters">
+          <Select value={project} onChange={e => setProject(e.target.value)} aria-label="Project filter">
+            {projectOptions.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+          </Select>
+          <Select value={owner} onChange={e => setOwner(e.target.value)} aria-label="Owner filter">
+            <option value="all">Everyone</option>
+            {me && <option value="me">Me</option>}
+            {owners.map(n => <option key={n} value={n}>{n}</option>)}
+          </Select>
+          {c.createTask && <button className="btn-primary" onClick={() => add()}><Icon name="plus" /> Add Task</button>}
+        </div>
+      </div>
+
+      <div className="kb">
+        {cols.map(col => (
+          <section key={col.id} className={'kb-col kb-' + col.id + (over === col.id ? ' over' : '')} aria-label={col.label}
+            onDragOver={e => { if (dragId.current) { e.preventDefault(); setOver(col.id); } }}
+            onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(o => (o === col.id ? null : o)); }}
+            onDrop={e => { e.preventDefault(); setOver(null); const t = doc.tasks.find(x => x.id === dragId.current); dragId.current = null; if (t) move(t, col.id); }}>
+            <div className="kb-head"><span className="kb-dot" /><span className="kb-title">{col.label}</span><span className="kb-count">{col.all.length}</span>
+              {c.createTask && col.id !== 'done' && <button className="kb-plus" title={'Add a task to ' + col.label} aria-label={'Add a task to ' + col.label} onClick={() => add(col.id)}><Icon name="plus" /></button>}
+            </div>
+            <div className="kb-cards">
+              {col.shown.length === 0 && <div className="kb-empty">{col.id === 'done' ? 'Finished tasks land here' : 'Drop a task here'}</div>}
+              {col.shown.map(t => {
+                const canEdit = c.editTask(t);
+                const p = t.projectId ? projById.get(t.projectId) : null;
+                const d = t.due && t.status !== 'done' ? formatDueDate(t.due) : null;
+                const i = BOARD_COLUMNS.findIndex(x => x.id === col.id);
+                const who = t.assignees || [];
+                return (
+                  <article key={t.id} className={'kb-card kb-p-' + (t.priority || 'normal') + (canEdit ? ' can' : '')} draggable={canEdit}
+                    onDragStart={e => { dragId.current = t.id; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); } }}
+                    onDragEnd={() => { dragId.current = null; setOver(null); }}
+                    onClick={() => canEdit && openModal('task', { editId: t.id })}>
+                    <div className="kb-top">
+                      <span className={'kb-proj' + (p ? '' : ' gen')} title={p ? p.name : 'General'}>{p ? p.name : 'General'}</span>
+                      {t.priority !== 'normal' && <span className={'prio prio-' + t.priority}>{PRIO[t.priority]}</span>}
+                    </div>
+                    <div className="kb-text">{t.title}</div>
+                    {t.delayReason && <div className="kb-delay">delayed: {t.delayReason}</div>}
+                    <div className="kb-foot">
+                      <span className="kb-avs" title={who.join(', ') || 'Unassigned'}>
+                        {who.slice(0, 3).map(n => <span className="kb-av" key={n}>{initials(n)}</span>)}
+                        {who.length > 3 && <span className="kb-av more">+{who.length - 3}</span>}
+                        {!who.length && <span className="kb-av none">?</span>}
+                      </span>
+                      <span className="kb-who">{who.length ? who[0] : 'Unassigned'}</span>
+                      {d && <span className={'ns-item-due ' + d.status}>{d.text}</span>}
+                      {t.status === 'done' && t.completedAt && <span className="kb-when">{t.completedAt}</span>}
+                    </div>
+                    {canEdit && (
+                      <div className="kb-move" onClick={e => e.stopPropagation()}>
+                        <button className="chev" title="Move left" disabled={i === 0} onClick={() => move(t, BOARD_COLUMNS[i - 1].id)}>‹</button>
+                        <button className="chev" title="Move right" disabled={i === BOARD_COLUMNS.length - 1} onClick={() => move(t, BOARD_COLUMNS[i + 1].id)}>›</button>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+              {c.createTask && col.id !== 'done' && <button className="kb-add" onClick={() => add(col.id)}><Icon name="plus" /> Add task</button>}
+              {col.id === 'done' && col.all.length > DONE_SHOWN && (
+                <button className="btn-ghost kb-more" onClick={() => setAllDone(a => !a)}>{allDone ? 'Show recent only' : `Show all ${col.all.length}`}</button>
+              )}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

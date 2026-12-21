@@ -7,9 +7,8 @@
 //
 // Env: ANTHROPIC_API_KEY (server-side only).
 
-import { requireGate } from './_google.js';
+import { requireGate } from '../gate.js';
 
-export const config = { maxDuration: 30 };
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');

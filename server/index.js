@@ -1,0 +1,76 @@
+// Operations Ledger — Express server.
+// Serves the /api/* routes and (in production) the built React app from client/dist.
+import dotenv from 'dotenv';
+import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+
+import ledger from './routes/ledger.js';
+import meeting from './routes/meeting.js';
+import voice from './routes/voice.js';
+import chat from './routes/chat.js';
+import access from './routes/access.js';
+import report from './routes/report.js';
+import calendar from './routes/calendar.js';
+import notify from './routes/notify.js';
+import authConfig from './routes/auth-config.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Load .env from the repo root, then server/ (dotenv never overrides values already set).
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
+dotenv.config({ path: path.resolve(__dirname, '.env') });
+const app = express();
+app.disable('x-powered-by');
+
+// Voice uploads arrive as base64 JSON (up to ~24 MB of audio).
+app.use(express.json({ limit: '40mb' }));
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+// Route handlers are plain (req, res) functions; wrap so a thrown error becomes a 500.
+const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
+app.all('/api/auth-config', wrap(authConfig));
+app.all('/api/ledger', wrap(ledger));
+app.all('/api/meeting', wrap(meeting));
+app.all('/api/voice', wrap(voice));
+app.all('/api/chat', wrap(chat));
+app.all('/api/access', wrap(access));
+app.all('/api/report', wrap(report));
+app.all('/api/calendar', wrap(calendar));
+app.all('/api/notify', wrap(notify));
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
+
+// Production: serve the built client.
+const dist = path.resolve(__dirname, '../client/dist');
+if (fs.existsSync(dist)) {
+  app.use(express.static(dist, { index: false, maxAge: '1y', setHeaders: (res, p) => {
+    if (p.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+  } }));
+  app.get('*', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(dist, 'index.html'));
+  });
+}
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const bad0 = err && (err.type === 'entity.parse.failed' || err.status === 400);
+  if (!bad0) console.error(err);
+  if (res.headersSent) return;
+  const bad = err && (err.type === 'entity.parse.failed' || err.status === 400);
+  const big = err && err.type === 'entity.too.large';
+  res.status(big ? 413 : bad ? 400 : 500).json({ error: big ? 'Request too large.' : bad ? 'Invalid JSON.' : 'Server error.' });
+});
+
+export default app;
+
+const port = Number(process.env.PORT) || 3001;
+if (!process.env.VERCEL && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  app.listen(port, () => console.log(`Operations Ledger API on http://localhost:${port}`));
+}
