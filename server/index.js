@@ -72,5 +72,7 @@ export default app;
 
 const port = Number(process.env.PORT) || 3001;
 if (!process.env.VERCEL && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  app.listen(port, () => console.log(`Operations Ledger API on http://localhost:${port}`));
+  // HOST=127.0.0.1 keeps it behind a reverse proxy; unset = all interfaces (local dev).
+  const onListen = () => console.log(`Operations Ledger API on http://${process.env.HOST || 'localhost'}:${port}`);
+  if (process.env.HOST) app.listen(port, process.env.HOST, onListen); else app.listen(port, onListen);
 }
