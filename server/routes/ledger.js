@@ -1,0 +1,47 @@
+// Operations Ledger — data endpoint. Storage: Supabase (or a local file in dev), see ../store.js.
+//
+//   GET  /api/ledger                → { data }  the ledger, filtered to what the signed-in user may see
+//   POST /api/ledger { patch }      → applies only the changes the user's role allows
+//   POST /api/ledger { data }       → legacy full-document save (converted to a patch, same checks)
+//
+// Every write is checked here against the user's role; the client UI is only a convenience.
+import { requireGate } from '../gate.js';
+import { readRow, writeRow, withLock, StoreError } from '../store.js';
+import { applyPatch, filterDoc } from '../access.js';
+import { makePatch, isEmptyPatch } from '../../shared/patch.js';
+
+export default async function handler(req, res) {
+  if (!(await requireGate(req, res))) return;
+  const user = req.user;
+  try {
+    if (req.method === 'GET') {
+      const doc = await readRow('main', {});
+      return res.status(200).json({ data: filterDoc(doc, user), me: { email: user.email, name: user.name, role: user.role, roleLabel: user.roleLabel, perms: user.perms } });
+    }
+
+    if (req.method === 'POST') {
+      let body = req.body;
+      if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return res.status(400).json({ error: 'Invalid JSON.' }); } }
+      body = body && typeof body === 'object' ? body : {};
+      if (JSON.stringify(body).length > 4000000) return res.status(413).json({ error: 'Payload too large.' });
+      const hasPatch = body.patch && typeof body.patch === 'object';
+      const hasData = body.data && typeof body.data === 'object';
+      if (!hasPatch && !hasData) return res.status(400).json({ error: 'Expected { patch } or { data }.' });
+
+      const result = await withLock('main', async () => {
+        const current = await readRow('main', {});
+        const patch = hasPatch ? body.patch : makePatch(filterDoc(current, user), body.data);
+        if (isEmptyPatch(patch)) return { denied: [] };
+        const { doc, denied } = applyPatch(current, patch, user);
+        await writeRow('main', doc);
+        return { denied };
+      });
+      return res.status(200).json({ ok: true, denied: result.denied });
+    }
+
+    res.setHeader('Allow', 'GET, POST');
+    return res.status(405).json({ error: 'Method not allowed.' });
+  } catch (e) {
+    return res.status(e instanceof StoreError ? 500 : 502).json({ error: e.message });
+  }
+}

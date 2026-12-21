@@ -1,0 +1,83 @@
+import { useEffect, useMemo } from 'react';
+import { ToastProvider } from './context/ToastContext.jsx';
+import { AuthProvider } from './context/AuthContext.jsx';
+import { LedgerProvider, useLedger } from './context/LedgerContext.jsx';
+import { UIProvider, useUI } from './context/UIContext.jsx';
+import { Sidebar } from './components/Sidebar.jsx';
+import { FloatingActions } from './components/FloatingActions.jsx';
+import { StatsStrip } from './views/StatsStrip.jsx';
+import { Dashboard } from './views/Dashboard.jsx';
+import { Matrix } from './views/Matrix.jsx';
+import { Todos } from './views/Todos.jsx';
+import { Meetings } from './views/Meetings.jsx';
+import { People } from './views/People.jsx';
+import { ProjectModal } from './views/ProjectModal.jsx';
+import { SectionModal } from './views/SectionModal.jsx';
+import { TaskModal } from './views/TaskModal.jsx';
+import { MeetingModal, MeetingProcessModal } from './views/MeetingModals.jsx';
+import { PersonModal } from './views/PersonModal.jsx';
+import { NotesModal } from './views/NotesModal.jsx';
+import { VoiceModal } from './views/VoiceModal.jsx';
+import { Report } from './views/Report.jsx';
+import { Board } from './views/Board.jsx';
+import { Team } from './views/Team.jsx';
+import { viewAllowed } from './lib/perms.js';
+import { isPipeline, TEAM_DEFAULTS, FIRM_DEFAULTS, allPeople } from './lib/model.js';
+
+function Shell() {
+  const { doc, view, setView, me } = useLedger();
+  const { modal, notesOpen, voice } = useUI();
+  useEffect(() => { if (!viewAllowed(view, me)) setView('dashboard'); }, [view, me, setView]);
+  const team = useMemo(() => [...new Set([...TEAM_DEFAULTS, ...allPeople(doc)])], [doc]);
+
+  let body;
+  if (view === 'dashboard') body = <Dashboard />;
+  else if (view === 'todos') body = <Todos />;
+  else if (view === 'board') body = <Board />;
+  else if (view === 'meetings') body = <Meetings />;
+  else if (view === 'people') body = <People />;
+  else if (view === 'report') body = <Report />;
+  else if (view === 'team') body = <Team />;
+  else if (isPipeline(doc.pipelines, view)) body = <Matrix pipelineKey={view} />;
+  else body = <Dashboard />;
+
+  return (
+    <>
+      <div className="layout">
+        <Sidebar />
+        <div className="content">
+          <StatsStrip pipelineKey={isPipeline(doc.pipelines, view) ? view : null} />
+          <main><div className="container">{body}</div></main>
+        </div>
+      </div>
+
+      <FloatingActions />
+
+      <datalist id="firmsList">{FIRM_DEFAULTS.map(f => <option key={f} value={f} />)}</datalist>
+      <datalist id="teamList">{team.map(n => <option key={n} value={n} />)}</datalist>
+
+      {modal?.type === 'project' && <ProjectModal {...modal} />}
+      {modal?.type === 'section' && <SectionModal {...modal} />}
+      {modal?.type === 'task' && <TaskModal {...modal} />}
+      {modal?.type === 'meeting' && <MeetingModal {...modal} />}
+      {modal?.type === 'process' && <MeetingProcessModal {...modal} />}
+      {modal?.type === 'person' && <PersonModal {...modal} />}
+      {notesOpen && <NotesModal />}
+      {voice && <VoiceModal {...voice} />}
+    </>
+  );
+}
+
+export function App() {
+  return (
+    <ToastProvider>
+      <AuthProvider>
+        <LedgerProvider>
+          <UIProvider>
+            <Shell />
+          </UIProvider>
+        </LedgerProvider>
+      </AuthProvider>
+    </ToastProvider>
+  );
+}

@@ -1,0 +1,340 @@
+// Data model: pipelines, normalizers, health. Pure functions — no DOM, no globals.
+import { today, isValidISO, newId, daysSince, slugify } from './format.js';
+
+export const STALE_DAYS = 14;
+export const STATUSES = ['pipeline', 'sanctioned', 'completed'];
+export const STATUS_LABEL = { pipeline: 'In Pipeline', sanctioned: 'Sanctioned', completed: 'Completed' };
+export const DEFAULT_SECTION_KEYS = ['ai', 'gem', 'training'];
+
+export const DEFAULT_PIPELINES = {
+  ai: {
+    label: 'AI Solutions',
+    icon: 'building',
+    stages: [
+      { id: 'lead', label: 'Lead', full: 'Lead Identified' },
+      { id: 'meeting', label: 'Meeting', full: 'Initial Meeting / Discussion' },
+      { id: 'proposal', label: 'Proposal', full: 'Proposal / Quotation Sent' },
+      { id: 'followup', label: 'Follow-up', full: 'Follow-up & Negotiation' },
+      { id: 'approved', label: 'PO', full: 'Approved / Purchase Order Received' },
+      { id: 'delivered', label: 'Delivered', full: 'Delivered & Installed' },
+      { id: 'paid', label: 'Paid', full: 'Payment Received' },
+    ],
+    examples: [
+      'SECR Raipur — AI Modules',
+      'CG Forest Dept — AI Command Suite',
+      'CG Mandi Board — Sachiv Bot Pilot',
+      'IT&E Dept — Chhattisgarh Data Labs',
+    ],
+  },
+  gem: {
+    label: 'GeM Tenders',
+    icon: 'tree',
+    stages: [
+      { id: 'tender', label: 'Tender', full: 'Tender Identified' },
+      { id: 'docs', label: 'Docs', full: 'Paperwork Prepared' },
+      { id: 'submitted', label: 'Bid', full: 'Bid Submitted on GeM' },
+      { id: 'wo', label: 'Work Order', full: 'Work Order Received' },
+      { id: 'supply', label: 'Supply', full: 'Supply Completed' },
+      { id: 'paid', label: 'Payment In', full: 'Payment Received' },
+      { id: 'reconciled', label: 'Reconcile', full: 'Accounts Reconciled' },
+      { id: 'suppliers_paid', label: 'Suppliers', full: 'Suppliers Paid' },
+    ],
+    examples: [
+      'Forest Dept — Field Equipment Supply',
+      'Forest Dept — Office Furniture Tender',
+      'Forest Dept — IT Hardware Supply',
+    ],
+  },
+  training: {
+    label: 'Training Dept',
+    icon: 'cap',
+    stages: [
+      { id: 'lead', label: 'Lead', full: 'Inquiry / Opportunity Identified' },
+      { id: 'scoping', label: 'Scoping', full: 'Needs Assessment & Audience Mapping' },
+      { id: 'proposal', label: 'Proposal', full: 'Curriculum & Quotation Sent' },
+      { id: 'confirmed', label: 'Confirmed', full: 'Approved / Booked' },
+      { id: 'setup', label: 'Batch Setup', full: 'Schedule, Materials & Trainers Ready' },
+      { id: 'delivered', label: 'Delivered', full: 'Training Sessions Conducted' },
+      { id: 'certified', label: 'Certified', full: 'Certificates Issued' },
+      { id: 'paid', label: 'Paid', full: 'Payment Received' },
+    ],
+    examples: [
+      'Bilaspur District Court — AI Training',
+      'CG Data Labs — ITI Centers Rollout',
+      'Forest Dept — Officer AI Training',
+    ],
+  },
+};
+
+export const STAGE_TEMPLATES = {
+  ai: DEFAULT_PIPELINES.ai.stages,
+  gem: DEFAULT_PIPELINES.gem.stages,
+  training: DEFAULT_PIPELINES.training.stages,
+  generic: [
+    { id: 'lead', label: 'Lead', full: 'Lead Identified' },
+    { id: 'discuss', label: 'Discuss', full: 'Discussion / Meeting' },
+    { id: 'proposal', label: 'Proposal', full: 'Proposal Sent' },
+    { id: 'approved', label: 'Approved', full: 'Approved / Confirmed' },
+    { id: 'delivered', label: 'Delivered', full: 'Delivered' },
+    { id: 'paid', label: 'Paid', full: 'Payment Received' },
+  ],
+};
+
+export const TEAM_DEFAULTS = ['Myself', 'Vipin ji', 'Divij ji', 'Aman ji', 'Shubham Rajput ji', 'Eshmeet ji', 'Dharmendra ji', 'Brother (CA)', 'Father'];
+export const FIRM_DEFAULTS = ['Cerebro Tech AI Pvt Ltd', 'Bhawin Services LLP', 'R K Innovations Pvt Ltd', 'Bhagi Lakshmi Traders', 'Salasar Balaji Constructions', 'Navarang', 'Mahamaya Foods'];
+
+export const clonePipelines = src => JSON.parse(JSON.stringify(src));
+export const isPipeline = (pipelines, k) => !!(k && pipelines && Object.prototype.hasOwnProperty.call(pipelines, k));
+
+const str = x => (x == null ? '' : String(x));
+
+/* ── projects ── */
+export function normalizeStep(raw) {
+  raw = raw || {};
+  return {
+    id: String(raw.id || '').trim() || newId(),
+    text: String(raw.text || '').trim(),
+    assignee: String(raw.assignee || '').trim(),
+    due: isValidISO(raw.due) ? raw.due : '',
+    done: raw.done === true,
+    doneAt: raw.doneAt ? String(raw.doneAt) : null,
+  };
+}
+export const firstOpenStep = p => (p.steps || []).find(s => !s.done) || null;
+// Keep nextStep/nextDue (used by the dashboard) in sync with the first open step. Mutates p.
+export function syncPrimaryStep(p) {
+  const open = firstOpenStep(p);
+  p.nextStep = open ? open.text : '';
+  p.nextDue = open ? (open.due || '') : '';
+}
+
+export function normalizeProject(raw, pipelines) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const pipeline = isPipeline(pipelines, raw.pipeline) ? raw.pipeline : null;
+  if (!pipeline) return null; // unknown pipeline → drop (can't render it safely)
+
+  const stageIds = new Set(pipelines[pipeline].stages.map(s => s.id));
+  const stages = {};
+  if (raw.stages && typeof raw.stages === 'object' && !Array.isArray(raw.stages)) {
+    for (const [k, v] of Object.entries(raw.stages)) {
+      if (!stageIds.has(k) || !v || typeof v !== 'object') continue;
+      const status = (v.status === 'done' || v.status === 'in_progress') ? v.status : null;
+      if (!status) continue;
+      stages[k] = { status, date: isValidISO(v.date) ? v.date : today() };
+    }
+  }
+
+  const firms = Array.isArray(raw.firms)
+    ? raw.firms.map(f => ({ firm: String(f && f.firm || '').trim(), value: (Number(f && f.value) >= 0 ? Number(f.value) : 0) })).filter(f => f.firm || f.value)
+    : [];
+  const num = Number(raw.value);
+  const value = firms.length ? firms.reduce((s, f) => s + (Number(f.value) || 0), 0) : (Number.isFinite(num) && num >= 0 ? num : 0);
+  const created = isValidISO(raw.createdAt) ? raw.createdAt : today();
+  let steps = Array.isArray(raw.steps) ? raw.steps.map(normalizeStep).filter(s => s.text) : [];
+  // Legacy migration: a single nextStep becomes the first (open) step.
+  if (!steps.length && str(raw.nextStep).trim()) {
+    steps = [normalizeStep({ text: str(raw.nextStep), assignee: str(raw.assignee), due: raw.nextDue })];
+  }
+  const proj = {
+    id: str(raw.id).trim() || newId(),
+    pipeline,
+    name: str(raw.name).trim() || 'Untitled Project',
+    client: str(raw.client),
+    firm: firms.length ? firms[0].firm : str(raw.firm),
+    firms,
+    value,
+    target: Number(raw.target) > 0 ? Math.round(Number(raw.target)) : 0,   // what we're aiming to win from this project (₹)
+    status: STATUSES.includes(raw.status) ? raw.status : 'pipeline',
+    contact: str(raw.contact),
+    assignee: str(raw.assignee),
+    steps,
+    nextStep: str(raw.nextStep),
+    nextDue: isValidISO(raw.nextDue) ? raw.nextDue : '',
+    notes: str(raw.notes),
+    stages,
+    createdAt: created,
+    updatedAt: isValidISO(raw.updatedAt) ? raw.updatedAt : created,
+  };
+  syncPrimaryStep(proj);
+  return proj;
+}
+
+/* ── other entities ── */
+export function sanitizePipelines(raw) {
+  const out = clonePipelines(DEFAULT_PIPELINES);
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw)) {
+      if (!k || !v || typeof v !== 'object') continue;
+      const stages = Array.isArray(v.stages)
+        ? v.stages.filter(s => s && s.id != null).map(s => ({
+          id: String(s.id), label: String(s.label || s.id), full: String(s.full || s.label || s.id),
+        }))
+        : [];
+      if (!stages.length) continue;
+      out[k] = {
+        label: String(v.label || k),
+        icon: ['building', 'tree', 'cap'].includes(v.icon) ? v.icon : 'building',
+        stages,
+        examples: Array.isArray(v.examples) ? v.examples.slice(0, 6).map(String) : [],
+      };
+    }
+  }
+  return out;
+}
+export function normalizeTargets(raw) {
+  const out = {};
+  if (raw && typeof raw === 'object') {
+    for (const [k, v] of Object.entries(raw)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 0) out[k] = n;
+    }
+  }
+  return out;
+}
+export function normalizeTask(raw, pipelines = DEFAULT_PIPELINES) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = str(raw.title).trim();
+  if (!title) return null;
+  const created = isValidISO(raw.createdAt) ? raw.createdAt : today();
+  const assignees = Array.isArray(raw.assignees)
+    ? [...new Set(raw.assignees.map(str).map(s => s.trim()).filter(Boolean))]
+    : (str(raw.assignee).trim() ? [str(raw.assignee).trim()] : []);
+  const ordNum = Number(raw.order);
+  return {
+    id: str(raw.id).trim() || newId(),
+    title: title.slice(0, 300),
+    assignees,
+    priority: ['high', 'normal', 'low'].includes(raw.priority) ? raw.priority : 'normal',
+    order: Number.isFinite(ordNum) ? ordNum : 0,
+    projectId: str(raw.projectId) || null,
+    pipeline: isPipeline(pipelines, raw.pipeline) ? raw.pipeline : null,
+    due: isValidISO(raw.due) ? raw.due : '',
+    status: raw.status === 'done' ? 'done' : 'open',
+    column: raw.status === 'done' ? 'done' : (['todo', 'doing', 'review'].includes(raw.column) ? raw.column : 'todo'),
+    createdBy: raw.createdBy ? str(raw.createdBy) : undefined,
+    comments: Array.isArray(raw.comments) ? raw.comments : undefined,
+    timeLogs: Array.isArray(raw.timeLogs) ? raw.timeLogs : undefined,
+    source: ['manual', 'project', 'meeting'].includes(raw.source) ? raw.source : 'manual',
+    createdAt: created,
+    completedAt: isValidISO(raw.completedAt) ? raw.completedAt : null,
+    delayReason: str(raw.delayReason) || null,
+    notifiedAt: raw.notifiedAt ? str(raw.notifiedAt) : null,
+  };
+}
+// Kanban columns. A finished task is always in Done; otherwise its saved column (default To do).
+export const BOARD_COLUMNS = [
+  { id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing' }, { id: 'review', label: 'Review' }, { id: 'done', label: 'Done' },
+];
+export const taskColumn = t => (t.status === 'done' ? 'done' : (['todo', 'doing', 'review'].includes(t.column) ? t.column : 'todo'));
+export function normalizeMeeting(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = str(raw.title).trim();
+  if (!title) return null;
+  return {
+    id: str(raw.id).trim() || newId(),
+    title: title.slice(0, 200),
+    datetime: str(raw.datetime),
+    location: str(raw.location),
+    attendees: Array.isArray(raw.attendees) ? [...new Set(raw.attendees.map(str).map(s => s.trim()).filter(Boolean))] : [],
+    agenda: str(raw.agenda),
+    transcript: str(raw.transcript),
+    summary: str(raw.summary),
+    taskIds: Array.isArray(raw.taskIds) ? raw.taskIds.map(str) : [],
+    done: raw.done === true,
+    completedAt: isValidISO(raw.completedAt) ? raw.completedAt : null,
+    createdAt: isValidISO(raw.createdAt) ? raw.createdAt : today(),
+    processedAt: raw.processedAt ? str(raw.processedAt) : null,
+  };
+}
+export function normalizePerson(raw) {
+  if (typeof raw === 'string') raw = { name: raw };
+  raw = raw || {};
+  return {
+    id: String(raw.id || '').trim() || newId(),
+    name: String(raw.name || '').trim(),
+    phone: String(raw.phone || '').replace(/[^\d+]/g, ''),
+    email: String(raw.email || '').trim(),
+    role: String(raw.role || '').trim(),
+    note: String(raw.note || '').trim(),
+  };
+}
+export function dedupePeople(arr) {
+  const seen = new Set(); const out = [];
+  arr.map(normalizePerson).forEach(p => {
+    if (!p.name) return;
+    const k = p.name.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k); out.push(p);
+  });
+  return out;
+}
+
+/* The whole ledger is one document. A bare array (v1) is read as { projects: [...] }. */
+export function normalizeDoc(raw) {
+  const doc = Array.isArray(raw) ? { projects: raw } : (raw && typeof raw === 'object' ? raw : {});
+  const pipelines = sanitizePipelines(doc.pipelines);
+  const dedupe = (arr, fn) => {
+    const seen = new Set();
+    return (Array.isArray(arr) ? arr : []).map(fn).filter(x => x && !seen.has(x.id) && seen.add(x.id));
+  };
+  return {
+    v: 2,
+    pipelines,
+    projects: dedupe(doc.projects, p => normalizeProject(p, pipelines)),
+    targets: normalizeTargets(doc.targets),
+    tasks: dedupe(doc.tasks, t => normalizeTask(t, pipelines)),
+    meetings: dedupe(doc.meetings, normalizeMeeting),
+    people: dedupePeople(Array.isArray(doc.people) ? doc.people : []),
+  };
+}
+export const emptyDoc = () => normalizeDoc({});
+
+/* ── health ── */
+export function getHealth(project, pipelines) {
+  const def = pipelines[project && project.pipeline];
+  if (!def) {
+    return { lastDoneIdx: -1, activeIdx: 0, missedSet: new Set(), isComplete: false, idleDays: null, isStale: false, activeStage: null, progressPct: 0 };
+  }
+  const stages = def.stages;
+  const st = project.stages || {};
+  let lastDoneIdx = -1;
+  for (let i = stages.length - 1; i >= 0; i--) {
+    if (st[stages[i].id]?.status === 'done') { lastDoneIdx = i; break; }
+  }
+  const missedSet = new Set();
+  for (let i = 0; i < lastDoneIdx; i++) {
+    if (st[stages[i].id]?.status !== 'done') missedSet.add(stages[i].id);
+  }
+  let activeIdx = stages.findIndex(s => st[s.id]?.status !== 'done');
+  if (activeIdx === -1) activeIdx = stages.length;
+  const dates = stages.map(s => st[s.id]?.date).filter(isValidISO);
+  const lastDate = dates.length ? dates.slice().sort().pop() : null;
+  const idleDays = lastDate ? daysSince(lastDate) : null;
+  const completedCount = stages.filter(s => st[s.id]?.status === 'done').length;
+  const progressPct = Math.round((completedCount / stages.length) * 100);
+  return {
+    lastDoneIdx, activeIdx, missedSet,
+    isComplete: activeIdx === stages.length,
+    idleDays,
+    isStale: idleDays !== null && idleDays > STALE_DAYS && activeIdx < stages.length,
+    activeStage: stages[activeIdx] || null,
+    progressPct,
+  };
+}
+
+/* ── derived helpers ── */
+export const personByName = (people, name) => {
+  const k = String(name || '').trim().toLowerCase();
+  return people.find(p => p.name.toLowerCase() === k) || null;
+};
+// Everyone a project/task is assigned to → assignee autocomplete.
+export function allPeople(doc) {
+  const set = new Set(doc.people.map(p => p.name));
+  doc.projects.forEach(p => p.assignee && set.add(p.assignee));
+  doc.tasks.forEach(t => (t.assignees || []).forEach(a => a && set.add(a)));
+  doc.meetings.forEach(m => (m.attendees || []).forEach(a => a && set.add(a)));
+  return [...set];
+}
+export const nextTaskOrder = tasks => tasks.reduce((m, t) => Math.max(m, Number(t.order) || 0), 0) + 1;
+
+export { slugify };

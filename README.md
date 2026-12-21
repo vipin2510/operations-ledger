@@ -9,11 +9,11 @@ profiles with one-tap WhatsApp, and live voice capture.
 
 ## Stack
 
-- **Frontend:** one self-contained `index.html` — vanilla HTML/CSS/JS, no build step.
-- **Backend:** Vercel serverless functions in `api/` (Node) + one Supabase jsonb row
-  as the document store (accessed server-side only, via the service-role key).
-- **AI:** meeting transcript → summary + tasks (Claude Haiku); voice dictation &
-  command parsing (`/api/voice`); browser-native live speech recognition.
+- **Frontend (`client/`):** React 18 + Vite. Plain CSS (`src/styles.css`), no UI framework.
+- **Backend (`server/`):** Express. One handler per route in `server/routes/`; Supabase jsonb
+  row as the document store (server-side, service-role key only).
+- **AI:** meeting transcript → summary + tasks (Claude Haiku); voice dictation & command
+  parsing (`/api/voice`); browser-native live speech recognition.
 
 ## Features
 
@@ -28,34 +28,21 @@ profiles with one-tap WhatsApp, and live voice capture.
 
 ## Running locally
 
-Install the Vercel CLI once if it is not already installed:
-
 ```bash
-npm install -g vercel
+npm install
+cp .env.example .env     # fill in the keys you need
+npm run dev              # API on :3001, React dev server on :5173 (proxies /api)
 ```
 
-Then run the app from this project directory (the `--local` option avoids
-linking it to a Vercel project):
+Production-style: `npm run build && npm start` serves the built client and the API from
+one Express process on `PORT` (default 3001).
 
-```bash
-vercel dev --local
-```
-
-This serves both the frontend and the `api/` functions. A static server such as
-`python -m http.server` only serves files; it cannot handle `/api/*` requests
-(GET requests return 404 and POST requests return 501). If the project is linked
-to Vercel, use `vercel env pull .env.local` to fetch its development environment.
-Otherwise, create `.env.local` with the variables needed by the APIs you want to
-test. Local environment files are ignored by Git.
-
-On Windows, if Vercel reports `EPERM` while creating symlinks in its builder
-cache, enable Developer Mode in Windows Settings or run the terminal with
-administrator privileges, then retry.
+Tests: `npm test` (model/normalizer unit tests + render smoke tests for every screen).
 
 ## Configuration
 
 No secrets live in this repo. The serverless functions read everything from
-environment variables (set them in Vercel or a local `.env.local`):
+environment variables (a `.env` file in the repo root, or your host's environment settings):
 
 | Var | Purpose |
 | --- | --- |
@@ -73,8 +60,6 @@ Without Supabase environment variables, the app can still run locally, but cloud
 ledger loading/saving will report that the database is not configured.
 
 Run `supabase_setup.sql` once in the Supabase SQL editor to create the table.
-
-Built-in self-tests: open the app with `?test=1` or run `opsLedger.test()` in the console.
 
 ## Voice recognition
 

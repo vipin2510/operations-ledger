@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+// Opens every sidebar screen of the real <App/> with realistic data and fails on any crash.
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react';
+import { App } from './App.jsx';
+import { STORAGE_KEY } from './context/LedgerContext.jsx';
+import { today } from './lib/format.js';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const errors = [];
+const origError = console.error;
+const seed = {
+  projects: [
+    { id: 'a', pipeline: 'ai', name: 'Forest Suite', client: 'CG Forest', firms: [{ firm: 'X', value: 100000 }, { firm: 'Y', value: 50000 }], status: 'sanctioned', assignee: 'Aman ji',
+      steps: [{ id: 's1', text: 'Call DRM', assignee: 'Aman ji', due: '2020-01-01' }], stages: { lead: { status: 'done', date: today() } }, notes: 'n' },
+    { id: 'b', pipeline: 'gem', name: 'Tender', stages: {} },
+  ],
+  targets: { ai: 1000000 },
+  tasks: [{ id: 't1', title: 'Call Railtel', due: '2020-01-01', assignees: ['Aman ji'], priority: 'high' }],
+  meetings: [{ id: 'm1', title: 'Demo', datetime: '2027-01-01T10:00', attendees: ['Aman ji'], agenda: 'x' }],
+  people: [{ id: 'p1', name: 'Aman ji', phone: '+919876543210', role: 'Ops' }],
+};
+
+beforeAll(() => {
+  console.error = (...a) => { errors.push(a.map(String).join(' ')); };
+  window.matchMedia = window.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  window.scrollTo = () => {}; Element.prototype.scrollIntoView = () => {};
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+  globalThis.fetch = async url => {
+    const u = String(url);
+    const body = u.includes('auth-config') ? { enabled: false }
+      : u.includes('/api/ledger') ? { data: {}, me: null }
+        : u.includes('/api/report') ? { date: today(), me: { email: 'local@dev', name: 'Local admin' }, people: [{ email: 'local@dev', name: 'Local admin', role: 'admin', depth: 0, events: [], timeLogs: [], hours: 0, done: 0, entries: [], teamSize: 0, rollup: {} }] }
+          : u.includes('/api/access') ? { users: [], roles: { admin: { label: 'Admin' } } } : {};
+    return { ok: true, status: 200, json: async () => body };
+  };
+});
+afterAll(() => { console.error = origError; });
+
+const click = async el => { await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true })); }); };
+const settle = () => act(async () => { await new Promise(r => setTimeout(r, 30)); });
+
+describe('click through every screen', () => {
+  it('never crashes or shows a blank page', async () => {
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    const tabs = () => [...el.querySelectorAll('nav.tabs button.tab')];
+    const labels = tabs().map(b => b.textContent.replace(/\d+$/, '').trim());
+    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Todos', 'Meetings', 'People', 'Daily Report']));
+    for (let i = 0; i < labels.length; i++) {
+      const btn = tabs()[i];
+      if (!btn || /^\+/.test(btn.textContent.trim()) || /Pipeline/.test(btn.textContent) && !btn.className.includes('tab-add') && btn.getAttribute('aria-expanded') !== null) continue;
+      await click(btn); await settle();
+      expect(el.querySelector('main')?.textContent.length, 'blank page after clicking ' + labels[i]).toBeGreaterThan(20);
+    }
+    // floating buttons open their dialogs
+    for (const label of ['Add Project', 'Notes']) {
+      const fab = [...el.querySelectorAll('.fab')].find(b => b.textContent.includes(label));
+      expect(fab, label + ' button').toBeTruthy();
+      await click(fab); await settle();
+      expect(document.body.querySelector('.modal, [role="dialog"], .modal-overlay'), label + ' dialog').toBeTruthy();
+      await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); }); await settle();
+    }
+    expect(errors.filter(e => !/not wrapped in act|ReactDOMTestUtils/.test(e))).toEqual([]);
+    root.unmount();
+  });
+
+  it('adding a task from a board column puts it in that column', async () => {
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    const tab = [...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Board'));
+    await click(tab); await settle();
+    const doing = () => el.querySelector('.kb-doing');
+    expect(doing().querySelectorAll('.kb-card').length).toBe(0);
+    await click(doing().querySelector('.kb-add')); await settle();
+    const input = document.querySelector('#tk_title');
+    expect(input, 'task form').toBeTruthy();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Fix the printer');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const save = [...document.querySelectorAll('.modal-foot .btn-primary')].find(b => b.textContent.trim() === 'Add');
+    await click(save); await settle();
+    expect(doing().textContent).toContain('Fix the printer');
+    expect(el.querySelector('.kb-todo').textContent).not.toContain('Fix the printer');
+    root.unmount();
+  });
+
+  it('the sidebar collapses to an icon rail, remembers it, and has no tagline', async () => {
+    localStorage.removeItem('ops_sidebar_collapsed');
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    const nav = () => el.querySelector('nav.tabs');
+    expect(nav().textContent).not.toContain('Cerebro');
+    expect(nav().classList.contains('collapsed')).toBe(false);
+    await click(el.querySelector('.side-toggle')); await settle();
+    expect(nav().classList.contains('collapsed')).toBe(true);
+    expect(localStorage.getItem('ops_sidebar_collapsed')).toBe('1');
+    expect(el.querySelector('.side-toggle').getAttribute('aria-label')).toBe('Expand sidebar');
+    const tab = [...nav().querySelectorAll('button.tab')].find(b => b.getAttribute('title') === 'Board');
+    expect(tab, 'icon-only tabs keep a tooltip').toBeTruthy();
+    await click(tab); await settle();                       // still navigates while collapsed
+    expect(el.querySelector('.kb')).toBeTruthy();
+    await click(el.querySelector('.side-toggle')); await settle();
+    expect(nav().classList.contains('collapsed')).toBe(false);
+    root.unmount(); localStorage.removeItem('ops_sidebar_collapsed');
+  });
+});

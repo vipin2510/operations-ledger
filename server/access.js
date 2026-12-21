@@ -1,0 +1,194 @@
+// Roles, permissions and the rules that apply a client's change-patch to the ledger.
+// Everything here is pure (no I/O) so it can be unit-tested.
+import { LISTS } from '../shared/patch.js';
+
+const FULL = { view: 'all', edit: 'all', create: true, delete: true };
+export const DEFAULT_ROLES = {
+  admin: {
+    label: 'Admin', system: true,
+    perms: { projects: { ...FULL }, tasks: { ...FULL }, financials: true, targets: 'edit', meetings: 'edit', people: 'edit', pipelines: true, users: true, comment: true, logTime: true },
+  },
+  manager: {
+    label: 'Manager',
+    perms: { projects: { ...FULL }, tasks: { ...FULL }, financials: true, targets: 'edit', meetings: 'edit', people: 'edit', pipelines: false, users: false, comment: true, logTime: true },
+  },
+  developer: {
+    label: 'Developer',
+    perms: { projects: { view: 'own', edit: 'own', create: false, delete: false }, tasks: { view: 'own', edit: 'own', create: true, delete: false }, financials: false, targets: 'none', meetings: 'view', people: 'view', pipelines: false, users: false, comment: true, logTime: true },
+  },
+  intern: {
+    label: 'Intern',
+    perms: { projects: { view: 'own', edit: 'none', create: false, delete: false }, tasks: { view: 'own', edit: 'own', create: false, delete: false }, financials: false, targets: 'none', meetings: 'none', people: 'none', pipelines: false, users: false, comment: true, logTime: true },
+  },
+};
+
+const SCOPES = ['all', 'own', 'none'];
+const LEVELS = ['edit', 'view', 'none'];
+const lc = s => String(s || '').trim().toLowerCase();
+const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+
+// Coerce arbitrary input into a well-formed permission set (anything missing becomes the safest value).
+export function cleanPerms(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const coll = c => {
+    const x = c && typeof c === 'object' ? c : {};
+    return { view: SCOPES.includes(x.view) ? x.view : 'none', edit: SCOPES.includes(x.edit) ? x.edit : 'none', create: x.create === true, delete: x.delete === true };
+  };
+  const lvl = v => (LEVELS.includes(v) ? v : 'none');
+  return {
+    projects: coll(r.projects), tasks: coll(r.tasks), financials: r.financials === true,
+    targets: lvl(r.targets), meetings: lvl(r.meetings), people: lvl(r.people),
+    pipelines: r.pipelines === true, users: r.users === true, comment: r.comment === true, logTime: r.logTime === true,
+  };
+}
+
+export function cleanRoles(raw) {
+  const out = {};
+  for (const [key, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    if (!/^[a-z][a-z0-9_-]{0,23}$/.test(key) || !v || typeof v !== 'object') continue;
+    out[key] = { label: str(v.label, 40).trim() || key, perms: cleanPerms(v.perms) };
+    if (v.system) out[key].system = true;
+  }
+  // The admin role is built in: always present, always full rights.
+  out.admin = { ...DEFAULT_ROLES.admin };
+  return out;
+}
+
+/* ── who owns what ── */
+const hasName = (list, user) => (list || []).some(n => lc(n) === lc(user.name) && lc(user.name));
+export const isMyProject = (p, u) => lc(p.assignee) === lc(u.name) && !!lc(u.name) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(u.name) && !!lc(u.name)) || p.createdBy === u.email;
+export const isMyTask = (t, u) => hasName(t.assignees, u) || t.createdBy === u.email;
+const inScope = (scope, item, mine, u) => scope === 'all' || (scope === 'own' && mine(item, u));
+
+/* ── what a user may read ── */
+export function filterDoc(doc, user) {
+  const p = user.perms;
+  const out = { ...doc };
+  out.projects = (doc.projects || []).filter(x => inScope(p.projects.view, x, isMyProject, user)).map(x => (p.financials ? x : hideMoney(x)));
+  out.tasks = (doc.tasks || []).filter(x => inScope(p.tasks.view, x, isMyTask, user));
+  out.meetings = p.meetings === 'none' ? [] : (doc.meetings || []);
+  out.people = p.people === 'none' ? [] : (doc.people || []);
+  if (p.targets === 'none' || !p.financials) out.targets = {};
+  const visible = new Set([...out.projects.map(x => x.id), ...out.tasks.map(x => x.id)]);
+  out.activity = (doc.activity || []).filter(e => p.projects.view === 'all' && p.tasks.view === 'all' ? true : (e.by === user.email || visible.has(e.entityId))).slice(-300);
+  return out;
+}
+function hideMoney(project) {
+  const c = { ...project, value: 0 };
+  if (Array.isArray(project.firms)) c.firms = project.firms.map(f => ({ ...f, value: 0 }));
+  return c;
+}
+function restoreMoney(old, next) {
+  const c = { ...next, value: old.value };
+  if (Array.isArray(old.firms)) c.firms = old.firms; else delete c.firms;
+  return c;
+}
+
+/* ── comments & time logs: append-only, stamped by the server ── */
+function mergeEntries(oldArr, incArr, canAdd, stamp, canRemove) {
+  const old = Array.isArray(oldArr) ? oldArr : [];
+  const inc = Array.isArray(incArr) ? incArr : [];
+  const incIds = new Set(inc.map(x => x && x.id));
+  const kept = canRemove ? old.filter(x => incIds.has(x.id)) : old;
+  if (!canAdd) return kept;
+  const have = new Set(old.map(x => x.id));
+  const added = inc.filter(x => x && typeof x === 'object' && x.id && !have.has(x.id)).map(stamp).filter(Boolean).slice(0, 20);
+  return [...kept, ...added];
+}
+const stampComment = (u, now) => c => {
+  const text = str(c.text, 2000).trim();
+  return text ? { id: str(c.id, 40), text, by: u.email, byName: u.name || u.email, at: now } : null;
+};
+const stampLog = (u, now) => l => {
+  const hours = Number(l.hours);
+  if (!(hours > 0 && hours <= 24)) return null;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(l.date || '') ? l.date : now.slice(0, 10);
+  return { id: str(l.id, 40), hours: Math.round(hours * 100) / 100, date, note: str(l.note, 200), by: u.email, byName: u.name || u.email };
+};
+
+/* ── apply a patch ── */
+export function applyPatch(doc, patch, user, now = new Date().toISOString()) {
+  const p = user.perms;
+  const out = structuredClone(doc || {});
+  for (const k of LISTS) if (!Array.isArray(out[k])) out[k] = [];
+  if (!Array.isArray(out.activity)) out.activity = [];
+  const events = [];
+  const denied = [];
+  const ev = (kind, entity, item, text) => events.push({ id: 'ev' + now + Math.random().toString(36).slice(2, 7), at: now, by: user.email, byName: user.name || user.email, kind, entity, entityId: item.id, entityName: str(item.name || item.title, 120), text });
+
+  const rep = (patch && patch.replace) || {};
+  if (rep.pipelines !== undefined) { if (p.pipelines) out.pipelines = rep.pipelines; else denied.push('pipelines'); }
+  if (rep.targets !== undefined) { if (p.targets === 'edit' && p.financials) out.targets = rep.targets; else denied.push('targets'); }
+
+  for (const k of LISTS) {
+    const ups = (patch && patch.upsert && patch.upsert[k]) || [];
+    const rms = (patch && patch.remove && patch.remove[k]) || [];
+    const byId = new Map(out[k].map(x => [x.id, x]));
+
+    if (k === 'meetings' || k === 'people') {                  // simple lists: all-or-nothing by level
+      if (!ups.length && !rms.length) continue;
+      if (p[k] !== 'edit') { denied.push(k); continue; }
+      for (const it of ups) if (it && it.id) { const i = out[k].findIndex(x => x.id === it.id); if (i >= 0) out[k][i] = it; else out[k].push(it); }
+      if (rms.length) out[k] = out[k].filter(x => !rms.includes(x.id));
+      continue;
+    }
+
+    const R = p[k];
+    const mine = k === 'projects' ? isMyProject : isMyTask;
+    const noun = k === 'projects' ? 'project' : 'task';
+    for (const it of ups) {
+      if (!it || typeof it !== 'object' || !it.id) continue;
+      const old = byId.get(it.id);
+      if (!old) {
+        if (!R.create) { denied.push(noun + ':' + it.id); continue; }
+        let n = { ...it, createdBy: user.email, comments: [], timeLogs: [] };
+        if (k === 'projects' && !p.financials) n = { ...n, value: 0, firms: [] };
+        n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
+        n.timeLogs = mergeEntries([], it.timeLogs, p.logTime, stampLog(user, now));
+        out[k].push(n); byId.set(n.id, n);
+        ev('created', noun, n, 'created ' + noun + ' “' + str(n.name || n.title, 80) + '”');
+      } else if (inScope(R.edit, old, mine, user)) {
+        let n = { ...it, createdBy: old.createdBy };
+        if (k === 'projects' && !p.financials) n = restoreMoney(old, n);
+        n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
+        n.timeLogs = mergeEntries(old.timeLogs, it.timeLogs, p.logTime, stampLog(user, now), p.users);
+        out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
+        describeChange(old, n, noun, ev);
+      } else if (inScope(R.view, old, mine, user) && (p.comment || p.logTime)) {   // read-only item: may still comment / log time
+        const n = { ...old };
+        n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), false);
+        n.timeLogs = mergeEntries(old.timeLogs, it.timeLogs, p.logTime, stampLog(user, now), false);
+        const grew = (n.comments || []).length > (old.comments || []).length || (n.timeLogs || []).length > (old.timeLogs || []).length;
+        if (!grew) { denied.push(noun + ':' + it.id); continue; }
+        out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
+        describeChange(old, n, noun, ev);
+      } else denied.push(noun + ':' + it.id);
+    }
+    for (const id of rms) {
+      const old = byId.get(id);
+      if (!old) continue;
+      if (R.delete && inScope(R.edit, old, mine, user)) { out[k] = out[k].filter(x => x.id !== id); ev('deleted', noun, old, 'deleted ' + noun + ' “' + str(old.name || old.title, 80) + '”'); }
+      else denied.push(noun + ':' + id);
+    }
+  }
+  out.activity = [...out.activity, ...events].slice(-500);
+  return { doc: out, events, denied };
+}
+
+function describeChange(old, n, noun, ev) {
+  if (noun === 'project') {
+    if (old.status !== n.status) ev('status', noun, n, 'set status to ' + n.status);
+    if ((old.assignee || '') !== (n.assignee || '')) ev('assign', noun, n, 'assigned to ' + (n.assignee || 'nobody'));
+    if ((old.nextStep || '') !== (n.nextStep || '') && n.nextStep) ev('next', noun, n, 'next step: ' + str(n.nextStep, 100));
+    for (const [sid, st] of Object.entries(n.stages || {})) {
+      if ((old.stages && old.stages[sid] && old.stages[sid].status) !== st.status) ev('stage', noun, n, 'moved stage ' + sid + ' → ' + str(st.status, 20).replace('_', ' '));
+    }
+  } else {
+    if ((old.column || old.status) !== (n.column || n.status)) ev('moved', noun, n, 'moved to ' + (n.column || n.status));
+    if (old.status !== 'done' && n.status === 'done') ev('done', noun, n, 'completed');
+  }
+  const newC = (n.comments || []).filter(c => !(old.comments || []).some(o => o.id === c.id));
+  newC.forEach(c => ev('comment', noun, n, 'commented: ' + str(c.text, 120)));
+  const newL = (n.timeLogs || []).filter(c => !(old.timeLogs || []).some(o => o.id === c.id));
+  newL.forEach(l => ev('time', noun, n, 'logged ' + l.hours + 'h'));
+}

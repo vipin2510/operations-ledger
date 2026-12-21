@@ -9,9 +9,8 @@
 //      the service-account email, "Make changes to events"). TZ fixed to Asia/Kolkata.
 
 import crypto from 'crypto';
-import { requireGate } from './_google.js';
+import { requireGate } from '../gate.js';
 
-export const config = { maxDuration: 15 };
 
 const TZ = 'Asia/Kolkata';
 const b64url = buf => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

@@ -1,0 +1,38 @@
+// What the signed-in user's role lets them do. Mirrors the server's rules (server/access.js) so the UI can
+// hide what would be refused anyway — the server is still the one that enforces them.
+// `me` is null before the server answers, and when the app runs without sign-in: treated as full access.
+const lc = s => String(s || '').trim().toLowerCase();
+
+const mineProject = (p, me) => (!!lc(me.name) && (lc(p.assignee) === lc(me.name) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(me.name)))) || p.createdBy === me.email;
+const mineTask = (t, me) => (!!lc(me.name) && (t.assignees || []).some(a => lc(a) === lc(me.name))) || t.createdBy === me.email;
+const scoped = (scope, item, mine, me) => scope === 'all' || (scope === 'own' && mine(item, me));
+
+export function can(me) {
+  if (!me) {
+    const yes = () => true;
+    return { money: true, createProject: true, editProject: yes, deleteProject: yes, createTask: true, editTask: yes, deleteTask: yes,
+      targets: 'edit', meetings: 'edit', people: 'edit', pipelines: true, users: true, comment: true, logTime: true };
+  }
+  const p = me.perms;
+  return {
+    money: p.financials === true,
+    createProject: p.projects.create,
+    editProject: x => scoped(p.projects.edit, x, mineProject, me),
+    deleteProject: x => p.projects.delete && scoped(p.projects.edit, x, mineProject, me),
+    createTask: p.tasks.create,
+    editTask: x => scoped(p.tasks.edit, x, mineTask, me),
+    deleteTask: x => p.tasks.delete && scoped(p.tasks.edit, x, mineTask, me),
+    targets: p.financials ? p.targets : 'none',
+    meetings: p.meetings, people: p.people,
+    pipelines: p.pipelines, users: p.users, comment: p.comment, logTime: p.logTime,
+  };
+}
+
+// Screens a role may open; anything else falls back to the dashboard.
+export function viewAllowed(view, me) {
+  const c = can(me);
+  if (view === 'meetings') return c.meetings !== 'none';
+  if (view === 'people') return c.people !== 'none';
+  if (view === 'team') return c.users;
+  return true;
+}

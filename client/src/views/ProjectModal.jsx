@@ -1,0 +1,208 @@
+import { useState } from 'react';
+import { useLedger } from '../context/LedgerContext.jsx';
+import { useUI } from '../context/UIContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { Modal, ModalHead, useAutoFocus } from '../components/Modal.jsx';
+import { MicButton } from '../components/MicButton.jsx';
+import { Icon } from '../components/Icon.jsx';
+import { formatINR, indianGroup, parseDigits, today, isValidISO, newId } from '../lib/format.js';
+import { normalizeProject, normalizeStep, firstOpenStep, syncPrimaryStep, isPipeline } from '../lib/model.js';
+import { Select } from '../components/Select.jsx';
+import { can } from '../lib/perms.js';
+
+const PLACEHOLDERS = {
+  ai: { name: 'e.g. Forest Dept AI Command Suite', client: 'e.g. CG Mandi Board', clientLabel: 'Client / Department' },
+  gem: { name: 'e.g. Forest Dept – Field Equipment Tender', client: 'e.g. CG Forest Dept', clientLabel: 'Tendering Department' },
+  training: { name: 'e.g. Bilaspur Court – AI Workshop (2 days)', client: 'e.g. District & Sessions Court, Bilaspur', clientLabel: 'Sponsor / Institution' },
+};
+const FALLBACK_PH = { name: 'e.g. New engagement', client: 'e.g. Client / Department', clientLabel: 'Client / Department' };
+
+export function ProjectModal({ editingId, pipeline }) {
+  const { doc } = useLedger();
+  const { closeModal } = useUI();
+  const editing = editingId ? doc.projects.find(p => p.id === editingId) : null;
+  const [picked, setPicked] = useState(pipeline || null);
+  const target = editing ? editing.pipeline : picked;
+
+  // No pipeline chosen yet (Add from dashboard) → show the picker.
+  if (!editing && !target) {
+    return (
+      <Modal onClose={closeModal} maxWidth={460}>
+        <ModalHead eyebrow="New Project" title="Choose a pipeline" onClose={closeModal} />
+        <div className="modal-body">
+          {Object.keys(doc.pipelines).map(k => (
+            <button key={k} className="btn-secondary" onClick={() => setPicked(k)} style={{ justifyContent: 'flex-start', padding: '14px 16px', fontSize: 14 }}>
+              <span className="summary-icon" style={{ width: 28, height: 28 }}><Icon name={doc.pipelines[k].icon} /></span>
+              {doc.pipelines[k].label}
+            </button>
+          ))}
+        </div>
+      </Modal>
+    );
+  }
+  return <ProjectForm editing={editing} pipelineKey={target} />;
+}
+
+function ProjectForm({ editing, pipelineKey }) {
+  const { doc, commit, setView, me } = useLedger();
+  const { closeModal } = useUI();
+  const toast = useToast();
+  const pipe = doc.pipelines[pipelineKey];
+  const ph = PLACEHOLDERS[pipelineKey] || FALLBACK_PH;
+  const nameRef = useAutoFocus();
+
+  const initFirms = (editing && editing.firms && editing.firms.length)
+    ? editing.firms
+    : (editing && (editing.firm || editing.value) ? [{ firm: editing.firm, value: editing.value }] : [{ firm: '', value: '' }]);
+
+  const [f, setF] = useState({
+    name: editing?.name || '', client: editing?.client || '', status: editing?.status || 'pipeline',
+    contact: editing?.contact || '', assignee: editing?.assignee || '',
+    nextStep: editing?.nextStep || '', nextDue: editing?.nextDue || '', notes: editing?.notes || '',
+    section: editing?.pipeline || pipelineKey,
+  });
+  const [firms, setFirms] = useState(initFirms.map(x => ({ firm: x.firm || '', value: x.value ? indianGroup(x.value) : '' })));
+  const [target, setTarget] = useState(editing?.target ? indianGroup(editing.target) : '');
+  const showMoney = can(me).money;
+  const [nameErr, setNameErr] = useState(false);
+  const set = k => v => setF(prev => ({ ...prev, [k]: v }));
+  const total = firms.reduce((s, x) => s + parseDigits(x.value), 0);
+  const patchFirm = (i, patch) => setFirms(list => list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+
+  const save = () => {
+    const name = f.name.trim();
+    if (!name) { setNameErr(true); nameRef.current?.focus(); return; }
+    const cleanFirms = firms.map(x => ({ firm: x.firm.trim(), value: parseDigits(x.value) })).filter(x => x.firm || x.value);
+    const stepText = f.nextStep.trim();
+    const stepDue = isValidISO(f.nextDue) ? f.nextDue : '';
+    const data = {
+      name, client: f.client.trim(), firm: cleanFirms[0] ? cleanFirms[0].firm : '', firms: cleanFirms,
+      value: cleanFirms.reduce((s, x) => s + x.value, 0), target: parseDigits(target), status: f.status,
+      contact: f.contact.trim(), assignee: f.assignee.trim(), notes: f.notes.trim(),
+    };
+    let movedTo = null;
+
+    if (editing) {
+      commit(d => {
+        const p = d.projects.find(x => x.id === editing.id);
+        if (isPipeline(d.pipelines, f.section) && f.section !== p.pipeline) {
+          const valid = new Set(d.pipelines[f.section].stages.map(s => s.id));
+          p.stages = Object.fromEntries(Object.entries(p.stages || {}).filter(([k]) => valid.has(k)));
+          p.pipeline = f.section;
+          movedTo = f.section;
+        }
+        Object.assign(p, data, { updatedAt: today() });
+        // The step field edits the first OPEN step (or adds one if none).
+        p.steps = p.steps || [];
+        const fo = firstOpenStep(p);
+        if (stepText && fo) { fo.text = stepText; fo.due = stepDue; }
+        else if (stepText) p.steps.push(normalizeStep({ text: stepText, assignee: p.assignee, due: stepDue }));
+        syncPrimaryStep(p);
+      });
+      if (f.section !== editing.pipeline && isPipeline(doc.pipelines, f.section)) { movedTo = f.section; setView(f.section); }
+    } else {
+      const np = normalizeProject({
+        id: newId(), pipeline: pipelineKey, stages: {}, createdAt: today(), updatedAt: today(),
+        nextStep: stepText, nextDue: stepDue, ...data,
+      }, doc.pipelines);
+      commit(d => { d.projects.push(np); });
+    }
+    toast(movedTo ? 'Moved to ' + doc.pipelines[movedTo].label + '.' : (editing ? 'Changes saved.' : 'Project added.'), 'success');
+    closeModal();
+  };
+
+  return (
+    <Modal onClose={closeModal}>
+      <div onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } }}>
+        <ModalHead eyebrow={pipe.label + ' Pipeline'} title={editing ? 'Edit Project' : 'New Project'} onClose={closeModal} />
+        <div className="modal-body">
+          <div>
+            <div className="label-row"><label className="field-label" htmlFor="f_name">Project Name *</label><MicButton value={f.name} onText={set('name')} /></div>
+            <input ref={nameRef} className={'field-input' + (nameErr ? ' invalid' : '')} id="f_name" value={f.name} maxLength={200} placeholder={ph.name}
+              onChange={e => { set('name')(e.target.value); setNameErr(false); }} />
+            <div className={'field-error' + (nameErr ? ' show' : '')}>Project name is required.</div>
+          </div>
+          {editing && (
+            <div>
+              <label className="field-label" htmlFor="f_move">Section <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(move to another head)</span></label>
+              <Select className="field-select" id="f_move" value={f.section} onChange={e => set('section')(e.target.value)}>
+                {Object.keys(doc.pipelines).map(k => <option key={k} value={k}>{doc.pipelines[k].label}</option>)}
+              </Select>
+            </div>
+          )}
+          <div>
+            <label className="field-label" htmlFor="f_client">{ph.clientLabel}</label>
+            <input className="field-input" id="f_client" value={f.client} maxLength={200} placeholder={ph.client} onChange={e => set('client')(e.target.value)} />
+          </div>
+          <div>
+            <div className="label-row">
+              <label className="field-label">Firms &amp; values <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(one row per firm — total = sum)</span></label>
+              <button type="button" className="btn-secondary" style={{ padding: '4px 10px' }} onClick={() => setFirms(l => [...l, { firm: '', value: '' }])}>+ Firm</button>
+            </div>
+            <div>
+              {firms.map((x, i) => (
+                <div className="firm-row" key={i}>
+                  <input className="field-input" list="firmsList" placeholder="Firm (e.g. Bhavin Service)" maxLength={120} value={x.firm} onChange={e => patchFirm(i, { firm: e.target.value })} />
+                  <input className="field-input mono" inputMode="numeric" placeholder="Value ₹" value={x.value} onChange={e => patchFirm(i, { value: indianGroup(e.target.value) })} />
+                  <button type="button" className="chev" title="Remove firm"
+                    onClick={() => setFirms(l => (l.length > 1 ? l.filter((_, j) => j !== i) : [{ firm: '', value: '' }]))}><Icon name="trash" /></button>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line-soft)' }}>
+              <span className="field-label" style={{ margin: 0 }}>Total value</span>
+              <span className="mono" style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink-1)' }}>{total ? '₹' + indianGroup(total) + '  ·  ' + formatINR(total) : '—'}</span>
+            </div>
+          </div>
+          {showMoney && (
+            <div>
+              <label className="field-label" htmlFor="f_target">Target ₹ <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(optional — what you aim to win from this)</span></label>
+              <input className="field-input mono" id="f_target" inputMode="numeric" placeholder="e.g. 25,00,000" value={target} onChange={e => setTarget(indianGroup(e.target.value))} />
+            </div>
+          )}
+          <div>
+            <label className="field-label" htmlFor="f_contact">Contact Person <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(at client side)</span></label>
+            <input className="field-input" id="f_contact" value={f.contact} maxLength={120} placeholder="e.g. Ramvichar ji" onChange={e => set('contact')(e.target.value)} />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="f_status">Status</label>
+            <Select className="field-select" id="f_status" value={f.status} onChange={e => set('status')(e.target.value)}>
+              <option value="pipeline">In Pipeline</option>
+              <option value="sanctioned">Sanctioned (work won)</option>
+              <option value="completed">Completed (received)</option>
+            </Select>
+          </div>
+
+          <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 14, marginTop: 4 }}>
+            <div style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--copper)', fontWeight: 600, marginBottom: 10 }}>Action Tracking</div>
+            <div>
+              <label className="field-label" htmlFor="f_assignee">Assigned To <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(who owns this on your side)</span></label>
+              <input className="field-input" list="teamList" id="f_assignee" value={f.assignee} maxLength={120} placeholder="e.g. Vipin ji, Divij ji, Aman ji, Myself" onChange={e => set('assignee')(e.target.value)} />
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <div className="label-row">
+                <label className="field-label" htmlFor="f_nextStep">{editing ? 'Current / next step' : 'First step'} <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(add more after — expand the project row)</span></label>
+                <MicButton value={f.nextStep} onText={set('nextStep')} />
+              </div>
+              <input className="field-input" id="f_nextStep" value={f.nextStep} maxLength={240} placeholder="e.g. Call DRM ji to schedule demo" onChange={e => set('nextStep')(e.target.value)} />
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <label className="field-label" htmlFor="f_nextDue">Expected By</label>
+              <input className="field-input mono" id="f_nextDue" type="date" value={f.nextDue} onChange={e => set('nextDue')(e.target.value)} />
+            </div>
+          </div>
+
+          <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 14, marginTop: 4 }}>
+            <div className="label-row"><label className="field-label" htmlFor="f_notes">Notes</label><MicButton value={f.notes} onText={set('notes')} /></div>
+            <textarea className="field-textarea" id="f_notes" maxLength={4000} value={f.notes} onChange={e => set('notes')(e.target.value)}
+              placeholder={pipelineKey === 'training' ? 'Audience size, mode (online/offline), key topics, dates…' : 'Key details, blockers, history…'} />
+          </div>
+        </div>
+        <div className="modal-foot">
+          <button className="btn-ghost" onClick={closeModal}>Cancel</button>
+          <button className="btn-primary" onClick={save}>{editing ? 'Save Changes' : 'Add Project'}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
