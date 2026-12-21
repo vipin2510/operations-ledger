@@ -51,7 +51,7 @@ environment variables (a `.env` file in the repo root, or your host's environmen
 | `OPENAI_API_KEY` | Default voice-command/notes AI and Whisper STT |
 | `LLM_PROVIDER=anthropic` | Use Anthropic instead of OpenAI for voice-command/notes AI |
 | `GROQ_API_KEY`, `STT_PROVIDER=groq` | Optional Whisper-compatible STT provider instead of OpenAI |
-| `GOOGLE_CLIENT_ID`, `ALLOWED_EMAILS` | Login gate (optional; off if unset) |
+| `GOOGLE_CLIENT_ID` | Google login (optional; login is off if unset). Who may sign in is the users list in the database — seed the first admin with `db/0004_seed_admin.sql`, then manage users in Team & Roles |
 | `GOOGLE_SERVICE_ACCOUNT`, `GOOGLE_CALENDAR_ID` | Calendar sync (optional) |
 
 Browser speech recognition does not need an API key. The command assistant and

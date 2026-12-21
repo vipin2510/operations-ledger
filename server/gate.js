@@ -1,20 +1,19 @@
 // Shared Google ID-token gate. Files starting with "_" are not exposed as routes.
 // Verifies the Google Sign-In ID token (sent as Authorization: Bearer <id_token>) via
-// Google's tokeninfo endpoint, checks audience + verified email + the allow-list.
+// Google's tokeninfo endpoint, checks audience + verified email. Who may actually use the app is decided by the
+// users list stored in the database (the 'access' document) — there is no allow-list in the environment.
 //
 // Env: GOOGLE_CLIENT_ID (the Web OAuth client id). If unset, the gate is OFF (open).
-//      ALLOWED_EMAILS (comma-separated). If empty, any signed-in Google account passes.
 
 const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?id_token=';
 
 export function gateConfig() {
   const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
-  const allowed = (process.env.ALLOWED_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  return { clientId, allowed, enabled: !!clientId };
+  return { clientId, enabled: !!clientId };
 }
 
 export async function verifyGate(req) {
-  const { clientId, allowed, enabled } = gateConfig();
+  const { clientId, enabled } = gateConfig();
   if (!enabled) return { ok: true, open: true };
   const h = (req.headers && (req.headers.authorization || req.headers.Authorization)) || '';
   const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
@@ -28,7 +27,6 @@ export async function verifyGate(req) {
     const email = (p.email || '').toLowerCase();
     const verified = p.email_verified === true || p.email_verified === 'true';
     if (!email || !verified) return { ok: false, status: 401, error: 'Email not verified on this Google account.' };
-    if (allowed.length && !allowed.includes(email)) return { ok: false, status: 403, error: 'Not authorized: ' + email, email, notAllowed: true };
     return { ok: true, email };
   } catch (e) {
     return { ok: false, status: 502, error: 'Auth check failed: ' + e.message };
@@ -51,14 +49,6 @@ export async function loadAccess() {
     if (!a || typeof a !== 'object') a = { users: [], roles: {} };
     a.roles = cleanRoles(Object.keys(a.roles || {}).length ? a.roles : DEFAULT_ROLES);
     if (!Array.isArray(a.users)) a.users = [];
-    // First run: everyone already on ALLOWED_EMAILS keeps full access (as admin).
-    if (!a.users.length) {
-      const { allowed } = gateConfig();
-      if (allowed.length) {
-        a.users = allowed.map(email => ({ email, name: email.split('@')[0], role: 'admin', active: true, addedAt: new Date().toISOString() }));
-        await writeRow('access', a);
-      }
-    }
     return a;
   });
   cache = { at: Date.now(), value };
@@ -80,12 +70,8 @@ export async function resolveUser(req) {
   try { access = await loadAccess(); } catch (e) { return { ok: false, status: 500, error: e.message }; }
   if (g.open) return { ok: true, user: { ...LOCAL, perms: access.roles.admin.perms } };
   let u = access.users.find(x => x.email === g.email);
-  if (!u && !access.users.length) {
-    // Nobody is set up yet and no allow-list exists: the first person to sign in becomes the admin.
-    u = { email: g.email, name: g.email.split('@')[0], role: 'admin', active: true, addedAt: new Date().toISOString() };
-    access.users.push(u);
-    await saveAccess(access);
-  }
+  // The users list lives in the database. An empty list admits nobody — seed the first admin with db/0004_seed_admin.sql.
+  if (!u && !access.users.length) return { ok: false, status: 403, error: 'No users are set up yet. Add the first admin in the database (db/0004_seed_admin.sql).', email: g.email, notAllowed: true };
   if (!u || u.active === false) return { ok: false, status: 403, error: 'Not authorized: ' + g.email + '. Ask an admin to add you.', email: g.email, notAllowed: true };
   const role = access.roles[u.role] || access.roles.intern || { label: u.role, perms: DEFAULT_ROLES.intern.perms };
   return { ok: true, user: { email: u.email, name: u.name || u.email.split('@')[0], role: u.role, roleLabel: role.label, perms: role.perms } };
