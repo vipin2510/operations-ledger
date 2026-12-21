@@ -8,6 +8,11 @@ export const DEFAULT_ROLES = {
     label: 'Admin', system: true,
     perms: { projects: { ...FULL }, tasks: { ...FULL }, financials: true, targets: 'edit', meetings: 'edit', people: 'edit', pipelines: true, users: true, comment: true, logTime: true },
   },
+  // CEO: sees and edits everything, including money, and can manage the team; admin stays the only "system" role.
+  ceo: {
+    label: 'CEO',
+    perms: { projects: { ...FULL }, tasks: { ...FULL }, financials: true, targets: 'edit', meetings: 'edit', people: 'edit', pipelines: true, users: true, comment: true, logTime: true },
+  },
   manager: {
     label: 'Manager',
     perms: { projects: { ...FULL }, tasks: { ...FULL }, financials: true, targets: 'edit', meetings: 'edit', people: 'edit', pipelines: false, users: false, comment: true, logTime: true },

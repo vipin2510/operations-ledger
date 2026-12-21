@@ -119,6 +119,14 @@ describe('writing', () => {
 });
 
 describe('roles', () => {
+  it('ceo sees everything including money and can manage the team, but is not a system role', () => {
+    const ceo = DEFAULT_ROLES.ceo;
+    expect(ceo.label).toBe('CEO'); expect(ceo.system).toBeUndefined();
+    expect(ceo.perms.financials).toBe(true); expect(ceo.perms.users).toBe(true);
+    const doc = { projects: [{ id: 'p1', name: 'A', value: 500, assignee: 'Zed' }], tasks: [], people: [], meetings: [], targets: {}, activity: [] };
+    expect(filterDoc(doc, U('ceo', 'Chief')).projects[0].value).toBe(500);
+    expect(cleanRoles(DEFAULT_ROLES).ceo.perms.projects.edit).toBe('all');
+  });
   it('admin is always present and unrestricted; bad input collapses to least privilege', () => {
     const r = cleanRoles({ viewer: { label: 'Viewer', perms: { projects: { view: 'all' } } }, admin: { label: 'x', perms: {} } });
     expect(r.admin.perms.users).toBe(true);
