@@ -28,7 +28,7 @@ export function Meetings() {
   const addCal = m => {
     if (!m.datetime) { toast('Set the meeting date & time first.'); return; }
     const desc = [m.agenda, (m.attendees || []).length ? ('Attendees: ' + m.attendees.join(', ')) : '', m.summary].filter(Boolean).join('\n\n');
-    calendarAdd([{ summary: 'Meeting: ' + m.title, description: desc, start: m.datetime, location: m.location || '' }]);
+    calendarAdd([{ summary: 'Meeting: ' + m.title, description: desc, start: m.datetime, location: m.location || '', people: m.attendees || [] }]);
   };
   const del = async m => {
     if (!await dialog.confirm({ title: 'Delete this meeting?', message: '"' + m.title + '"', confirmLabel: 'Delete', danger: true })) return;

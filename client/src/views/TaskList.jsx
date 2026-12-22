@@ -122,7 +122,7 @@ export function TaskList({ tasks }) {
   const addToCalendar = () => {
     const due = tasks.filter(t => t.status !== 'done' && t.due);
     if (!due.length) { toast('No open tasks with a due date to add.'); return; }
-    calendarAdd(due.map(t => ({ summary: 'Task: ' + t.title, description: (t.assignees || []).length ? ('Assigned: ' + t.assignees.join(', ')) : '', allDay: true, date: t.due })));
+    calendarAdd(due.map(t => ({ summary: 'Task: ' + t.title, description: (t.assignees || []).length ? ('Assigned: ' + t.assignees.join(', ')) : '', allDay: true, date: t.due, people: t.assignees || [] })));
   };
 
   return (

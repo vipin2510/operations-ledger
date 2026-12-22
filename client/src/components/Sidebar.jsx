@@ -98,6 +98,7 @@ export function Sidebar() {
         {c.meetings !== 'none' && <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} />}
         {c.people !== 'none' && <Tab k="people" icon="user" label="People" badge={doc.people.length || null} />}
         <Tab k="report" icon="clock" label="Daily Report" badge={null} />
+        <Tab k="connectors" icon="layers" label="Connectors" badge={null} />
         {c.users && <Tab k="team" icon="gear" label="Team & Roles" badge={null} />}
       </div>
 

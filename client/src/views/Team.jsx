@@ -9,9 +9,14 @@ export function Team() {
   const [roles, setRoles] = useState({});
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
+  const [cal, setCal] = useState(null);          // { configured, sharedCalendar, serviceAccountEmail }
+  const [connected, setConnected] = useState({}); // email → { google: true }
+  const [calTest, setCalTest] = useState({});  // email → 'checking' | { ok, text }
   const [draft, setDraft] = useState({ email: '', name: '', role: 'developer', reportsTo: '' });
 
   useEffect(() => {
+    api('/api/calendar').then(r => { if (r.ok) setCal(r.data); });
+    api('/api/connectors?all=1').then(r => { if (r.ok) setConnected(r.data.people || {}); });
     api('/api/access').then(r => {
       if (!r.ok) { setErr(r.data.error || 'Could not load users.'); return; }
       setUsers(r.data.users); setRoles(r.data.roles);
@@ -30,6 +35,13 @@ export function Team() {
     if (users.some(u => u.email === email)) { toast('That person is already on the list.'); return; }
     setUsers([...users, { email, name: draft.name.trim() || email.split('@')[0], role: draft.role, reportsTo: draft.reportsTo, active: true }]);
     setDraft({ email: '', name: '', role: draft.role, reportsTo: '' });
+  };
+  const testCal = async u => {
+    const id = (u.calendarId || '').trim();
+    if (!id) return;
+    setCalTest(t => ({ ...t, [u.email]: 'checking' }));
+    const r = await api('/api/calendar?test=' + encodeURIComponent(id));
+    setCalTest(t => ({ ...t, [u.email]: r.ok && r.data.ok ? { ok: true, text: 'Works — ' + r.data.calendar } : { ok: false, text: (r.data && r.data.error) || 'Could not check.' } }));
   };
   const save = async () => {
     setSaving(true);
@@ -72,6 +84,29 @@ export function Team() {
           </Select>
           <span /><button className="btn-secondary" onClick={add}>Add</button>
         </div>
+      </section>
+
+      <section className="dash-card" style={{ marginTop: 12 }}>
+        <div className="dash-card-head"><div className="dash-card-title">Calendars</div><div className="dash-card-meta">People connect their own Google Calendar under Connectors</div></div>
+        <div className="cal-note">
+          <b>✓</b> = the person connected their own Google Calendar (nothing more needed). For anyone who hasn’t, you can instead fill a Calendar ID below (advanced).<br />
+          {!cal ? 'Checking calendar setup…'
+            : !cal.configured ? <>Google Calendar isn’t set up on the server yet. Add <code>GOOGLE_SERVICE_ACCOUNT</code> (a service-account JSON) to the server’s environment, then share each calendar with that account.</>
+            : <>Share each calendar with <code>{cal.serviceAccountEmail || 'the service account'}</code> and give it “Make changes to events”, then paste the calendar’s ID below (for a personal Google calendar this is usually the person’s Gmail address).{cal.sharedCalendar ? ' A shared team calendar is also set, so every event is copied there too.' : ''}</>}
+        </div>
+        {users.map(u => {
+          const t = calTest[u.email];
+          const linked = !!(connected[u.email] && connected[u.email].google);
+          return (
+            <div className="cal-row" key={u.email}>
+              <span className="cal-name" title={u.email}>{u.name}{linked && <span className="cal-linked" title="Connected their Google Calendar"> ✓</span>}</span>
+              <input className="field-input" placeholder="Calendar ID (e.g. name@gmail.com)" value={u.calendarId || ''} onChange={e => { edit(u.email, { calendarId: e.target.value }); setCalTest(x => ({ ...x, [u.email]: undefined })); }} aria-label={'Calendar ID for ' + u.name} />
+              <button className="btn-secondary" disabled={!u.calendarId || !cal || !cal.configured || t === 'checking'} onClick={() => testCal(u)}>{t === 'checking' ? 'Checking…' : 'Test'}</button>
+              <span className={'cal-status ' + (t && t.ok ? 'ok' : t && t.text ? 'bad' : '')}>{t && t !== 'checking' ? t.text : ''}</span>
+            </div>
+          );
+        })}
+        <div className="cal-note">Remember to press <b>Save changes</b> after editing IDs. Events for a task or meeting are added to the calendar of each assignee or attendee who has one.</div>
       </section>
     </div>
   );

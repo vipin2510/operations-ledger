@@ -4,12 +4,19 @@
 //   all-day:    { summary, description, allDay:true, date:"YYYY-MM-DD" }
 //   → { ok:true, created:N, results:[{id, htmlLink}] }
 //
+// An event may carry `people: [names]`: it is added to each of those people's own calendar (the
+// "Calendar ID" set for them in Team & Roles) and, when GOOGLE_CALENDAR_ID is set, to the shared team calendar too.
+// GET /api/calendar                → setup status (service-account email is shown to admins)
+// GET /api/calendar?test=<calId>   → admins: can the service account reach that calendar?
+//
 // Auth: service-account JWT (RS256) → OAuth token → Calendar API. All server-side.
-// Env: GOOGLE_SERVICE_ACCOUNT (full JSON), GOOGLE_CALENDAR_ID (calendar shared with
-//      the service-account email, "Make changes to events"). TZ fixed to Asia/Kolkata.
+// Env: GOOGLE_SERVICE_ACCOUNT (full JSON), GOOGLE_CALENDAR_ID (optional shared calendar). Every calendar,
+//      shared or personal, must be shared with the service-account email ("Make changes to events").
+//      TZ fixed to Asia/Kolkata.
 
 import crypto from 'crypto';
-import { requireGate } from '../gate.js';
+import { requireGate, loadAccess } from '../gate.js';
+import { connectedEmails, googleAccessToken } from '../connectors.js';
 
 
 const TZ = 'Asia/Kolkata';
@@ -46,14 +53,57 @@ function addHour(local) {
   return d.toISOString().slice(0, 19);
 }
 
+const lc = s => String(s || '').trim().toLowerCase();
+
+// Where should this event go? People who connected their Google account (Connectors) get it on their own primary
+// calendar; otherwise a Calendar ID set for them in Team & Roles (shared with the service account); plus the shared team calendar.
+export function resolveTargets(ev, users, defaultId, connected = new Set()) {
+  const out = { users: [], calendars: [] };
+  const add = (list, v) => { if (v && !list.includes(v)) list.push(v); };
+  for (const n of Array.isArray(ev.people) ? ev.people : []) {
+    const u = (users || []).find(x => x.active !== false && (lc(x.name) === lc(n) || lc(x.email) === lc(n)));
+    if (!u) continue;
+    if (connected.has(u.email)) add(out.users, u.email);
+    else if (u.calendarId) add(out.calendars, u.calendarId);
+  }
+  add(out.calendars, defaultId);
+  return out;
+}
+
+function eventTimes(ev) {
+  if (ev.allDay && ev.date) {
+    const nd = new Date(ev.date + 'T00:00:00Z'); nd.setUTCDate(nd.getUTCDate() + 1);   // UTC math so the server's timezone can't shift the day
+    return { start: { date: ev.date }, end: { date: nd.toISOString().slice(0, 10) } };
+  }
+  if (ev.start) return { start: { dateTime: toRFC(ev.start), timeZone: TZ }, end: { dateTime: ev.end ? toRFC(ev.end) : addHour(ev.start), timeZone: TZ } };
+  return null;
+}
+
+const readSA = () => { try { return JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT || ''); } catch { return null; } };
+
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
   if (!(await requireGate(req, res))) return;
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT;
-  const calId = process.env.GOOGLE_CALENDAR_ID;
-  if (!raw) return res.status(500).json({ error: 'Google Calendar isn’t set up yet (service account missing).' });
-  if (!calId) return res.status(500).json({ error: 'Google Calendar isn’t set up yet — share a calendar with the service account and set its ID.' });
-  let sa; try { sa = JSON.parse(raw); } catch { return res.status(500).json({ error: 'Service-account config is invalid.' }); }
+  const defaultId = process.env.GOOGLE_CALENDAR_ID || '';
+  const sa = raw ? readSA() : null;
+
+  if (req.method === 'GET') {
+    const admin = !!(req.user && req.user.perms && req.user.perms.users);
+    const q = req.query || {};
+    if (q.test) {
+      if (!admin) return res.status(403).json({ error: 'Only users with the “manage users” right can test calendars.' });
+      if (!sa) return res.status(500).json({ error: 'Google Calendar isn’t set up yet (service account missing).' });
+      try {
+        const token = await getToken(sa);
+        const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(String(q.test))}/events?maxResults=1`, { headers: { Authorization: `Bearer ${token}` } });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) return res.status(200).json({ ok: false, error: r.status === 404 ? 'Not found — check the ID, and share that calendar with the service account.' : ((d.error && d.error.message) || ('Calendar API ' + r.status)) });
+        return res.status(200).json({ ok: true, calendar: d.summary || String(q.test) });
+      } catch (e) { return res.status(200).json({ ok: false, error: e.message }); }
+    }
+    return res.status(200).json({ configured: !!sa, sharedCalendar: !!defaultId, serviceAccountEmail: admin && sa ? sa.client_email : undefined });
+  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Use GET or POST.' });
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return res.status(400).json({ error: 'Invalid JSON.' }); } }
@@ -62,36 +112,39 @@ export default async function handler(req, res) {
   if (events.length > 50) return res.status(413).json({ error: 'Too many events (max 50).' });
 
   try {
-    const token = await getToken(sa);
-    const results = [];
+    const access = await loadAccess();
+    const connected = await connectedEmails();
+    let saToken = null;
+    const serviceToken = async () => { if (saToken) return saToken; if (!sa) throw new Error(raw ? 'Service-account config is invalid.' : 'Google Calendar isn’t set up yet (service account missing).'); return (saToken = await getToken(sa)); };
+    const results = []; const failed = []; let noTarget = 0;
     for (const ev of events) {
-      const summary = String(ev.summary || 'Untitled').slice(0, 300);
-      const description = String(ev.description || '').slice(0, 2000);
-      let start, end;
-      if (ev.allDay && ev.date) {
-        const nd = new Date(ev.date + 'T00:00:00'); nd.setDate(nd.getDate() + 1);
-        start = { date: ev.date };
-        end = { date: nd.toISOString().slice(0, 10) };
-      } else if (ev.start) {
-        start = { dateTime: toRFC(ev.start), timeZone: TZ };
-        end = { dateTime: ev.end ? toRFC(ev.end) : addHour(ev.start), timeZone: TZ };
-      } else {
-        continue;
-      }
+      const times = eventTimes(ev);
+      if (!times) continue;
+      const targets = resolveTargets(ev, access.users, defaultId, connected);
+      if (!targets.users.length && !targets.calendars.length) { noTarget++; continue; }
       const eventBody = {
-        summary, description, start, end,
+        summary: String(ev.summary || 'Untitled').slice(0, 300), description: String(ev.description || '').slice(0, 2000), ...times,
         reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] },
       };
       if (ev.location) eventBody.location = String(ev.location).slice(0, 300);
-      const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events`, {
-        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify(eventBody),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error((d.error && d.error.message) || ('Calendar API ' + r.status));
-      results.push({ id: d.id, htmlLink: d.htmlLink });
+      const insert = async (label, calId, token) => {
+        const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events`, {
+          method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(eventBody),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) failed.push({ calendar: label, error: (d.error && d.error.message) || ('Calendar API ' + r.status) });
+        else results.push({ calendar: label, id: d.id, htmlLink: d.htmlLink });
+      };
+      for (const email of targets.users) {
+        try { await insert(email + ' (connected)', 'primary', await googleAccessToken(email)); } catch (e) { failed.push({ calendar: email, error: e.message }); }
+      }
+      for (const calId of targets.calendars) {
+        try { await insert(calId, calId, await serviceToken()); } catch (e) { failed.push({ calendar: calId, error: e.message }); }
+      }
     }
-    return res.status(200).json({ ok: true, created: results.length, results });
+    if (!results.length && noTarget && !failed.length) return res.status(400).json({ error: 'No calendar to add to — the people involved need to connect Google Calendar (Connectors), or have a Calendar ID in Team & Roles.' });
+    if (!results.length && failed.length) return res.status(502).json({ error: failed[0].error + (failed[0].calendar ? ' (' + failed[0].calendar + ' — is it shared with the service account?)' : ''), failed });
+    return res.status(200).json({ ok: true, created: results.length, results, failed, skipped: noTarget });
   } catch (e) {
     return res.status(502).json({ error: e.message });
   }

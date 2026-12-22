@@ -29,7 +29,7 @@ export default async function handler(req, res) {
         const role = roles[u.role] ? u.role : null;
         if (!role) return res.status(400).json({ error: 'Unknown role for ' + email });
         const prev = current.users.find(x => x.email === email);
-        users.push({ email, name: String(u.name || '').trim().slice(0, 80) || email.split('@')[0], role, active: u.active !== false, reportsTo: String(u.reportsTo || '').trim().toLowerCase(), addedAt: (prev && prev.addedAt) || new Date().toISOString() });
+        users.push({ email, name: String(u.name || '').trim().slice(0, 80) || email.split('@')[0], role, active: u.active !== false, reportsTo: String(u.reportsTo || '').trim().toLowerCase(), calendarId: String(u.calendarId || '').trim().slice(0, 200), addedAt: (prev && prev.addedAt) || new Date().toISOString() });
       }
       for (const u of users) {
         if (!u.reportsTo) continue;

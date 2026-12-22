@@ -52,7 +52,8 @@ environment variables (a `.env` file in the repo root, or your host's environmen
 | `LLM_PROVIDER=anthropic` | Use Anthropic instead of OpenAI for voice-command/notes AI |
 | `GROQ_API_KEY`, `STT_PROVIDER=groq` | Optional Whisper-compatible STT provider instead of OpenAI |
 | `GOOGLE_CLIENT_ID` | Google login (optional; login is off if unset). Who may sign in is the users list in the database — seed the first admin with `db/0004_seed_admin.sql`, then manage users in Team & Roles |
-| `GOOGLE_SERVICE_ACCOUNT`, `GOOGLE_CALENDAR_ID` | Calendar sync (optional) |
+| `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL` | One-click **Connect Google Calendar** per user (Connectors page). Needs the redirect URI `<PUBLIC_URL>/api/connectors/google/callback` added to the OAuth client, and the Google Calendar API enabled |
+| `GOOGLE_SERVICE_ACCOUNT`, `GOOGLE_CALENDAR_ID` | Calendar sync (optional fallback: a shared calendar, or a Calendar ID per person shared with a service account) |
 
 Browser speech recognition does not need an API key. The command assistant and
 Whisper fallback do need their respective server-side API configuration.

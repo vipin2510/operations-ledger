@@ -30,7 +30,7 @@ function loadLocal() {
   }
 }
 
-const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team'];
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team', 'connectors'];
 const pathToView = p => {
   const clean = String(p || '/').replace(/\/+$/, '');
   const m = clean.match(/^\/pipelines\/([^/]+)$/);
@@ -160,7 +160,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     try {
       const r = await api('/api/calendar', { method: 'POST', body: { events } });
       if (!r.ok) throw new Error(r.data.error || ('Calendar error (' + r.status + ').'));
-      toast('Added ' + (r.data.created || events.length) + ' to Google Calendar.', 'success', 5000);
+      const bad = r.data.failed || [];
+      if (bad.length) toast('Added ' + r.data.created + ', but ' + bad.length + ' failed: ' + bad[0].error + ' (' + bad[0].calendar + ')', 'error', 9000);
+      else toast('Added ' + (r.data.created || events.length) + ' to Google Calendar.', 'success', 5000);
     } catch (e) { toast(e.message, 'error', 7000); }
   }, [toast]);
 

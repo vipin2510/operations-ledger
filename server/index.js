@@ -13,6 +13,7 @@ import chat from './routes/chat.js';
 import access from './routes/access.js';
 import report from './routes/report.js';
 import calendar from './routes/calendar.js';
+import connectors, { googleCallback } from './routes/connectors.js';
 import notify from './routes/notify.js';
 import authConfig from './routes/auth-config.js';
 
@@ -43,6 +44,8 @@ app.all('/api/chat', wrap(chat));
 app.all('/api/access', wrap(access));
 app.all('/api/report', wrap(report));
 app.all('/api/calendar', wrap(calendar));
+app.get('/api/connectors/google/callback', wrap(googleCallback));
+app.all('/api/connectors', wrap(connectors));
 app.all('/api/notify', wrap(notify));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
