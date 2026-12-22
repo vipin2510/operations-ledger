@@ -84,6 +84,7 @@ export function Connectors() {
           </div>
         </section>
       </div>
+      <div className="cn-legal">How your data is handled: <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> · <a href="/terms" target="_blank" rel="noopener">Terms of Service</a></div>
     </div>
   );
 }

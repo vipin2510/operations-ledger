@@ -15,6 +15,7 @@ import report from './routes/report.js';
 import calendar from './routes/calendar.js';
 import connectors, { googleCallback } from './routes/connectors.js';
 import session from './routes/session.js';
+import { legalRoute } from './legal.js';
 import notify from './routes/notify.js';
 import authConfig from './routes/auth-config.js';
 
@@ -50,6 +51,10 @@ app.get('/api/connectors/google/callback', wrap(googleCallback));
 app.all('/api/connectors', wrap(connectors));
 app.all('/api/notify', wrap(notify));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
+
+// Public legal pages (no sign-in needed).
+app.get('/privacy', legalRoute('privacy'));
+app.get('/terms', legalRoute('terms'));
 
 // Production: serve the built client.
 const dist = path.resolve(__dirname, '../client/dist');

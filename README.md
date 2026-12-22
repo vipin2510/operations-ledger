@@ -50,6 +50,7 @@ environment variables (a `.env` file in the repo root, or your host's environmen
 | `ANTHROPIC_API_KEY` | Meeting summaries; optional voice-command AI with `LLM_PROVIDER=anthropic` |
 | `OPENAI_API_KEY` | Default AI for the chatbot, voice commands and notes |
 | `LLM_PROVIDER=anthropic` or `gemini` | Use Anthropic or Google Gemini instead of OpenAI for the chatbot, voice-command and notes AI |
+| `CONTACT_EMAIL`, `OPERATOR_NAME`, `APP_NAME` | Shown on the public `/privacy` and `/terms` pages (needed for Google's OAuth consent screen) |
 | `GEMINI_API_KEY`, `GEMINI_LLM_MODEL` | Key for `LLM_PROVIDER=gemini` (model defaults to `gemini-2.5-flash`) |
 | `GOOGLE_CLIENT_ID` | Google login (optional; login is off if unset). Who may sign in is the users list in the database — seed the first admin with `db/0004_seed_admin.sql`, then manage users in Team & Roles |
 | `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL` | One-click **Connect Google Calendar** per user (Connectors page). Needs the redirect URI `<PUBLIC_URL>/api/connectors/google/callback` added to the OAuth client, and the Google Calendar API enabled |

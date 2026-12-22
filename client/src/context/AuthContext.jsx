@@ -91,6 +91,7 @@ export function AuthProvider({ children }) {
             <p className="gate-sub">This ledger is private. Sign in with your authorized Google account.</p>
             <div ref={btnRef} style={{ display: 'flex', justifyContent: 'center', minHeight: 44 }} />
             <div className="gate-err">{error}</div>
+            <div className="gate-legal"><a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> · <a href="/terms" target="_blank" rel="noopener">Terms of Service</a></div>
           </div>
         </div>
       )}

@@ -5,7 +5,11 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } },
+    proxy: {
+      '/api': { target: 'http://localhost:3001', changeOrigin: true },
+      '/privacy': { target: 'http://localhost:3001', changeOrigin: true },
+      '/terms': { target: 'http://localhost:3001', changeOrigin: true },
+    },
   },
   test: { environment: 'node' },
 });
