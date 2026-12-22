@@ -1817,3 +1817,45 @@ main { padding: 12px 0 40px; }
 .cn-actions { margin: 12px 0 0 50px; display: flex; gap: 8px; }
 .cn-soon { opacity: 0.65; }
 .cal-linked { color: var(--green); font-weight: 700; }
+
+/* Quick actions: collapsed to one round button; hover/tap/focus fans the four actions out in a plus shape. */
+.fab-stack { display: none; }
+.fab-menu { position: fixed; right: 14px; bottom: 14px; width: 176px; height: 176px; z-index: 150; pointer-events: none; }
+.fab-menu.open { pointer-events: auto; }
+.fab-menu .fab-hub {
+  position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer;
+  background: var(--ink); color: var(--paper); border: 1px solid var(--ink); box-shadow: var(--shadow-lg);
+  transition: transform 0.22s ease, background 0.18s ease; z-index: 2;
+}
+.fab-menu .fab-hub:hover { background: var(--ink-2); }
+.fab-menu .fab-hub svg { width: 22px; height: 22px; transition: transform 0.22s ease; }
+.fab-menu.open .fab-hub svg { transform: rotate(45deg); }
+.fab-menu .fab.fab-arm {
+  position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; padding: 0; overflow: visible;
+  border-radius: 50%; justify-content: center; gap: 0;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-lg);
+  opacity: 0; transform: translate(0, 0) scale(0.4); pointer-events: none;
+  transition: transform 0.24s cubic-bezier(.2,.9,.3,1.2), opacity 0.16s ease, background 0.15s ease;
+}
+.fab-menu .fab.fab-arm:hover, .fab-menu .fab.fab-arm:focus-visible { background: var(--paper-2); border-radius: 50%; }
+.fab-menu.open .fab.fab-arm { opacity: 1; pointer-events: auto; }
+.fab-menu.open .fab-up { transform: translate(0, -62px) scale(1); }
+.fab-menu.open .fab-down { transform: translate(0, 62px) scale(1); }
+.fab-menu.open .fab-left { transform: translate(-62px, 0) scale(1); }
+.fab-menu.open .fab-right { transform: translate(62px, 0) scale(1); }
+.fab-menu .fab-icon { width: 48px; height: 48px; }
+/* the label becomes a small tooltip, shown on hover */
+.fab-menu .fab-label {
+  position: absolute; max-width: none; padding: 6px 10px; border-radius: 10px; opacity: 0; pointer-events: none; white-space: nowrap;
+  background: var(--ink); color: var(--paper); box-shadow: var(--shadow-md, var(--shadow-sm)); transition: opacity 0.12s ease;
+  display: flex; flex-direction: column;
+}
+.fab-menu .fab-label small { color: rgba(255,255,255,0.7); }
+.fab-menu .fab:hover .fab-label, .fab-menu .fab:focus-visible .fab-label { opacity: 1; max-width: none; padding: 6px 10px; }
+.fab-menu .fab-up .fab-label, .fab-menu .fab-down .fab-label { right: 56px; top: 50%; transform: translateY(-50%); }
+.fab-menu .fab-left .fab-label, .fab-menu .fab-right .fab-label { bottom: 56px; left: 50%; transform: translateX(-50%); }
+.fab-menu .fab-right .fab-label { left: auto; right: 0; transform: none; }
+.fab-menu .fab-left .fab-label { left: 0; transform: none; }
+@media (max-width: 860px) { .fab-menu { right: 6px; bottom: 6px; } }
+@media (prefers-reduced-motion: reduce) { .fab-menu .fab.fab-arm, .fab-menu .fab-hub, .fab-menu .fab-hub svg { transition: none; } }
