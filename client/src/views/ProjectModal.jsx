@@ -6,9 +6,10 @@ import { Modal, ModalHead, useAutoFocus } from '../components/Modal.jsx';
 import { MicButton } from '../components/MicButton.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, indianGroup, parseDigits, today, isValidISO, newId } from '../lib/format.js';
-import { normalizeProject, normalizeStep, firstOpenStep, syncPrimaryStep, isPipeline } from '../lib/model.js';
+import { normalizeProject, normalizeStep, firstOpenStep, syncPrimaryStep, isPipeline, allPeople } from '../lib/model.js';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
+import { PeoplePicker } from '../components/PeoplePicker.jsx';
 
 const PLACEHOLDERS = {
   ai: { name: 'e.g. Forest Dept AI Command Suite', client: 'e.g. CG Mandi Board', clientLabel: 'Client / Department' },
@@ -61,6 +62,7 @@ function ProjectForm({ editing, pipelineKey }) {
     nextStep: editing?.nextStep || '', nextDue: editing?.nextDue || '', notes: editing?.notes || '',
     section: editing?.pipeline || pipelineKey,
   });
+  const [members, setMembers] = useState(editing?.members || []);
   const [firms, setFirms] = useState(initFirms.map(x => ({ firm: x.firm || '', value: x.value ? indianGroup(x.value) : '' })));
   const [target, setTarget] = useState(editing?.target ? indianGroup(editing.target) : '');
   const showMoney = can(me).money;
@@ -79,6 +81,7 @@ function ProjectForm({ editing, pipelineKey }) {
       name, client: f.client.trim(), firm: cleanFirms[0] ? cleanFirms[0].firm : '', firms: cleanFirms,
       value: cleanFirms.reduce((s, x) => s + x.value, 0), target: parseDigits(target), status: f.status,
       contact: f.contact.trim(), assignee: f.assignee.trim(), notes: f.notes.trim(),
+      members: members.filter(m => m.toLowerCase() !== f.assignee.trim().toLowerCase()),
     };
     let movedTo = null;
 
@@ -178,6 +181,10 @@ function ProjectForm({ editing, pipelineKey }) {
             <div>
               <label className="field-label" htmlFor="f_assignee">Assigned To <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(who owns this on your side)</span></label>
               <input className="field-input" list="teamList" id="f_assignee" value={f.assignee} maxLength={120} placeholder="e.g. Vipin ji, Divij ji, Aman ji, Myself" onChange={e => set('assignee')(e.target.value)} />
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <label className="field-label" htmlFor="f_members">Team on this project <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(everyone listed here sees it; you can add people at your level or below — for someone senior, a request is raised)</span></label>
+              <PeoplePicker id="f_members" value={members} onChange={setMembers} options={allPeople(doc)} placeholder="Type a name to add…" />
             </div>
             <div style={{ marginTop: 12 }}>
               <div className="label-row">

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_ROLES, applyPatch, filterDoc, cleanRoles, cleanPerms } from './access.js';
+import { DEFAULT_ROLES, applyPatch, filterDoc, cleanRoles, cleanPerms, isMyProject } from './access.js';
 import { makePatch, isEmptyPatch } from '../shared/patch.js';
 
 const U = (role, name, email = name.toLowerCase() + '@x.com') => ({ email, name, role, perms: DEFAULT_ROLES[role].perms });
@@ -132,5 +132,72 @@ describe('roles', () => {
     expect(r.admin.perms.users).toBe(true);
     expect(r.viewer.perms.projects.edit).toBe('none'); expect(r.viewer.perms.pipelines).toBe(false);
     expect(cleanPerms({ projects: { view: 'bogus', create: 'yes' } }).projects).toEqual({ view: 'none', edit: 'none', create: false, delete: false });
+  });
+});
+
+describe('a person only gets the pipelines of the projects allotted to them', () => {
+  const doc = { pipelines: { ai: { label: 'AI', stages: [] }, gem: { label: 'GeM', stages: [] }, chips: { label: 'Chips', stages: [] } },
+    projects: [{ id: 'a', name: 'A', pipeline: 'ai', assignee: 'Dev', steps: [] }, { id: 'b', name: 'B', pipeline: 'gem', assignee: 'Other', members: ['Dev'], steps: [] }, { id: 'c', name: 'C', pipeline: 'chips', assignee: 'Other', steps: [] }], tasks: [] };
+  it('own-scope users see only their projects (owner or team member) and just those pipelines', () => {
+    const f = filterDoc(doc, { email: 'd@x.com', name: 'Dev', role: 'developer', perms: DEFAULT_ROLES.developer.perms });
+    expect(f.projects.map(x => x.id)).toEqual(['a', 'b']);
+    expect(Object.keys(f.pipelines)).toEqual(['ai', 'gem']);
+  });
+  it('managers and above still get every pipeline', () => {
+    expect(Object.keys(filterDoc(doc, { email: 'm@x.com', name: 'Mira', role: 'manager', perms: DEFAULT_ROLES.manager.perms }).pipelines)).toEqual(['ai', 'gem', 'chips']);
+  });
+});
+
+describe('nobody can assign above their own role — they raise a request', () => {
+  const users = [
+    { email: 'boss@x.com', name: 'Boss', role: 'admin' }, { email: 'mgr@x.com', name: 'Mira', role: 'manager' },
+    { email: 'dev@x.com', name: 'Dev', role: 'developer' }, { email: 'dev2@x.com', name: 'Dee', role: 'developer' }, { email: 'int@x.com', name: 'Ian', role: 'intern' },
+  ];
+  const actor = (role, name, email) => ({ email, name, role, perms: DEFAULT_ROLES[role].perms });
+  const proj = (extra = {}) => ({ id: 'p1', name: 'Forest', assignee: 'Dev', members: ['Dev'], steps: [], createdBy: 'dev@x.com', ...extra });
+
+  it('a developer adding a manager to a project they own gets a pending request, not the assignment', () => {
+    const doc = { projects: [proj()] };
+    const patch = { upsert: { projects: [proj({ members: ['Dev', 'Mira', 'Dee'] })] } };
+    const r = applyPatch(doc, patch, actor('developer', 'Dev', 'dev@x.com'), '2026-12-22T00:00:00Z', { users });
+    const p = r.doc.projects[0];
+    expect(p.members).toEqual(['Dev', 'Dee']);                       // peer allowed, manager stripped
+    expect(p.requests.map(x => x.name)).toEqual(['Mira']);
+    expect(p.requests[0]).toMatchObject({ by: 'dev@x.com', byName: 'Dev' });
+    expect(r.requested).toEqual([{ name: 'Mira', item: 'Forest' }]);
+    expect(r.doc.activity.some(e => e.kind === 'request')).toBe(true);
+  });
+  it('the same goes for task assignees and for owners and step owners, and on existing projects', () => {
+    const t = applyPatch({ tasks: [] }, { upsert: { tasks: [{ id: 't1', title: 'x', assignees: ['Dev', 'Boss'] }] } }, actor('developer', 'Dev', 'dev@x.com'), undefined, { users });
+    expect(t.doc.tasks[0].assignees).toEqual(['Dev']); expect(t.requested[0].name).toBe('Boss');
+    const q = applyPatch({ projects: [proj()] }, { upsert: { projects: [proj({ assignee: 'Mira', steps: [{ id: 's', text: 'a', assignee: 'Boss' }] })] } }, actor('developer', 'Dev', 'dev@x.com'), undefined, { users });
+    expect(q.doc.projects[0].assignee).toBe(''); expect(q.doc.projects[0].steps[0].assignee).toBe('');
+    expect(q.doc.projects[0].requests.map(x => x.name).sort()).toEqual(['Boss', 'Mira']);
+  });
+  it('a manager (or the person themselves) can add the higher person; equals and lowers are always fine', () => {
+    const doc = { projects: [proj()] };
+    const add = (who, role, name, email, member) => applyPatch(doc, { upsert: { projects: [proj({ members: ['Dev', member] })] } }, actor(role, name, email), undefined, { users }).doc.projects[0].members;
+    expect(add(0, 'manager', 'Mira', 'mgr@x.com', 'Mira')).toContain('Mira');
+    expect(add(0, 'manager', 'Mira', 'mgr@x.com', 'Dee')).toContain('Dee');
+    expect(add(0, 'admin', 'Boss', 'boss@x.com', 'Boss')).toContain('Boss');
+    expect(add(0, 'manager', 'Mira', 'mgr@x.com', 'Boss')).not.toContain('Boss');    // manager cannot put the admin on it
+  });
+  it('approving a request (adding the person) clears it; dismissing removes it; the client cannot invent requests', () => {
+    const withReq = proj({ requests: [{ id: 'r1', name: 'Mira', by: 'dev@x.com', byName: 'Dev', at: 'x' }] });
+    const doc = { projects: [withReq] };
+    const ok = applyPatch(doc, { upsert: { projects: [{ ...withReq, members: ['Dev', 'Mira'] }] } }, actor('manager', 'Mira', 'mgr@x.com'), undefined, { users }).doc.projects[0];
+    expect(ok.members).toContain('Mira'); expect(ok.requests).toEqual([]);
+    const gone = applyPatch(doc, { upsert: { projects: [{ ...withReq, requests: [] }] } }, actor('developer', 'Dev', 'dev@x.com'), undefined, { users }).doc.projects[0];
+    expect(gone.requests).toEqual([]);
+    const fake = applyPatch({ projects: [proj()] }, { upsert: { projects: [proj({ requests: [{ id: 'z', name: 'Boss' }] })] } }, actor('developer', 'Dev', 'dev@x.com'), undefined, { users }).doc.projects[0];
+    expect(fake.requests).toEqual([]);
+  });
+  it('members see the project (own scope), and project docs are saved with who/when', () => {
+    expect(isMyProject({ assignee: 'x', members: ['Dev'] }, { name: 'Dev', email: 'd@x.com' })).toBe(true);
+    expect(isMyProject({ assignee: 'x', members: ['Dee'] }, { name: 'Dev', email: 'd@x.com' })).toBe(false);
+    const r = applyPatch({ projects: [proj()] }, { upsert: { projects: [proj({ docs: '# Plan\nhello' })] } }, actor('developer', 'Dev', 'dev@x.com'), '2026-12-22T01:00:00Z', { users }).doc.projects[0];
+    expect(r.docs).toBe('# Plan\nhello'); expect(r.docsBy).toBe('Dev'); expect(r.docsAt).toBe('2026-12-22T01:00:00Z');
+    const same = applyPatch({ projects: [r] }, { upsert: { projects: [{ ...r, notes: 'n' }] } }, actor('developer', 'Dev', 'dev@x.com'), '2026-12-23T00:00:00Z', { users }).doc.projects[0];
+    expect(same.docsAt).toBe('2026-12-22T01:00:00Z');                  // untouched docs keep their stamp
   });
 });

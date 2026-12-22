@@ -6,7 +6,8 @@ import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { formatINR, formatDueDate, formatShort, today, isValidISO } from '../lib/format.js';
 import { can } from '../lib/perms.js';
-import { getHealth, STATUSES, STATUS_LABEL, normalizeStep, syncPrimaryStep, personByName } from '../lib/model.js';
+import { getHealth, STATUSES, STATUS_LABEL, normalizeStep, syncPrimaryStep, personByName, allPeople } from '../lib/model.js';
+import { PeoplePicker } from '../components/PeoplePicker.jsx';
 
 function StepRow({ project: p, step: s, canEdit }) {
   const { doc, commit, whatsappTo } = useLedger();
@@ -93,6 +94,42 @@ function OwnerEditor({ project: p }) {
   );
 }
 
+// Who is on this project, pending requests for people ranked above whoever asked, and the link to the project's documentation.
+function TeamEditor({ project: p, canEdit }) {
+  const { doc, commit, openDoc } = useLedger();
+  const toast = useToast();
+  const [members, setMembers] = useState(p.members || []);
+  const dirty = members.join('|') !== (p.members || []).join('|');
+  const save = () => { commit(d => { const q = d.projects.find(x => x.id === p.id); q.members = members; q.updatedAt = today(); }); };
+  const approve = r => commit(d => { const q = d.projects.find(x => x.id === p.id); if (!q) return; q.members = [...new Set([...(q.members || []), r.name])]; });
+  const dismiss = r => commit(d => { const q = d.projects.find(x => x.id === p.id); if (q) q.requests = (q.requests || []).filter(x => x.id !== r.id); });
+  return (
+    <div className="team-ed">
+      <div className="team-row">
+        <div className="detail-label" style={{ color: 'var(--copper)', margin: 0 }}>Team</div>
+        {canEdit
+          ? <div className="team-pick"><PeoplePicker value={members} onChange={setMembers} options={allPeople(doc)} placeholder="Add people to this project…" /></div>
+          : <div className="team-chips">{(p.members || []).length ? p.members.map(m => <span className="firm-chip" key={m}>{m}</span>) : <span style={{ color: 'var(--ink-4)' }}>—</span>}</div>}
+        {canEdit && <button className="quick-save-btn" style={{ padding: '6px 12px' }} disabled={!dirty} onClick={() => { save(); toast('Team updated.', 'success', 3000); }}><Icon name="save" /> Save team</button>}
+        <button className="btn-ghost" onClick={() => openDoc(p.id)} title="Open this project's documentation"><Icon name="doc" /> Documentation{p.docs ? '' : ' (empty)'}</button>
+      </div>
+      {(p.requests || []).length > 0 && (
+        <div className="team-reqs">
+          {p.requests.map(r => (
+            <div className="team-req" key={r.id}>
+              <span><strong>{r.byName || 'Someone'}</strong> asked to add <strong>{r.name}</strong> — they rank above the asker.</span>
+              {canEdit && <>
+                <button className="btn-ghost" onClick={() => approve(r)}>Approve</button>
+                <button className="btn-ghost" onClick={() => dismiss(r)}>Dismiss</button>
+              </>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Detail({ project: p, health: h, stages }) {
   const { commit, setExpandedId, me } = useLedger();
   const c = can(me);
@@ -146,6 +183,7 @@ function Detail({ project: p, health: h, stages }) {
         {canEdit
           ? <OwnerEditor key={p.id + ':' + p.assignee} project={p} />
           : <div style={{ marginBottom: 10, fontSize: 13 }}><span className="detail-label" style={{ color: 'var(--copper)', marginRight: 10 }}>Owner</span>{p.assignee || '—'}</div>}
+        <TeamEditor key={p.id + ':' + (p.members || []).join('|') + ':' + (p.requests || []).length} project={p} canEdit={canEdit} />
         <div className="detail-label" style={{ color: 'var(--copper)' }}>Steps{(p.steps || []).length ? ` (${open} open / ${p.steps.length})` : ''}</div>
         <div className="steps-list" style={{ margin: '8px 0' }}>
           {(p.steps || []).length

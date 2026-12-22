@@ -8,6 +8,7 @@ import {
   emptyDoc, normalizeDoc, normalizeProject, normalizeStep, isPipeline,
   firstOpenStep, syncPrimaryStep, personByName, normalizeTask, nextTaskOrder, normalizeMeeting,
 } from '../lib/model.js';
+import { visiblePipelineKeys } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
 import { useAuth } from './AuthContext.jsx';
 
@@ -30,9 +31,11 @@ function loadLocal() {
   }
 }
 
-const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team', 'connectors'];
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team', 'connectors', 'docs'];
+const pathToDoc = p => { const m = String(p || '').replace(/\/+$/, '').match(/^\/docs\/([^/]+)$/); if (!m) return null; try { return decodeURIComponent(m[1]); } catch { return m[1]; } };
 const pathToView = p => {
   const clean = String(p || '/').replace(/\/+$/, '');
+  if (pathToDoc(clean)) return 'docs';
   const m = clean.match(/^\/pipelines\/([^/]+)$/);
   if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
   return clean.slice(1) || 'dashboard';
@@ -51,8 +54,14 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     const path = viewToPath(v);
     if (window.location.pathname !== path) window.history[opts && opts.replace ? 'replaceState' : 'pushState'](null, '', path);
   }, []);
+  const [docId, setDocId] = useState(() => (typeof window === 'undefined' ? null : pathToDoc(window.location.pathname)));
+  const openDoc = useCallback(id => {
+    setDocId(id || null); setViewState('docs');
+    const path = id ? '/docs/' + encodeURIComponent(id) : '/docs';
+    if (window.location.pathname !== path) window.history.pushState(null, '', path);
+  }, []);
   useEffect(() => {
-    const onPop = () => setViewState(pathToView(window.location.pathname));
+    const onPop = () => { setViewState(pathToView(window.location.pathname)); setDocId(pathToDoc(window.location.pathname)); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -87,6 +96,11 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       try {
         const r = await api('/api/ledger', { method: 'POST', body: { data: docRef.current } });
         setSync(r.ok ? 'Synced ' + hhmm() : 'offline (local only)');
+        const asked = r.ok && Array.isArray(r.data.requested) ? r.data.requested : [];
+        if (asked.length) {      // someone ranked above you can't be put on your work — the server turned it into a request
+          toast('Request raised for ' + [...new Set(asked.map(x => x.name))].join(', ') + ' — they rank above you, so they (or someone senior) must approve.', null, 8000);
+          dirty.current = false; if (reloadRef.current) reloadRef.current();
+        }
       } catch { setSync('offline (local only)'); }
     }, 600);
   }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -117,6 +131,8 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     } catch { setSync('offline (local only)'); }
   }, []);
 
+  const reloadRef = useRef(null);
+  reloadRef.current = cloudLoad;
   useEffect(() => { if (phase === 'open') cloudLoad(); }, [phase, cloudLoad]);
 
   useEffect(() => {
@@ -135,8 +151,8 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   // A view that no longer exists (e.g. a deleted section) falls back to the dashboard.
   useEffect(() => {
     // Wait for the first load so a deep link to a pipeline isn't bounced before the ledger arrives.
-    if (!FIXED_VIEWS.includes(view) && !isPipeline(doc.pipelines, view) && sync) setView('dashboard', { replace: true });
-  }, [view, doc.pipelines, sync, setView]);
+    if (!FIXED_VIEWS.includes(view) && sync && (!isPipeline(doc.pipelines, view) || !visiblePipelineKeys(doc, me).includes(view))) setView('dashboard', { replace: true });
+  }, [view, doc, me, sync, setView]);
 
   /* ── helpers shared by several screens ── */
   const whatsappTo = useCallback((name, msg) => {
@@ -291,9 +307,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, [commit, toast, view]);
 
   const value = useMemo(() => ({
-    doc, commit, view, setView, expandedId, setExpandedId, sync, blockers, me,
+    doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me,
     whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction,
-  }), [doc, commit, view, expandedId, sync, me, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
+  }), [doc, commit, view, docId, openDoc, expandedId, sync, me, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
 
   return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
 }

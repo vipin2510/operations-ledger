@@ -5,7 +5,7 @@
 //   POST /api/ledger { data }       → legacy full-document save (converted to a patch, same checks)
 //
 // Every write is checked here against the user's role; the client UI is only a convenience.
-import { requireGate } from '../gate.js';
+import { requireGate, loadAccess } from '../gate.js';
 import { readRow, writeRow, withLock, StoreError } from '../store.js';
 import { applyPatch, filterDoc } from '../access.js';
 import { makePatch, isEmptyPatch } from '../../shared/patch.js';
@@ -32,11 +32,12 @@ export default async function handler(req, res) {
         const current = await readRow('main', {});
         const patch = hasPatch ? body.patch : makePatch(filterDoc(current, user), body.data);
         if (isEmptyPatch(patch)) return { denied: [] };
-        const { doc, denied } = applyPatch(current, patch, user);
+        const access = await loadAccess();
+        const { doc, denied, requested } = applyPatch(current, patch, user, undefined, { users: access.users });
         await writeRow('main', doc);
-        return { denied };
+        return { denied, requested };
       });
-      return res.status(200).json({ ok: true, denied: result.denied });
+      return res.status(200).json({ ok: true, denied: result.denied, requested: result.requested || [] });
     }
 
     res.setHeader('Allow', 'GET, POST');

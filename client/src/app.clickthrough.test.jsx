@@ -147,6 +147,26 @@ describe('click through every screen', () => {
     root.unmount();
   });
 
+  it('every project has a documentation page: pick it, write markdown, save, read it back', async () => {
+    window.history.replaceState(null, '', '/docs');
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    const item = [...el.querySelectorAll('.docs-item')].find(b => b.textContent.includes('Forest Suite'));
+    expect(item, 'project listed').toBeTruthy();
+    await click(item); await settle();
+    expect(window.location.pathname).toBe('/docs/a');
+    expect(el.querySelector('.docs-text'), 'empty project opens the editor').toBeTruthy();
+    const box = el.querySelector('.docs-text');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, '# Plan\n\n- **Scope** done <b>x</b>'); box.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(el.querySelector('.docs-preview').innerHTML).toContain('<strong>Scope</strong>');
+    expect(el.querySelector('.docs-preview').innerHTML).not.toContain('<b>x</b>');
+    await click([...el.querySelectorAll('.docs-actions .btn-primary')].find(b => b.textContent.includes('Save'))); await settle();
+    expect(el.querySelector('.docs-body').innerHTML).toContain('<h2>Plan</h2>');
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)).projects.find(p => p.id === 'a').docs).toContain('# Plan');
+    root.unmount();
+  });
+
   it('the quick actions fan out as five circles, and the chatbot works in chat mode with several changes at once', async () => {
     localStorage.removeItem('ops_chat_mode');
     const realFetch = globalThis.fetch;

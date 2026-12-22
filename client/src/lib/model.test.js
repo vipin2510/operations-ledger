@@ -134,6 +134,7 @@ describe('project target', () => {
   });
 });
 
+import { visiblePipelineKeys } from './perms.js';
 import { workloadByOwner, upcomingMeetings, myDueItems, seesEverything, canSeeMoney } from './insights.js';
 describe('dashboard insights', () => {
   const doc = {
@@ -202,5 +203,14 @@ describe('kanban columns', () => {
     expect(t).toMatchObject({ column: 'doing', status: 'open', createdBy: 'a@x.com' });
     expect(t.comments).toHaveLength(1); expect(t.timeLogs).toHaveLength(1);
     expect(nt({ title: 'y', status: 'done', column: 'todo' }).column).toBe('done');
+  });
+});
+
+describe('pipelines shown to a person', () => {
+  const doc = { pipelines: { ai: {}, gem: {}, chips: {} }, projects: [{ pipeline: 'gem' }] };
+  it('everyone with all-projects access sees every pipeline; own-scope people only those with their projects', () => {
+    expect(visiblePipelineKeys(doc, null)).toEqual(['ai', 'gem', 'chips']);
+    expect(visiblePipelineKeys(doc, { perms: { projects: { view: 'all' } } })).toEqual(['ai', 'gem', 'chips']);
+    expect(visiblePipelineKeys(doc, { perms: { projects: { view: 'own' } } })).toEqual(['gem']);
   });
 });

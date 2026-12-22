@@ -21,6 +21,7 @@ import { VoiceModal } from './views/VoiceModal.jsx';
 import { Report } from './views/Report.jsx';
 import { Board } from './views/Board.jsx';
 import { Team } from './views/Team.jsx';
+import { Docs } from './views/Docs.jsx';
 import { Connectors } from './views/Connectors.jsx';
 import { viewAllowed } from './lib/perms.js';
 import { isPipeline, TEAM_DEFAULTS, FIRM_DEFAULTS, allPeople } from './lib/model.js';
@@ -39,6 +40,7 @@ function Shell() {
   else if (view === 'report') body = <Report />;
   else if (view === 'team') body = <Team />;
   else if (view === 'connectors') body = <Connectors />;
+  else if (view === 'docs') body = <Docs />;
   else if (isPipeline(doc.pipelines, view)) body = <Matrix pipelineKey={view} />;
   else body = <Dashboard />;
 

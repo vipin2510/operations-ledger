@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { DashboardInsights } from './DashboardInsights.jsx';
 import { canSeeMoney } from '../lib/insights.js';
+import { visiblePipelineKeys } from '../lib/perms.js';
 
 const activate = fn => ({
   role: 'button', tabIndex: 0, onClick: fn,
@@ -115,7 +116,7 @@ export function Dashboard() {
           <div className="dash-card-meta">click to open</div>
         </div>
         <div className="dl-list">
-          {Object.keys(pipelines).map(key => {
+          {visiblePipelineKeys({ pipelines, projects: all.map(x => x.p) }, me).map(key => {
             const pipe = pipelines[key];
             const list = all.filter(x => x.p.pipeline === key);
             const act = list.filter(x => !x.h.isComplete);

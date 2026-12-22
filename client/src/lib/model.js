@@ -147,6 +147,9 @@ export function normalizeProject(raw, pipelines) {
     status: STATUSES.includes(raw.status) ? raw.status : 'pipeline',
     contact: str(raw.contact),
     assignee: str(raw.assignee),
+    members: [...new Set((Array.isArray(raw.members) ? raw.members : []).map(x => str(x).trim()).filter(Boolean))].slice(0, 30),   // everyone working on it (besides the owner)
+    requests: (Array.isArray(raw.requests) ? raw.requests : []).filter(r => r && typeof r === 'object' && str(r.name).trim()).map(r => ({ id: str(r.id) || newId(), name: str(r.name).trim(), by: str(r.by), byName: str(r.byName), at: str(r.at) })).slice(0, 20),   // asks to add someone ranked above the asker
+    docs: str(raw.docs).slice(0, 60000), docsAt: str(raw.docsAt), docsBy: str(raw.docsBy),
     steps,
     nextStep: str(raw.nextStep),
     nextDue: isValidISO(raw.nextDue) ? raw.nextDue : '',

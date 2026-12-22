@@ -59,9 +59,13 @@ export function cleanRoles(raw) {
   return out;
 }
 
+/* ── role ranks: nobody can put someone ABOVE their own role on their work — they can only raise a request ── */
+export const ROLE_RANK = { intern: 1, developer: 2, manager: 3, ceo: 4, admin: 5 };
+export const roleRank = role => (role in ROLE_RANK ? ROLE_RANK[role] : 2);   // a custom role ranks like a developer
+
 /* ── who owns what ── */
 const hasName = (list, user) => (list || []).some(n => lc(n) === lc(user.name) && lc(user.name));
-export const isMyProject = (p, u) => lc(p.assignee) === lc(u.name) && !!lc(u.name) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(u.name) && !!lc(u.name)) || p.createdBy === u.email;
+export const isMyProject = (p, u) => lc(p.assignee) === lc(u.name) && !!lc(u.name) || hasName(p.members, u) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(u.name) && !!lc(u.name)) || p.createdBy === u.email;
 export const isMyTask = (t, u) => hasName(t.assignees, u) || t.createdBy === u.email;
 const inScope = (scope, item, mine, u) => scope === 'all' || (scope === 'own' && mine(item, u));
 
@@ -71,6 +75,10 @@ export function filterDoc(doc, user) {
   const out = { ...doc };
   out.projects = (doc.projects || []).filter(x => inScope(p.projects.view, x, isMyProject, user)).map(x => (p.financials ? x : hideMoney(x)));
   out.tasks = (doc.tasks || []).filter(x => inScope(p.tasks.view, x, isMyTask, user));
+  if (p.projects.view !== 'all' && doc.pipelines) {        // someone who only sees their own projects only gets the pipelines those live in
+    const used = new Set(out.projects.map(x => x.pipeline));
+    out.pipelines = Object.fromEntries(Object.entries(doc.pipelines).filter(([k]) => used.has(k)));
+  }
   out.meetings = p.meetings === 'none' ? [] : (doc.meetings || []);
   out.people = p.people === 'none' ? [] : (doc.people || []);
   if (p.targets === 'none' || !p.financials) out.targets = {};
@@ -112,7 +120,49 @@ const stampLog = (u, now) => l => {
 };
 
 /* ── apply a patch ── */
-export function applyPatch(doc, patch, user, now = new Date().toISOString()) {
+const names = list => (Array.isArray(list) ? list : []).map(x => String(x || '').trim()).filter(Boolean);
+
+// People an item mentions as its owners: project owner + members + step owners, or a task's assignees.
+function ownersOf(it, noun) {
+  return noun === 'project' ? [it.assignee, ...names(it.members), ...(Array.isArray(it.steps) ? it.steps : []).map(s => s && s.assignee)] : names(it.assignees);
+}
+
+// Strip anyone ranked above the sender from an item's owners (only those newly added) and turn them into pending requests.
+function guardAssign(n, old, noun, user, ctx, now, ev, requested) {
+  const users = (ctx && ctx.users) || [];
+  const myRank = roleRank(user.role);
+  const rankOf = name => { const u = users.find(x => x.active !== false && lc(x.name) === lc(name) && lc(name)); return u ? roleRank(u.role) : 0; };
+  const had = new Set(ownersOf(old || {}, noun).map(lc));
+  const tooHigh = new Set();
+  for (const nm of ownersOf(n, noun)) if (nm && !had.has(lc(nm)) && rankOf(nm) > myRank) tooHigh.add(lc(nm));
+  // requests: the client may only dismiss existing ones; new ones come from here
+  const incoming = new Set((Array.isArray(n.requests) ? n.requests : []).map(r => r && r.id));
+  let reqs = (old && Array.isArray(old.requests) ? old.requests : []).filter(r => incoming.has(r.id));
+  if (tooHigh.size) {
+    const strip = v => (tooHigh.has(lc(v)) ? '' : v);
+    if (noun === 'project') {
+      n.assignee = strip(n.assignee);
+      n.members = names(n.members).filter(x => !tooHigh.has(lc(x)));
+      if (Array.isArray(n.steps)) n.steps = n.steps.map(s => (s && tooHigh.has(lc(s.assignee)) ? { ...s, assignee: '' } : s));
+    } else n.assignees = names(n.assignees).filter(x => !tooHigh.has(lc(x)));
+    for (const key of tooHigh) {
+      const display = ownersOf(old || {}, noun).concat(ownersOf(n, noun)).find(x => lc(x) === key) || key;
+      const real = users.find(x => lc(x.name) === key);
+      const label = real ? real.name : key;
+      if (!reqs.some(r => lc(r.name) === key)) reqs.push({ id: 'rq' + now + Math.random().toString(36).slice(2, 6), name: label, by: user.email, byName: user.name || user.email, at: now });
+      requested.push({ name: label, item: str(n.name || n.title, 80) });
+      ev('request', noun, n, 'asked for ' + label + ' to be added (they rank above ' + (user.name || user.email) + ')');
+      void display;
+    }
+  }
+  // whoever is now actually on the item no longer needs a pending request
+  const on = new Set(ownersOf(n, noun).map(lc));
+  n.requests = reqs.filter(r => !on.has(lc(r.name))).slice(0, 20);
+  return n;
+}
+
+export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx = {}) {
+  const requested = [];
   const p = user.perms;
   const out = structuredClone(doc || {});
   for (const k of LISTS) if (!Array.isArray(out[k])) out[k] = [];
@@ -150,6 +200,8 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString()) {
         if (k === 'projects' && !p.financials) n = { ...n, value: 0, firms: [] };
         n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
         n.timeLogs = mergeEntries([], it.timeLogs, p.logTime, stampLog(user, now));
+        if (k === 'projects') { n.docs = str(it.docs, 60000); if (n.docs) { n.docsAt = now; n.docsBy = user.name || user.email; } }
+        n = guardAssign(n, null, noun, user, ctx, now, ev, requested);
         out[k].push(n); byId.set(n.id, n);
         ev('created', noun, n, 'created ' + noun + ' “' + str(n.name || n.title, 80) + '”');
       } else if (inScope(R.edit, old, mine, user)) {
@@ -157,6 +209,11 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString()) {
         if (k === 'projects' && !p.financials) n = restoreMoney(old, n);
         n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
         n.timeLogs = mergeEntries(old.timeLogs, it.timeLogs, p.logTime, stampLog(user, now), p.users);
+        if (k === 'projects') {
+          n.docs = str(it.docs, 60000);
+          if (n.docs !== str(old.docs, 60000)) { n.docsAt = now; n.docsBy = user.name || user.email; } else { n.docsAt = old.docsAt; n.docsBy = old.docsBy; }
+        }
+        n = guardAssign(n, old, noun, user, ctx, now, ev, requested);
         out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
         describeChange(old, n, noun, ev);
       } else if (inScope(R.view, old, mine, user) && (p.comment || p.logTime)) {   // read-only item: may still comment / log time
@@ -177,7 +234,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString()) {
     }
   }
   out.activity = [...out.activity, ...events].slice(-500);
-  return { doc: out, events, denied };
+  return { doc: out, events, denied, requested };
 }
 
 function describeChange(old, n, noun, ev) {

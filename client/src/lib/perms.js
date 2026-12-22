@@ -3,9 +3,18 @@
 // `me` is null before the server answers, and when the app runs without sign-in: treated as full access.
 const lc = s => String(s || '').trim().toLowerCase();
 
-const mineProject = (p, me) => (!!lc(me.name) && (lc(p.assignee) === lc(me.name) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(me.name)))) || p.createdBy === me.email;
+const mineProject = (p, me) => (!!lc(me.name) && (lc(p.assignee) === lc(me.name) || (p.members || []).some(m => lc(m) === lc(me.name)) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(me.name)))) || p.createdBy === me.email;
 const mineTask = (t, me) => (!!lc(me.name) && (t.assignees || []).some(a => lc(a) === lc(me.name))) || t.createdBy === me.email;
 const scoped = (scope, item, mine, me) => scope === 'all' || (scope === 'own' && mine(item, me));
+
+// Pipelines a person gets to see: everyone with "all projects" sees every pipeline; someone who only sees their own
+// projects gets just the pipelines those projects live in.
+export function visiblePipelineKeys(doc, me) {
+  const keys = Object.keys(doc.pipelines || {});
+  if (!me || (me.perms && me.perms.projects && me.perms.projects.view === 'all')) return keys;
+  const used = new Set((doc.projects || []).map(p => p.pipeline));
+  return keys.filter(k => used.has(k));
+}
 
 export function can(me) {
   if (!me) {

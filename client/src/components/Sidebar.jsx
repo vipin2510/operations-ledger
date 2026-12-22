@@ -6,7 +6,7 @@ import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from './Icon.jsx';
 import { today } from '../lib/format.js';
 import { normalizeProject } from '../lib/model.js';
-import { can } from '../lib/perms.js';
+import { can, visiblePipelineKeys } from '../lib/perms.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { viewAs } from '../lib/api.js';
 
@@ -21,6 +21,7 @@ export function Sidebar() {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ops_sidebar_collapsed') === '1'; } catch { return false; } });
   const toggleCollapsed = () => setCollapsed(v => { const n = !v; try { localStorage.setItem('ops_sidebar_collapsed', n ? '1' : '0'); } catch { /* private mode */ } return n; });
   const c = can(me);
+  const pipeKeys = visiblePipelineKeys(doc, me);
 
   const exportJson = () => {
     try {
@@ -58,7 +59,7 @@ export function Sidebar() {
   for (const p of doc.projects) counts[p.pipeline] = (counts[p.pipeline] || 0) + 1;
   const openTasks = doc.tasks.filter(t => t.status !== 'done').length;
 
-  const pipeActive = Object.prototype.hasOwnProperty.call(doc.pipelines, view);
+  const pipeActive = pipeKeys.includes(view);
   const go = key => { setView(key); setExpandedId(null); };
   const Tab = ({ k, icon, label, badge }) => (
     <button className={'tab' + (view === k ? ' active' : '')} onClick={() => go(k)} title={collapsed ? label : undefined}>
@@ -82,11 +83,11 @@ export function Sidebar() {
         <button className={'tab tab-acc' + (pipeActive && !pipesOpen ? ' active' : '')} aria-expanded={pipesOpen} aria-controls="pipelines-list"
           onClick={() => setPipesOpen(o => !o)} title={collapsed ? 'Pipelines' : undefined}>
           <span className="tab-ic"><Icon name="layers" /></span><span className="tab-label">Pipelines</span>
-          <span className="badge">{Object.keys(doc.pipelines).length}</span>
+          <span className="badge">{pipeKeys.length}</span>
         </button>
         {pipesOpen && (
           <div className="acc-list" id="pipelines-list">
-            {Object.keys(doc.pipelines).map(k => (
+            {pipeKeys.map(k => (
               <Tab key={k} k={k} icon={doc.pipelines[k].icon || 'building'} label={doc.pipelines[k].label} badge={counts[k] || 0} />
             ))}
             {c.pipelines && (
@@ -100,6 +101,7 @@ export function Sidebar() {
         <Tab k="board" icon="board" label="Board" badge={openTasks || null} />
         {c.meetings !== 'none' && <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} />}
         {c.people !== 'none' && <Tab k="people" icon="user" label="People" badge={doc.people.length || null} />}
+        <Tab k="docs" icon="doc" label="Docs" badge={null} />
         <Tab k="report" icon="clock" label="Daily Report" badge={null} />
         <Tab k="connectors" icon="layers" label="Connectors" badge={null} />
         {c.users && <Tab k="team" icon="gear" label="Team & Roles" badge={null} />}

@@ -24,7 +24,7 @@ export function People() {
           {people.map(p => {
             const lc = p.name.toLowerCase();
             const openTasks = doc.tasks.filter(t => t.status !== 'done' && (t.assignees || []).some(a => a.toLowerCase() === lc)).length;
-            const projCount = doc.projects.filter(pr => (pr.assignee || '').toLowerCase() === lc).length;
+            const projCount = doc.projects.filter(pr => (pr.assignee || '').toLowerCase() === lc || (pr.members || []).some(m => m.toLowerCase() === lc)).length;
             return (
               <div className="meeting-card" key={p.id}>
                 <div className="meeting-head">
