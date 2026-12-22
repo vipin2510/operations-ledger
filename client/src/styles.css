@@ -1915,3 +1915,7 @@ nav.tabs.collapsed .side-user-btns { flex-direction: column; }
 .side-brand-name { display: inline-flex; align-items: center; gap: 9px; }
 .brand-logo { border-radius: 7px; flex: none; }
 nav.tabs.collapsed .side-brand-name { font-size: 0; gap: 0; }
+
+/* Dashboard cards: still scrollable, scrollbar hidden */
+main.view-dashboard *, .dash-card, .dash-card * { scrollbar-width: none; -ms-overflow-style: none; }
+main.view-dashboard *::-webkit-scrollbar, .dash-card::-webkit-scrollbar, .dash-card *::-webkit-scrollbar { width: 0; height: 0; display: none; }
