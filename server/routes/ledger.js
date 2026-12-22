@@ -9,6 +9,7 @@ import { requireGate, loadAccess } from '../gate.js';
 import { readRow, writeRow, withLock, StoreError } from '../store.js';
 import { applyPatch, filterDoc } from '../access.js';
 import { makePatch, isEmptyPatch } from '../../shared/patch.js';
+import { addAssignmentsToCalendars } from '../assignCalendar.js';
 
 export default async function handler(req, res) {
   if (!(await requireGate(req, res))) return;
@@ -35,9 +36,11 @@ export default async function handler(req, res) {
         const access = await loadAccess();
         const { doc, denied, requested } = applyPatch(current, patch, user, undefined, { users: access.users });
         await writeRow('main', doc);
-        return { denied, requested };
+        return { denied, requested, before: current, after: doc };
       });
-      return res.status(200).json({ ok: true, denied: result.denied, requested: result.requested || [] });
+      // Work newly allotted to someone goes on their Google calendar (never blocks or fails the save).
+      const calendar = result.after ? await Promise.race([addAssignmentsToCalendars(result.before, result.after, user.name), new Promise(r => setTimeout(() => r(null), 8000))]) : null;
+      return res.status(200).json({ ok: true, denied: result.denied, requested: result.requested || [], calendar });
     }
 
     res.setHeader('Allow', 'GET, POST');

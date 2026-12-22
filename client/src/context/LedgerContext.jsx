@@ -96,6 +96,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       try {
         const r = await api('/api/ledger', { method: 'POST', body: { data: docRef.current } });
         setSync(r.ok ? 'Synced ' + hhmm() : 'offline (local only)');
+        const cal = r.ok ? r.data.calendar : null;
+        if (cal && cal.added && cal.added.length) toast('Added to ' + cal.added.join(', ') + '’s Google Calendar.', 'success', 5000);
+        else if (cal && cal.unreached && cal.unreached.length) toast(cal.unreached.join(', ') + (cal.unreached.length > 1 ? ' haven’t' : ' hasn’t') + ' connected Google Calendar, so it wasn’t added there. (Connectors → Connect Google Calendar)', null, 7000);
         const asked = r.ok && Array.isArray(r.data.requested) ? r.data.requested : [];
         if (asked.length) {      // someone ranked above you can't be put on your work — the server turned it into a request
           toast('Request raised for ' + [...new Set(asked.map(x => x.name))].join(', ') + ' — they rank above you, so they (or someone senior) must approve.', null, 8000);
