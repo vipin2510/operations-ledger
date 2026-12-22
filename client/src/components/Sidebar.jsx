@@ -8,6 +8,7 @@ import { today } from '../lib/format.js';
 import { normalizeProject } from '../lib/model.js';
 import { can } from '../lib/perms.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { viewAs } from '../lib/api.js';
 
 export function Sidebar() {
   const { doc, commit, view, setView, setExpandedId, me } = useLedger();
@@ -105,6 +106,12 @@ export function Sidebar() {
       </div>
 
       <div className="side-user">
+        {me?.canSwitch && (
+          <button className={'btn-ghost side-switch' + (me.viewAs ? ' on' : '')} onClick={() => { viewAs.set(me.viewAs ? null : 'developer'); window.location.reload(); }}
+            title={me.viewAs ? 'Go back to your Admin rights' : 'Use the app exactly as a Developer would see it'}>
+            <Icon name={me.viewAs ? 'arrow' : 'user'} /> <span className="tab-label">{me.viewAs ? 'Back to Admin' : 'Switch to Developer'}</span>
+          </button>
+        )}
         {gated && (me?.email || email) && <div className="side-user-id" title={me?.email || email}>{me?.name || me?.email || email}</div>}
         <div className="side-user-btns">
           <a className="btn-ghost" href="/?home=1" title="Go to the home page"><Icon name="home" /> <span className="tab-label">Home</span></a>

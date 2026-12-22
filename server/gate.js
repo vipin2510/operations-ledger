@@ -68,19 +68,31 @@ export async function saveAccess(a) {
 
 const LOCAL = { email: 'local@dev', name: 'Local admin', role: 'admin', roleLabel: 'Admin', open: true };
 
+// An admin can work "as" another role (header X-View-As: developer) to see and do exactly what that role can — same account, same login.
+// Only admins are ever downgraded this way; anyone else's header is ignored, and it can never raise rights.
+function viewAs(user, req, access) {
+  if (!user.canSwitch) return user;
+  const want = String((req.headers && req.headers['x-view-as']) || '').trim().toLowerCase();
+  const r = want && want !== 'admin' && access.roles[want];
+  if (!r) return user;
+  return { ...user, role: want, roleLabel: r.label, perms: r.perms, viewAs: want };
+}
+
 // → { ok:true, user:{ email, name, role, roleLabel, perms } } or { ok:false, status, error }
 export async function resolveUser(req) {
   const g = await verifyGate(req);
   if (!g.ok) return g;
   let access;
   try { access = await loadAccess(); } catch (e) { return { ok: false, status: 500, error: e.message }; }
-  if (g.open) return { ok: true, user: { ...LOCAL, perms: access.roles.admin.perms } };
+  if (g.open) return { ok: true, user: viewAs({ ...LOCAL, perms: access.roles.admin.perms, canSwitch: true }, req, access) };
   let u = access.users.find(x => x.email === g.email);
   // The users list lives in the database. An empty list admits nobody — seed the first admin with db/0004_seed_admin.sql.
   if (!u && !access.users.length) return { ok: false, status: 403, error: 'No users are set up yet. Add the first admin in the database (db/0004_seed_admin.sql).', email: g.email, notAllowed: true };
   if (!u || u.active === false) return { ok: false, status: 403, error: 'Not authorized: ' + g.email + '. Ask an admin to add you.', email: g.email, notAllowed: true };
   const role = access.roles[u.role] || access.roles.intern || { label: u.role, perms: DEFAULT_ROLES.intern.perms };
-  return { ok: true, user: { email: u.email, name: u.name || u.email.split('@')[0], role: u.role, roleLabel: role.label, perms: role.perms } };
+  const user = { email: u.email, name: u.name || u.email.split('@')[0], role: u.role, roleLabel: role.label, perms: role.perms };
+  if (u.role === 'admin') user.canSwitch = true;
+  return { ok: true, user: viewAs(user, req, access) };
 }
 
 // For ESM handlers: true if the request may proceed (and sets req.user); otherwise writes 401/403 and returns false.

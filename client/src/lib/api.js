@@ -9,6 +9,15 @@ export const authToken = {
   clear() { token = null; try { localStorage.removeItem(KEY); } catch { /* ignore */ } },
 };
 
+// An admin can work "as" another role (the server downgrades that request only for real admins).
+const VKEY = 'ops_view_as';
+let viewAsRole = null;
+try { viewAsRole = localStorage.getItem(VKEY) || null; } catch { /* storage blocked */ }
+export const viewAs = {
+  get: () => viewAsRole,
+  set(r) { viewAsRole = r || null; try { if (r) localStorage.setItem(VKEY, r); else localStorage.removeItem(VKEY); } catch { /* ignore */ } },
+};
+
 export function decodeEmail(tok) {
   try { return JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || null; } catch { return null; }
 }
@@ -18,6 +27,7 @@ export async function api(path, { method = 'GET', body, token: override } = {}) 
   const headers = {};
   const t = override === undefined ? token : override;
   if (t) headers.Authorization = 'Bearer ' + t;
+  if (viewAsRole) headers['X-View-As'] = viewAsRole;
   if (body !== undefined) headers['content-type'] = 'application/json';
   const res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
   let data = {};

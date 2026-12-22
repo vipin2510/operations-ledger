@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const doc = await readRow('main', {});
-      return res.status(200).json({ data: filterDoc(doc, user), me: { email: user.email, name: user.name, role: user.role, roleLabel: user.roleLabel, perms: user.perms } });
+      return res.status(200).json({ data: filterDoc(doc, user), me: { email: user.email, name: user.name, role: user.role, roleLabel: user.roleLabel, perms: user.perms, canSwitch: !!user.canSwitch, viewAs: user.viewAs || null } });
     }
 
     if (req.method === 'POST') {
