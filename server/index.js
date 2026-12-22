@@ -16,6 +16,7 @@ import calendar from './routes/calendar.js';
 import connectors, { googleCallback } from './routes/connectors.js';
 import session from './routes/session.js';
 import { legalRoute } from './legal.js';
+import { landingRoute } from './landing.js';
 import notify from './routes/notify.js';
 import authConfig from './routes/auth-config.js';
 
@@ -52,7 +53,8 @@ app.all('/api/connectors', wrap(connectors));
 app.all('/api/notify', wrap(notify));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
-// Public legal pages (no sign-in needed).
+// Public home page and legal pages (no sign-in needed). The app itself lives at /dashboard, /board, …
+app.get('/', landingRoute);
 app.get('/privacy', legalRoute('privacy'));
 app.get('/terms', legalRoute('terms'));
 
