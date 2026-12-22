@@ -121,6 +121,53 @@ describe('click through every screen', () => {
     root.unmount();
   });
 
+  it('the quick actions fan out as five circles, and the chatbot works in chat mode with several changes at once', async () => {
+    localStorage.removeItem('ops_chat_mode');
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      if (String(url).includes('/api/chat')) {
+        const sent = JSON.parse(opts.body);
+        expect(sent.messages.every(m => Object.keys(m).sort().join() === 'content,role')).toBe(true);
+        return { ok: true, status: 200, json: async () => ({ reply: 'Done, added both.', actions: [
+          { action: 'add_task', title: 'Call the DFO', due: '2026-12-25' },
+          { action: 'add_meeting', title: 'Railtel sync', datetime: '2026-12-26T16:00', attendees: ['Aman ji'] },
+        ] }) };
+      }
+      return realFetch(url, opts);
+    };
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    const arms = [...el.querySelectorAll('.fab-menu .fab-arm')];
+    expect(arms.map(a => a.getAttribute('aria-label'))).toEqual(['Chatbot', 'Add Project', 'Add Task', 'Add Meeting', 'Notes']);
+    expect(arms[0].getAttribute('style')).toContain('--dx: 0px');       // first circle straight up …
+    expect(arms[4].getAttribute('style')).toContain('--dy: 0px');       // … last straight left: a quarter circle
+    expect(el.querySelector('.fab-menu').className).not.toContain('open');
+    await click(el.querySelector('.fab-hub')); expect(el.querySelector('.fab-menu').className).toContain('open');
+    await click(arms[0]); await settle();
+    expect(document.querySelector('.chat-input textarea'), 'opens in chat mode').toBeTruthy();
+    expect(document.querySelector('.chat-waves')).toBeNull();
+    const box = document.querySelector('.chat-input textarea');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'add a task and a meeting');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(document.querySelector('.chat-input .btn-primary'));
+    await act(async () => { await new Promise(r => setTimeout(r, 400)); });      // the assistant applies each change in turn
+    const log = document.querySelector('.chat-log').textContent;
+    expect(log).toContain('add a task and a meeting'); expect(log).toContain('Done, added both.');
+    expect(log).toContain('Task added'); expect(log).toContain('Meeting added');
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    expect(saved.tasks.some(t => t.title === 'Call the DFO')).toBe(true);
+    expect(saved.meetings.some(m => m.title === 'Railtel sync')).toBe(true);
+    await click([...document.querySelectorAll('.chat-seg button')].find(b => b.textContent.includes('Voice'))); await settle();
+    expect(document.querySelector('.chat-waves'), 'voice mode shows the waves').toBeTruthy();
+    expect(localStorage.getItem('ops_chat_mode')).toBe('voice');
+    await click([...document.querySelectorAll('.chat-seg button')].find(b => b.textContent.includes('Chat'))); await settle();
+    expect(document.querySelector('.chat-input textarea')).toBeTruthy();
+    globalThis.fetch = realFetch; root.unmount();
+  });
+
   it('the sidebar collapses to an icon rail, remembers it, and has no tagline', async () => {
     localStorage.removeItem('ops_sidebar_collapsed');
     const el = document.createElement('div'); document.body.appendChild(el);

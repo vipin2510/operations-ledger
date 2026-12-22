@@ -53,7 +53,7 @@ const asDev = node => strip(renderToString(
 
 describe('views render with data', () => {
   it('chrome', () => {
-    expect(wrap(<><Sidebar /><FloatingActions /></>)).toMatch(/Dashboard[\s\S]*Add Project[\s\S]*Add Task[\s\S]*Notes[\s\S]*Voice/);
+    expect(wrap(<><Sidebar /><FloatingActions /></>)).toMatch(/Dashboard[\s\S]*Chatbot[\s\S]*Add Project[\s\S]*Add Task[\s\S]*Add Meeting[\s\S]*Notes/);
   });
   it('dashboard shows next steps and escapes HTML', () => {
     const html = wrap(<Dashboard />);
@@ -72,7 +72,7 @@ describe('views render with data', () => {
   it('a developer does not get admin controls or money', () => {
     const nav = asDev(<><Sidebar /><FloatingActions /></>);
     for (const gone of ['Meetings', 'People', 'Team &amp; Roles', 'Add Project', 'Notes', 'Export', 'Pipeline</button>']) expect(nav).not.toContain(gone);
-    expect(nav).toContain('Daily Report'); expect(nav).toContain('Voice');
+    expect(nav).toContain('Daily Report'); expect(nav).toContain('Chatbot');
     const sec = asDev(<><StatsStrip pipelineKey="ai" /><Matrix pipelineKey="ai" /></>);
     expect(sec).not.toContain('Pipeline value'); expect(sec).not.toContain('Edit section'); expect(sec).not.toContain('>Value<');
     const dash = asDev(<Dashboard />);
@@ -110,12 +110,11 @@ describe('views render with data', () => {
     expect(html).toContain('draggable="false"');                     // the unowned Done card is locked
   });
   it('meetings', () => expect(wrap(<Meetings />)).toContain('Completed'));
-  it('voice assistant is a chat: waves along the bottom, no buttons, no blob', () => {
+  it('the chatbot opens in chat mode: a message box with a Voice / Chat switch', () => {
     const html = wrap(<VoiceModal mode="assistant" />);
-    expect(html).toContain('vo-waves');
-    expect(html).toContain('chat-waves');
+    expect(html).toContain('chat-input'); expect(html).toContain('Voice'); expect(html).toContain('Chat');
+    expect(html).not.toContain('chat-waves');
     expect(html).not.toContain('vo-blob');
-    expect(html).not.toContain('<button');
   });
   it('dictation keeps the simple blob overlay', () => {
     const html = wrap(<VoiceModal mode="dictate" />);

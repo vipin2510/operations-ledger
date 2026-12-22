@@ -6,7 +6,7 @@ import { api } from '../lib/api.js';
 import { today, newId, isValidISO } from '../lib/format.js';
 import {
   emptyDoc, normalizeDoc, normalizeProject, normalizeStep, isPipeline,
-  firstOpenStep, syncPrimaryStep, personByName, normalizeTask, nextTaskOrder,
+  firstOpenStep, syncPrimaryStep, personByName, normalizeTask, nextTaskOrder, normalizeMeeting,
 } from '../lib/model.js';
 import { useToast } from './ToastContext.jsx';
 import { useAuth } from './AuthContext.jsx';
@@ -215,6 +215,24 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       api('/api/report', { method: 'POST', body: { date: today(), text } })
         .then(r => (r.ok ? toast('Added to today’s report.', 'success', 4000) : toast(r.data.error || 'Could not add to the report.', 'error', 6000)))
         .catch(() => toast('Could not reach the server.', 'error', 6000));
+      return;
+    }
+
+    if (action.action === 'add_meeting') {
+      const m = normalizeMeeting({ title: action.title || action.name || transcript, datetime: action.datetime || '', location: action.location || '', attendees: Array.isArray(action.attendees) ? action.attendees : [], agenda: action.notes || '' });
+      if (!m) { toast('Couldn’t add that meeting — it needs a title.', 'error', 6000); return; }
+      commit(x => { x.meetings.push(m); });
+      toast('Meeting added: ' + m.title, 'success', 5000);
+      return;
+    }
+
+    if (action.action === 'complete_task') {
+      const n = String(action.title || action.name || '').toLowerCase().trim();
+      const open = d.tasks.filter(t => t.status !== 'done');
+      const hit = n && (open.find(t => t.title.toLowerCase() === n) || open.find(t => t.title.toLowerCase().includes(n) || n.includes(t.title.toLowerCase())));
+      if (!hit) { toast('Couldn’t find an open task matching “' + (action.title || '?') + '”.', 'error', 7000); return; }
+      commit(x => { const t = x.tasks.find(q => q.id === hit.id); if (t) { t.status = 'done'; t.completedAt = today(); t.column = 'done'; } });
+      toast('Task done: ' + hit.title, 'success', 5000);
       return;
     }
 

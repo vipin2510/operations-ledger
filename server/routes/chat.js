@@ -9,7 +9,7 @@ import { requireGate } from '../gate.js';
 import { callLLM } from './voice.js';
 
 const ACTION_PROPS = {
-  action: { type: 'string', enum: ['add_project', 'update_stage', 'set_next_step', 'add_task', 'add_report'] },
+  action: { type: 'string', enum: ['add_project', 'update_stage', 'set_next_step', 'add_task', 'add_report', 'add_meeting', 'complete_task'] },
   text: { type: ['string', 'null'] },
   pipeline: { type: ['string', 'null'] },
   name: { type: ['string', 'null'] },
@@ -27,6 +27,9 @@ const ACTION_PROPS = {
   title: { type: ['string', 'null'] },
   due: { type: ['string', 'null'] },
   priority: { type: ['string', 'null'], enum: ['high', 'normal', 'low', null] },
+  datetime: { type: ['string', 'null'] },
+  location: { type: ['string', 'null'] },
+  attendees: { type: ['array', 'null'], items: { type: 'string' } },
 };
 
 const TOOL = {
@@ -85,12 +88,14 @@ Today is ${today}. Resolve relative dates ("Friday", "next week") to YYYY-MM-DD.
 
 You can (1) answer questions about the ledger using the snapshot below, and (2) change it through the "actions" list. Always answer by calling the respond tool.
 
+The user may ask for SEVERAL things in one message ("add a project X, a task Y for Friday, a meeting tomorrow 4pm, and note it in my report"). Return one action per request, in the order asked — up to 8 — and confirm them all in one short reply.
+
 Rules:
 - Reply in the user's language: English, Hindi (Devanagari), or Hinglish — mirror what they used.
 - 1-3 short sentences. No markdown, no lists, no emojis. Say amounts naturally ("5 lakh", "2 crore").
 - Only use facts from the snapshot. If something isn't there, say so — never invent projects, numbers or dates.
 - Only add actions when the user clearly asks for a change. For questions, return an empty actions array.
-- Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, nextStep, nextDue, notes); update_stage (targetProject = an exact project name from the snapshot, stage = a stage id from that project's pipeline, status pending|in_progress|done); set_next_step (targetProject, assignee, nextStep, nextDue); add_task (title, assignee, due, priority); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
+- Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, nextStep, nextDue, notes); update_stage (targetProject = an exact project name from the snapshot, stage = a stage id from that project's pipeline, status pending|in_progress|done); set_next_step (targetProject, assignee, nextStep, nextDue); add_task (title, assignee, due, priority); add_meeting (title, datetime as YYYY-MM-DDTHH:mm in India time, location, attendees as an array of names); complete_task (title = an exact open task title from the snapshot); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
 - If a project name is ambiguous or unknown, ask a short clarifying question instead of guessing, with no actions.
 - After making changes, say briefly what you did.
 

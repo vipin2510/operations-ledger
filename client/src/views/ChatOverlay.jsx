@@ -1,5 +1,7 @@
-// Hands-free voice chat with the ledger.
-//   listen → (you pause) → send to /api/chat → apply any ledger changes → speak the reply → listen again.
+// Chatbot for the ledger, in two modes (switch at the top):
+//   Voice — hands-free: listen → (you pause) → send to /api/chat → apply any ledger changes → speak the reply → listen again.
+//   Chat  — type instead: same assistant, same changes, replies stay on screen (nothing is spoken or listened to).
+// One message can carry several requests ("add X, assign Y, and note Z in my report") — every change is applied in order.
 // Speech-to-text and text-to-speech both use the browser's own engines (Web Speech API: Chrome/Edge on
 // desktop and Android) — no audio is uploaded anywhere. Tap the waves to pause, resume, or interrupt.
 import { useEffect, useRef, useState } from 'react';
@@ -9,6 +11,7 @@ import { api, voiceApiError } from '../lib/api.js';
 import { today } from '../lib/format.js';
 import { getHealth } from '../lib/model.js';
 import { Waves } from '../components/Waves.jsx';
+import { Icon } from '../components/Icon.jsx';
 
 const SR = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 const FATAL = {
@@ -20,6 +23,28 @@ const FATAL = {
 };
 const UNSUPPORTED = 'This browser has no built-in speech recognition. Open the app in Chrome or Edge (desktop) or Chrome (Android).';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const MODE_KEY = 'ops_chat_mode';
+const loadMode = () => { try { return localStorage.getItem(MODE_KEY) === 'voice' ? 'voice' : 'chat'; } catch { return 'chat'; } };
+const SUGGESTIONS = [
+  'What is due this week?',
+  'Add a task “Call the DFO” for Friday and note it in my report',
+  'Schedule a meeting with Vipin tomorrow 4pm about the Railtel project',
+];
+
+// A short human label for each change the assistant made, shown under its reply.
+function actionLabel(a) {
+  const q = v => (v ? '“' + v + '”' : '');
+  switch (a.action) {
+    case 'add_project': return 'Project added ' + q(a.name);
+    case 'add_task': return 'Task added ' + q(a.title || a.name);
+    case 'add_meeting': return 'Meeting added ' + q(a.title);
+    case 'complete_task': return 'Task done ' + q(a.title);
+    case 'update_stage': return 'Stage updated ' + q(a.targetProject);
+    case 'set_next_step': return 'Next step set ' + q(a.targetProject);
+    case 'add_report': return 'Added to your report';
+    default: return a.action;
+  }
+}
 
 // A compact, phone-number-free snapshot of the ledger for the model.
 function buildContext(doc) {
@@ -47,6 +72,10 @@ export function ChatOverlay() {
   const { closeVoice } = useUI();
 
   const [msgs, setMsgs] = useState([]);
+  const [mode, setModeState] = useState(loadMode);       // voice | chat
+  const [draft, setDraft] = useState('');
+  const inputRef = useRef(null);
+  const modeRef = useRef(mode);
   const [phase, setPhaseState] = useState('idle');     // idle | listening | thinking | speaking
   const [live, setLive] = useState('');
   const [err, setErr] = useState('');
@@ -61,7 +90,7 @@ export function ChatOverlay() {
   const E = useRef({});
 
   const setPhase = p => { phaseRef.current = p; setPhaseState(p); };
-  const addMsg = (role, content) => { msgsRef.current = [...msgsRef.current, { role, content }]; setMsgs(msgsRef.current); };
+  const addMsg = (role, content, did) => { msgsRef.current = [...msgsRef.current, { role, content, did }]; setMsgs(msgsRef.current); };
 
   /* ── listening ── */
   E.current.stopListening = () => {
@@ -72,7 +101,7 @@ export function ChatOverlay() {
 
   E.current.listen = () => {
     const r = R.current;
-    if (r.closing) return;
+    if (r.closing || modeRef.current !== 'voice') return;
     E.current.stopListening();
     setErr(''); setLive('');
     if (!SR) { setErr(UNSUPPORTED); setPhase('idle'); return; }
@@ -121,7 +150,7 @@ export function ChatOverlay() {
     addMsg('user', text);
     setLive(''); setErr(''); setPhase('thinking');
     try {
-      const res = await api('/api/chat', { method: 'POST', body: { messages: msgsRef.current.slice(-12), context: buildContext(docRef.current) } });
+      const res = await api('/api/chat', { method: 'POST', body: { messages: msgsRef.current.slice(-12).map(m => ({ role: m.role, content: m.content })), context: buildContext(docRef.current) } });
       if (r.closing || turn !== r.turn) return;
       if (!res.ok) throw new Error(voiceApiError(res.status, res.data.error || ('Service error (' + res.status + ').')));
       const reply = String(res.data.reply || '').trim() || 'Done.';
@@ -131,8 +160,8 @@ export function ChatOverlay() {
         await sleep(80);
         if (r.closing) return;
       }
-      addMsg('assistant', reply);
-      E.current.speak(reply);
+      addMsg('assistant', reply, actions.map(actionLabel));
+      if (modeRef.current === 'voice') E.current.speak(reply); else setPhase('idle');
     } catch (e) {
       if (r.closing || turn !== r.turn) return;
       setErr(e.message); setPhase('idle');
@@ -164,6 +193,32 @@ export function ChatOverlay() {
     setTimeout(done, 4000 + text.length * 90);        // some browsers never fire onend
   };
 
+  /* ── switch between voice and chat ── */
+  const setMode = m => {
+    if (m === modeRef.current) return;
+    const r = R.current;
+    modeRef.current = m; setModeState(m);
+    try { localStorage.setItem(MODE_KEY, m); } catch { /* ignore */ }
+    setErr(''); setLive('');
+    if (m === 'chat') {
+      E.current.stopListening();
+      r.speakDone = null;
+      if (window.speechSynthesis) { try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
+      if (phaseRef.current !== 'thinking') setPhase('idle');
+      setTimeout(() => inputRef.current && inputRef.current.focus(), 50);
+    } else {
+      if (!SR) setErr(UNSUPPORTED);
+      r.silent = 0;
+      if (phaseRef.current !== 'thinking') setTimeout(() => E.current.listen(), 100);
+    }
+  };
+  const send = text => {
+    const t = String(text == null ? draft : text).trim();
+    if (!t || phaseRef.current === 'thinking') return;
+    setDraft('');
+    E.current.submit(t);
+  };
+
   /* ── tap the waves ── */
   const tap = () => {
     const r = R.current;
@@ -177,9 +232,9 @@ export function ChatOverlay() {
   useEffect(() => {
     const r = R.current;
     r.closing = false;
-    const t = setTimeout(() => E.current.listen(), 200);
+    const t = setTimeout(() => { if (modeRef.current === 'voice') E.current.listen(); else if (inputRef.current) inputRef.current.focus(); }, 200);
     const decay = setInterval(() => { levelRef.current *= 0.85; }, 60);
-    if (!SR) setErr(UNSUPPORTED);
+    if (!SR && modeRef.current === 'voice') setErr(UNSUPPORTED);
     return () => {
       clearTimeout(t); clearInterval(decay);
       r.closing = true;
@@ -195,23 +250,55 @@ export function ChatOverlay() {
       : phase === 'speaking' ? 'Speaking — tap to interrupt'
         : 'Tap the waves to talk';
 
+  const chatMode = mode === 'chat';
+  const thinking = phase === 'thinking';
+
   return (
-    <div className="vo-overlay chat" role="dialog" aria-modal="true" aria-label="Voice assistant"
+    <div className={'vo-overlay chat' + (chatMode ? ' chat-typed' : '')} role="dialog" aria-modal="true" aria-label="Chatbot"
       onClick={e => { if (e.target === e.currentTarget || e.target === logRef.current) closeVoice(); }}>
+      <div className="chat-top">
+        <div className="chat-title"><Icon name="chat" /> Assistant</div>
+        <div className="seg chat-seg" role="group" aria-label="Mode">
+          <button className={!chatMode ? 'on' : ''} aria-pressed={!chatMode} onClick={() => setMode('voice')}><Icon name="mic" /> Voice</button>
+          <button className={chatMode ? 'on' : ''} aria-pressed={chatMode} onClick={() => setMode('chat')}><Icon name="chat" /> Chat</button>
+        </div>
+        <button className="chat-x" onClick={closeVoice} aria-label="Close">✕</button>
+      </div>
+
       <div className="chat-log" ref={logRef}>
         {msgs.length === 0 && !live && (
-          <div className="chat-hello">Ask about your projects, or say what to add or change.</div>
+          <div className="chat-hello">
+            <div>Ask about your projects, or tell me what to add or change — several things in one go is fine.</div>
+            {chatMode && <div className="chat-sugg">{SUGGESTIONS.map(t => <button key={t} onClick={() => send(t)}>{t}</button>)}</div>}
+          </div>
         )}
-        {msgs.map((m, i) => <div key={i} className={'chat-msg ' + m.role}>{m.content}</div>)}
+        {msgs.map((m, i) => (
+          <div key={i} className={'chat-msg ' + m.role}>
+            {m.content}
+            {m.did && m.did.length > 0 && <div className="chat-did">{m.did.map((d, k) => <span key={k}>✓ {d}</span>)}</div>}
+          </div>
+        ))}
+        {chatMode && thinking && <div className="chat-msg assistant chat-typing" aria-label="Thinking"><i /><i /><i /></div>}
       </div>
 
       <div className="chat-bottom">
         {err && <div className="chat-err" role="alert">{err}</div>}
-        <div className="chat-live" aria-live="polite">{live || label}</div>
-        <div className={'chat-waves ' + phase} role="button" tabIndex={0} aria-label="Tap to talk, pause, or interrupt"
-          onClick={tap} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(); } }}>
-          <Waves mode={phase} levelRef={levelRef} />
-        </div>
+        {chatMode ? (
+          <form className="chat-input" onSubmit={e => { e.preventDefault(); send(); }}>
+            <textarea ref={inputRef} rows={1} value={draft} placeholder="Type a message — you can ask for several things at once"
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+            <button type="submit" className="btn-primary" disabled={!draft.trim() || thinking}>Send</button>
+          </form>
+        ) : (
+          <>
+            <div className="chat-live" aria-live="polite">{live || label}</div>
+            <div className={'chat-waves ' + phase} role="button" tabIndex={0} aria-label="Tap to talk, pause, or interrupt"
+              onClick={tap} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(); } }}>
+              <Waves mode={phase} levelRef={levelRef} />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
