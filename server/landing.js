@@ -1,6 +1,5 @@
 // Public home page at "/". Anyone can read it (Google's OAuth review needs a public home page that explains the app and
-// links to the privacy policy and terms). People who are already signed in are sent straight to the app at /dashboard;
-// "/?home=1" always shows this page. The app itself lives at /dashboard, /board, /meetings, …
+// links to the privacy policy and terms). It is always shown, signed in or not; signed-in people see "Open app" instead of "Sign in". The app itself lives at /dashboard, /board, /meetings, …
 // Optional env: APP_NAME, OPERATOR_NAME, CONTACT_EMAIL.
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -84,10 +83,11 @@ export function renderLanding(env = process.env) {
   .callout .btn { background:#fff; color:var(--forest) !important; border-color:#fff; }
   footer { padding:36px 0 48px; color:var(--ink-4); font-size:14px; display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
   footer a { color:var(--ink-3); }
+  .in-only { display:none; } .in .in-only { display:inline-flex; } .in .out-only { display:none; }
   @media (max-width:880px) { .hero { grid-template-columns:1fr; padding-top:28px; } .mock { transform:none; } .grid { grid-template-columns:1fr 1fr; } .two { grid-template-columns:1fr; } }
   @media (max-width:560px) { .grid { grid-template-columns:1fr; } .nav-links a:not(.btn) { display:none; } }
 </style>
-<script>try { if (localStorage.getItem('ol_gtoken') && location.search.indexOf('home') < 0) location.replace('/dashboard'); } catch (e) {}</script>
+<script>try { if (localStorage.getItem('ol_gtoken')) document.documentElement.className = 'in'; } catch (e) {}</script>
 </head>
 <body>
 <div class="wrap">
@@ -97,7 +97,7 @@ export function renderLanding(env = process.env) {
       <a href="#features">Features</a>
       <a href="#google">Google &amp; your data</a>
       <a href="/privacy">Privacy</a>
-      <a class="btn small" href="/dashboard">Sign in</a>
+      <a class="btn small out-only" href="/dashboard">Sign in</a><a class="btn small in-only" href="/dashboard">Open app</a>
     </div>
   </nav>
 
@@ -107,7 +107,7 @@ export function renderLanding(env = process.env) {
       <h1>Every project, task and meeting — <em>in one calm place.</em></h1>
       <p class="lead">${app} gives your team a shared ledger for projects, tasks, meetings and daily reports, with the right access for every role and an assistant you can talk to.</p>
       <div class="cta">
-        <a class="btn" href="/dashboard">Sign in with Google</a>
+        <a class="btn out-only" href="/dashboard">Sign in with Google</a><a class="btn in-only" href="/dashboard">Open app</a>
         <a class="btn ghost" href="#features">See what it does</a>
       </div>
       <p class="note">Access is by invitation. If you cannot sign in, ask the administrator of your workspace to add your Google account.</p>

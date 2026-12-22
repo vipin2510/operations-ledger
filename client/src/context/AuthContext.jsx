@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, authToken, decodeEmail } from '../lib/api.js';
 
-const AuthCtx = createContext({ phase: 'checking', email: null });
+const AuthCtx = createContext({ phase: 'checking', email: null, gated: false, signOut: () => {} });
 export const useAuth = () => useContext(AuthCtx);
 
 function loadGsi() {
@@ -26,6 +26,7 @@ export function AuthProvider({ children }) {
   const [phase, setPhase] = useState('checking'); // checking | gate | open
   const [clientId, setClientId] = useState(null);
   const [email, setEmail] = useState(null);
+  const [gated, setGated] = useState(false);
   const [error, setError] = useState('');
   const btnRef = useRef(null);
 
@@ -51,7 +52,7 @@ export function AuthProvider({ children }) {
     fetch('/api/auth-config').then(r => r.json()).catch(() => ({ enabled: false })).then(cfg => {
       if (!alive) return;
       if (!cfg.enabled) { setPhase('open'); return; }
-      setClientId(cfg.clientId);
+      setClientId(cfg.clientId); setGated(true);
       setPhase('gate');
     });
     return () => { alive = false; };
@@ -80,8 +81,15 @@ export function AuthProvider({ children }) {
     return () => { cancelled = true; };
   }, [phase, clientId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Forget this device's sign-in (Google token + 30-day session) and go to the public home page.
+  const signOut = useCallback(() => {
+    authToken.clear();
+    try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
+    window.location.assign('/?home=1');
+  }, []);
+
   return (
-    <AuthCtx.Provider value={{ phase, email }}>
+    <AuthCtx.Provider value={{ phase, email, gated, signOut }}>
       {children}
       {phase === 'gate' && (
         <div className="gate-overlay">

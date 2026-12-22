@@ -7,12 +7,14 @@ import { Icon } from './Icon.jsx';
 import { today } from '../lib/format.js';
 import { normalizeProject } from '../lib/model.js';
 import { can } from '../lib/perms.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 export function Sidebar() {
   const { doc, commit, view, setView, setExpandedId, me } = useLedger();
   const { openModal } = useUI();
   const dialog = useDialog();
   const toast = useToast();
+  const { gated, email, signOut } = useAuth();
   const fileRef = useRef(null);
   const [pipesOpen, setPipesOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ops_sidebar_collapsed') === '1'; } catch { return false; } });
@@ -100,6 +102,14 @@ export function Sidebar() {
         <Tab k="report" icon="clock" label="Daily Report" badge={null} />
         <Tab k="connectors" icon="layers" label="Connectors" badge={null} />
         {c.users && <Tab k="team" icon="gear" label="Team & Roles" badge={null} />}
+      </div>
+
+      <div className="side-user">
+        {gated && (me?.email || email) && <div className="side-user-id" title={me?.email || email}>{me?.name || me?.email || email}</div>}
+        <div className="side-user-btns">
+          <a className="btn-ghost" href="/?home=1" title="Go to the home page"><Icon name="home" /> <span className="tab-label">Home</span></a>
+          {gated && <button className="btn-ghost" onClick={async () => { if (await dialog.confirm({ title: 'Sign out?', message: 'You will need to sign in with Google again on this device.', confirmLabel: 'Sign out' })) signOut(); }} title="Sign out"><Icon name="logout" /> <span className="tab-label">Sign out</span></button>}
+        </div>
       </div>
 
       {c.createProject && <div className="side-foot">

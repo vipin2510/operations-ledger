@@ -7,9 +7,9 @@ describe('landing page', () => {
     for (const p of ['Task board', 'Daily reports', 'Roles &amp; permissions', 'AI assistant', 'Google Calendar', 'Limited Use', 'href="/privacy"', 'href="/terms"', 'href="/dashboard"', 'mailto:help@example.com']) expect(h).toContain(p);
     expect(h).not.toMatch(/[\u0900-\u097F]/);
   });
-  it('sends signed-in visitors to the app unless ?home is set, and escapes config', () => {
+  it('stays visible when signed in (shows Open app), and escapes config', () => {
     const h = renderLanding({ APP_NAME: '<b>x</b>' });
-    expect(h).toContain("ol_gtoken"); expect(h).toContain("indexOf('home')");
+    expect(h).toContain('ol_gtoken'); expect(h).toContain('Open app'); expect(h).not.toContain('location.replace');
     expect(h).not.toContain('<b>x</b>');
   });
   it('the route serves HTML with no sign-in', () => {
