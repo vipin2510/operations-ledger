@@ -24,12 +24,15 @@ const shell = (title, body, s) => `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} — ${s.app}</title>
 <meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
   :root { --ink:#1c1917; --ink-3:#57534e; --line:#e7e2d8; --paper:#f6f3ea; --card:#fff; --forest:#1f4d3a; }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   header { padding:22px 24px; border-bottom:1px solid var(--line); background:var(--card); }
-  header a { color:var(--ink); text-decoration:none; font:600 22px Georgia,"Times New Roman",serif; }
+  header a { display:inline-flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; font:600 22px Georgia,"Times New Roman",serif; }
   main { max-width:780px; margin:32px auto 64px; padding:0 20px; }
   article { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:32px 36px; }
   h1 { font:600 32px/1.2 Georgia,"Times New Roman",serif; margin:0 0 6px; }
@@ -45,7 +48,7 @@ const shell = (title, body, s) => `<!doctype html>
 </style>
 </head>
 <body>
-<header><a href="/">${s.app}</a></header>
+<header><a href="/"><img src="/logo.svg" alt="" width="32" height="32">${s.app}</a></header>
 <main><article>
 ${body}
 </article></main>

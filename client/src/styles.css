@@ -1911,3 +1911,7 @@ nav.tabs.collapsed .side-user { padding: 8px; }
 nav.tabs.collapsed .side-user-id, nav.tabs.collapsed .side-user .tab-label { display: none; }
 nav.tabs.collapsed .side-user-btns { flex-direction: column; }
 @media (max-width: 968px) { .side-user { padding: 6px 12px; flex-direction: row; align-items: center; } .side-user-id { flex: 1; } .side-user-btns { flex: none; } }
+
+.side-brand-name { display: inline-flex; align-items: center; gap: 9px; }
+.brand-logo { border-radius: 7px; flex: none; }
+nav.tabs.collapsed .side-brand-name { font-size: 0; gap: 0; }

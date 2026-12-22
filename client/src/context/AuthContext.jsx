@@ -94,7 +94,8 @@ export function AuthProvider({ children }) {
       {phase === 'gate' && (
         <div className="gate-overlay">
           <div className="gate-card">
-            <div className="brand-strip" style={{ marginBottom: 14 }}>Cerebro Tech AI · Operations Ledger</div>
+            <img src="/logo.svg" alt="ledgeop" width="56" height="56" style={{ display: 'block', margin: '0 auto 10px' }} />
+            <div className="brand-strip" style={{ marginBottom: 14 }}>Cerebro Tech AI · ledgeop</div>
             <h2 className="gate-title">Sign in to continue</h2>
             <p className="gate-sub">This ledger is private. Sign in with your authorized Google account.</p>
             <div ref={btnRef} style={{ display: 'flex', justifyContent: 'center', minHeight: 44 }} />

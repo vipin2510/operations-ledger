@@ -34,6 +34,10 @@ export function renderLanding(env = process.env) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${app} — project and operations tracker for teams</title>
 <meta name="description" content="${app} helps teams track projects, tasks, meetings and daily reports in one place, with role-based access, an AI assistant and optional Google Calendar sync.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#1f4d3a">
 <style>
   :root { --ink:#1c1917; --ink-2:#44403c; --ink-3:#57534e; --ink-4:#8a847a; --line:#e7e2d8; --paper:#f6f3ea; --card:#fff; --forest:#1f4d3a; --forest-soft:#e3efe8; --copper:#b8743a; }
   * { box-sizing: border-box; }
@@ -42,7 +46,7 @@ export function renderLanding(env = process.env) {
   a { color:var(--forest); }
   .wrap { max-width:1080px; margin:0 auto; padding:0 24px; }
   nav { display:flex; align-items:center; justify-content:space-between; padding:20px 0; }
-  .logo { font:600 26px Georgia,"Times New Roman",serif; color:var(--ink); text-decoration:none; letter-spacing:-0.01em; }
+  .logo { display:inline-flex; align-items:center; gap:10px; font:600 26px Georgia,"Times New Roman",serif; color:var(--ink); text-decoration:none; letter-spacing:-0.01em; }
   .nav-links { display:flex; gap:22px; align-items:center; font-size:15px; }
   .nav-links a { color:var(--ink-3); text-decoration:none; }
   .nav-links a:hover { color:var(--forest); }
@@ -92,7 +96,7 @@ export function renderLanding(env = process.env) {
 <body>
 <div class="wrap">
   <nav>
-    <a class="logo" href="/?home=1">${app}</a>
+    <a class="logo" href="/?home=1"><img src="/logo.svg" alt="" width="34" height="34">${app}</a>
     <div class="nav-links">
       <a href="#features">Features</a>
       <a href="#google">Google &amp; your data</a>
