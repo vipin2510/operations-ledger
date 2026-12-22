@@ -62,6 +62,8 @@ export function cleanRoles(raw) {
 /* ── role ranks: nobody can put someone ABOVE their own role on their work — they can only raise a request ── */
 export const ROLE_RANK = { intern: 1, developer: 2, manager: 3, ceo: 4, admin: 5 };
 export const roleRank = role => (role in ROLE_RANK ? ROLE_RANK[role] : 2);   // a custom role ranks like a developer
+// Hard rule, whatever a role's settings say: anyone ranked below a developer can never create a project themselves.
+export const canCreateProjects = user => !!user.perms.projects.create && roleRank(user.role) >= ROLE_RANK.developer;
 
 /* ── who owns what ── */
 const hasName = (list, user) => (list || []).some(n => lc(n) === lc(user.name) && lc(user.name));
@@ -195,7 +197,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
       if (!it || typeof it !== 'object' || !it.id) continue;
       const old = byId.get(it.id);
       if (!old) {
-        if (!R.create) { denied.push(noun + ':' + it.id); continue; }
+        if (!R.create || (k === 'projects' && !canCreateProjects(user))) { denied.push(noun + ':' + it.id); continue; }
         let n = { ...it, createdBy: user.email, comments: [], timeLogs: [] };
         if (k === 'projects' && !p.financials) n = { ...n, value: 0, firms: [] };
         n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));

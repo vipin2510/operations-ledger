@@ -16,6 +16,10 @@ export function visiblePipelineKeys(doc, me) {
   return keys.filter(k => used.has(k));
 }
 
+// Mirrors the server's hard rule: anyone ranked below a developer can never create a project.
+const RANK = { intern: 1, developer: 2, manager: 3, ceo: 4, admin: 5 };
+const rankOf = role => (role in RANK ? RANK[role] : 2);
+
 export function can(me) {
   if (!me) {
     const yes = () => true;
@@ -25,7 +29,7 @@ export function can(me) {
   const p = me.perms;
   return {
     money: p.financials === true,
-    createProject: p.projects.create,
+    createProject: !!p.projects.create && rankOf(me.role) >= RANK.developer,
     editProject: x => scoped(p.projects.edit, x, mineProject, me),
     deleteProject: x => p.projects.delete && scoped(p.projects.edit, x, mineProject, me),
     createTask: p.tasks.create,

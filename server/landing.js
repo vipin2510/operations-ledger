@@ -40,7 +40,8 @@ export function renderLanding(env = process.env) {
 <meta name="theme-color" content="#1f4d3a">
 <style>
   :root { --ink:#1c1917; --ink-2:#44403c; --ink-3:#57534e; --ink-4:#8a847a; --line:#e7e2d8; --paper:#f6f3ea; --card:#fff; --forest:#1f4d3a; --forest-soft:#e3efe8; --copper:#b8743a; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
+  *::-webkit-scrollbar { display: none; }
   html { scroll-behavior: smooth; }
   body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   a { color:var(--forest); }

@@ -1146,10 +1146,6 @@
   }
 
   /* SCROLLBAR */
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-track { background: var(--paper-2); }
-  ::-webkit-scrollbar-thumb { background: var(--ink-5); border-radius: 8px; border: 2px solid var(--paper-2); }
-  ::-webkit-scrollbar-thumb:hover { background: var(--ink-4); }
 
   /* Default size for icons inside buttons (:where keeps specificity at zero, so any
      more specific rule such as .icon-dot svg, .task-check svg or .ic still wins). */
@@ -1987,3 +1983,7 @@ nav.tabs.collapsed .side-switch .tab-label { display: none; }
 .docs-body a { color: var(--forest); } .docs-body hr { border: none; border-top: 1px solid var(--line); margin: 1.4em 0; }
 .docs-dim { color: var(--ink-4); }
 @media (max-width: 968px) { .docs-page { grid-template-columns: 1fr; } .docs-side { position: static; max-height: 260px; } .docs-split { grid-template-columns: 1fr; } }
+
+/* No scrollbars anywhere — everything still scrolls (wheel, touch, keys) */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }

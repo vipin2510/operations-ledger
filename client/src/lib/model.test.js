@@ -134,7 +134,7 @@ describe('project target', () => {
   });
 });
 
-import { visiblePipelineKeys } from './perms.js';
+import { visiblePipelineKeys, can } from './perms.js';
 import { workloadByOwner, upcomingMeetings, myDueItems, seesEverything, canSeeMoney } from './insights.js';
 describe('dashboard insights', () => {
   const doc = {
@@ -212,5 +212,15 @@ describe('pipelines shown to a person', () => {
     expect(visiblePipelineKeys(doc, null)).toEqual(['ai', 'gem', 'chips']);
     expect(visiblePipelineKeys(doc, { perms: { projects: { view: 'all' } } })).toEqual(['ai', 'gem', 'chips']);
     expect(visiblePipelineKeys(doc, { perms: { projects: { view: 'own' } } })).toEqual(['gem']);
+  });
+});
+
+describe('creating projects is closed to roles below developer', () => {
+  const me = (role, create) => ({ role, perms: { projects: { view: 'own', edit: 'own', create, delete: false }, tasks: { view: 'own', edit: 'own', create: false, delete: false }, financials: false } });
+  it('the UI hides it for an intern even if create is on; developer and up follow their settings', () => {
+    expect(can(me('intern', true)).createProject).toBe(false);
+    expect(can(me('developer', true)).createProject).toBe(true);
+    expect(can(me('developer', false)).createProject).toBe(false);
+    expect(can(me('manager', true)).createProject).toBe(true);
   });
 });

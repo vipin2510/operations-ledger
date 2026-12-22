@@ -148,6 +148,18 @@ describe('a person only gets the pipelines of the projects allotted to them', ()
   });
 });
 
+describe('roles below developer can never create a project', () => {
+  const mk = (role, create) => ({ email: 'a@x.com', name: 'A', role, perms: { ...DEFAULT_ROLES[role].perms, projects: { ...DEFAULT_ROLES[role].perms.projects, create } } });
+  const add = u => applyPatch({ projects: [] }, { upsert: { projects: [{ id: 'n', name: 'New', steps: [] }] } }, u).doc.projects.length;
+  it('an intern cannot, even if their role settings say create is on; developer+ follow their settings', () => {
+    expect(add(mk('intern', true))).toBe(0);
+    expect(add(mk('developer', false))).toBe(0);
+    expect(add(mk('developer', true))).toBe(1);
+    expect(add(mk('manager', true))).toBe(1);
+    expect(add(mk('admin', true))).toBe(1);
+  });
+});
+
 describe('nobody can assign above their own role — they raise a request', () => {
   const users = [
     { email: 'boss@x.com', name: 'Boss', role: 'admin' }, { email: 'mgr@x.com', name: 'Mira', role: 'manager' },

@@ -29,7 +29,8 @@ const shell = (title, body, s) => `<!doctype html>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
   :root { --ink:#1c1917; --ink-3:#57534e; --line:#e7e2d8; --paper:#f6f3ea; --card:#fff; --forest:#1f4d3a; }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
+  *::-webkit-scrollbar { display: none; }
   body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.7 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   header { padding:22px 24px; border-bottom:1px solid var(--line); background:var(--card); }
   header a { display:inline-flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; font:600 22px Georgia,"Times New Roman",serif; }

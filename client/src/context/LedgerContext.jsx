@@ -8,7 +8,7 @@ import {
   emptyDoc, normalizeDoc, normalizeProject, normalizeStep, isPipeline,
   firstOpenStep, syncPrimaryStep, personByName, normalizeTask, nextTaskOrder, normalizeMeeting,
 } from '../lib/model.js';
-import { visiblePipelineKeys } from '../lib/perms.js';
+import { visiblePipelineKeys, can } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
 import { useAuth } from './AuthContext.jsx';
 
@@ -209,6 +209,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     };
 
     if (action.action === 'add_project') {
+      if (!can(me).createProject) { toast('Your role can’t create projects — ask someone senior to add it.', 'error', 6000); return; }
       const pipeline = isPipeline(d.pipelines, action.pipeline) ? action.pipeline : (isPipeline(d.pipelines, view) ? view : 'ai');
       const id = newId();
       const proj = normalizeProject({
@@ -304,7 +305,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       return;
     }
     toast(action.summary || 'Done.');
-  }, [commit, toast, view]);
+  }, [commit, toast, view, me]);
 
   const value = useMemo(() => ({
     doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me,
