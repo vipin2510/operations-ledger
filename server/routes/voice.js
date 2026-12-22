@@ -243,12 +243,55 @@ Guidance:
 /* ───────────────────────── LLM DISPATCH ─────────────────────────
    Structured tool call. Default provider = OpenAI (same key as Whisper,
    so one OPENAI_API_KEY runs the whole stack). Set LLM_PROVIDER=anthropic
-   + ANTHROPIC_API_KEY to use Claude instead. */
+   + ANTHROPIC_API_KEY to use Claude, or LLM_PROVIDER=gemini + GEMINI_API_KEY
+   (optional GEMINI_LLM_MODEL, default gemini-2.5-flash) to use Google Gemini. */
 export async function callLLM(system, userText, tool) {
   const provider = (process.env.LLM_PROVIDER || 'openai').toLowerCase();
-  return provider === 'anthropic'
-    ? callClaude(system, userText, tool)
-    : callOpenAIChat(system, userText, tool);
+  if (provider === 'anthropic') return callClaude(system, userText, tool);
+  if (provider === 'gemini' || provider === 'google') return callGemini(system, userText, tool);
+  return callOpenAIChat(system, userText, tool);
+}
+
+// Gemini's function-calling schema is an OpenAPI subset: no type arrays ("string"|"null") and no null inside enums.
+export function toGeminiSchema(node) {
+  if (Array.isArray(node)) return node.map(toGeminiSchema);
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (k === 'type' && Array.isArray(v)) {
+      const t = v.filter(x => x !== 'null');
+      out.type = t[0] || 'string';
+      if (v.includes('null')) out.nullable = true;
+    } else if (k === 'enum' && Array.isArray(v)) out.enum = v.filter(x => x !== null);
+    else if (k === 'properties' && v && typeof v === 'object') out.properties = Object.fromEntries(Object.entries(v).map(([n, sub]) => [n, toGeminiSchema(sub)]));
+    else if (k === 'additionalProperties') continue;
+    else out[k] = toGeminiSchema(v);
+  }
+  return out;
+}
+
+async function callGemini(system, userText, tool) {
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  if (!key) throw new Error('GEMINI_API_KEY is not set on the server.');
+  const model = process.env.GEMINI_LLM_MODEL || 'gemini-2.5-flash';
+  const turns = Array.isArray(userText) ? userText : [{ role: 'user', content: userText }];
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: turns.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }] })),
+      tools: [{ functionDeclarations: [{ name: tool.name, description: tool.description, parameters: toGeminiSchema(tool.input_schema) }] }],
+      toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [tool.name] } },
+      generationConfig: { temperature: 0 },
+    }),
+  });
+  if (!r.ok) { const d = await r.text().catch(() => ''); throw new Error(`Gemini HTTP ${r.status} ${d.slice(0, 300)}`); }
+  const data = await r.json();
+  const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+  const call = parts.find(p => p.functionCall);
+  if (!call) throw new Error('No structured output returned.');
+  return call.functionCall.args || {};
 }
 
 async function callOpenAIChat(system, userText, tool) {
