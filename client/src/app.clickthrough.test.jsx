@@ -121,6 +121,32 @@ describe('click through every screen', () => {
     root.unmount();
   });
 
+  it('finishing a task dumps it into the Done tray, and it can be reopened', async () => {
+    window.history.replaceState(null, '', '/board');
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    expect([...el.querySelectorAll('.kb-title')].map(t => t.textContent)).toEqual(['To do', 'Doing', 'On hold']);
+    const bar = () => el.querySelector('.kb-dump-bar');
+    const before = Number(bar().querySelector('.kb-count').textContent);
+    const card = [...el.querySelectorAll('.kb-card')].find(c => c.textContent.includes('Call Railtel'));
+    expect(card, 'seed task card').toBeTruthy();
+    // overdue → asks for a reason first (themed prompt), then the card leaves the board and the count goes up
+    await click(card.querySelector('.kb-tick')); await settle();
+    const input = document.querySelector('.dlg input, .dlg textarea');
+    expect(input, 'delay reason prompt').toBeTruthy();
+    await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set.call(input, 'client was away'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await click([...document.querySelectorAll('.dlg button')].find(b => /Complete task/.test(b.textContent))); await settle();
+    expect([...el.querySelectorAll('.kb-card')].some(c => c.textContent.includes('Call Railtel'))).toBe(false);
+    expect(Number(bar().querySelector('.kb-count').textContent)).toBe(before + 1);
+    await click(bar()); await settle();
+    const row = [...el.querySelectorAll('.kb-dump-row')].find(r => r.textContent.includes('Call Railtel'));
+    expect(row, 'listed in the dump').toBeTruthy();
+    await click(row.querySelector('.kb-dump-undo')); await settle();
+    expect([...el.querySelectorAll('.kb-card')].some(c => c.textContent.includes('Call Railtel'))).toBe(true);
+    root.unmount();
+  });
+
   it('the quick actions fan out as five circles, and the chatbot works in chat mode with several changes at once', async () => {
     localStorage.removeItem('ops_chat_mode');
     const realFetch = globalThis.fetch;

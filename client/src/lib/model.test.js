@@ -191,10 +191,11 @@ import { taskColumn, normalizeTask as nt, BOARD_COLUMNS } from './model.js';
 describe('kanban columns', () => {
   it('a finished task is always in Done, otherwise its saved column (default To do)', () => {
     expect(taskColumn({ status: 'done', column: 'doing' })).toBe('done');
-    expect(taskColumn({ status: 'open', column: 'review' })).toBe('review');
+    expect(taskColumn({ status: 'open', column: 'hold' })).toBe('hold');
+    expect(taskColumn({ status: 'open', column: 'review' })).toBe('hold');     // old Review lane is now On hold
     expect(taskColumn({ status: 'open', column: 'done' })).toBe('todo');       // reopened task
     expect(taskColumn({ status: 'open' })).toBe('todo');
-    expect(BOARD_COLUMNS.map(c => c.id)).toEqual(['todo', 'doing', 'review', 'done']);
+    expect(BOARD_COLUMNS.map(c => c.id)).toEqual(['todo', 'doing', 'hold']);
   });
   it('keeps the column through normalisation and keeps server-stamped fields', () => {
     const t = nt({ title: 'x', column: 'doing', createdBy: 'a@x.com', comments: [{ id: 'c' }], timeLogs: [{ id: 'l' }] });

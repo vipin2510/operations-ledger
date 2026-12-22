@@ -210,7 +210,7 @@ export function normalizeTask(raw, pipelines = DEFAULT_PIPELINES) {
     pipeline: isPipeline(pipelines, raw.pipeline) ? raw.pipeline : null,
     due: isValidISO(raw.due) ? raw.due : '',
     status: raw.status === 'done' ? 'done' : 'open',
-    column: raw.status === 'done' ? 'done' : (['todo', 'doing', 'review'].includes(raw.column) ? raw.column : 'todo'),
+    column: raw.status === 'done' ? 'done' : colOf(raw.column),
     createdBy: raw.createdBy ? str(raw.createdBy) : undefined,
     comments: Array.isArray(raw.comments) ? raw.comments : undefined,
     timeLogs: Array.isArray(raw.timeLogs) ? raw.timeLogs : undefined,
@@ -221,11 +221,13 @@ export function normalizeTask(raw, pipelines = DEFAULT_PIPELINES) {
     notifiedAt: raw.notifiedAt ? str(raw.notifiedAt) : null,
   };
 }
-// Kanban columns. A finished task is always in Done; otherwise its saved column (default To do).
+// Board lanes: To do, Doing, On hold. Finished tasks aren't a lane — they go to the small "Done" dump under the board.
+// A finished task is always 'done'; otherwise its saved lane (default To do). The old 'review' lane is now 'hold'.
 export const BOARD_COLUMNS = [
-  { id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing' }, { id: 'review', label: 'Review' }, { id: 'done', label: 'Done' },
+  { id: 'todo', label: 'To do' }, { id: 'doing', label: 'Doing' }, { id: 'hold', label: 'On hold' },
 ];
-export const taskColumn = t => (t.status === 'done' ? 'done' : (['todo', 'doing', 'review'].includes(t.column) ? t.column : 'todo'));
+function colOf(c) { return c === 'review' ? 'hold' : (['todo', 'doing', 'hold'].includes(c) ? c : 'todo'); }
+export const taskColumn = t => (t.status === 'done' ? 'done' : colOf(t.column));
 export function normalizeMeeting(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const title = str(raw.title).trim();

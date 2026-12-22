@@ -92,13 +92,16 @@ describe('views render with data', () => {
     const html = wrap(<Matrix pipelineKey="ai" />);
     expect(html).toContain('>Target<');
   });
-  it('board shows the four columns with each task as a card', () => {
+  it('board has three lanes (To do, Doing, On hold) plus a small Done dump', () => {
     const html = wrap(<Board />);
-    for (const col of ['To do', 'Doing', 'Review', 'Done']) expect(html).toContain(col);
+    for (const col of ['To do', 'Doing', 'On hold']) expect(html).toContain(col);
+    expect(html).not.toContain('Review');
+    expect(html).toContain('kb-dump-bar'); expect(html).toContain('Drop finished tasks here');
+    expect(html).not.toContain('kb-done');                              // Done is no longer a lane
     expect(html).toContain('Call Railtel');
     expect(html).toContain('Aman ji');
     expect(html).toContain('General');
-    expect((html.match(/Add task/g) || []).length).toBeGreaterThanOrEqual(3);   // To do, Doing, Review each get their own
+    expect((html.match(/Add task/g) || []).length).toBeGreaterThanOrEqual(3);   // To do, Doing, On hold each get their own
     expect(html).toContain('Add a task to Doing');
     expect(html).not.toContain('Add a task to Done');
   });
@@ -107,7 +110,6 @@ describe('views render with data', () => {
     expect(html).toContain('Add Task');
     expect((html.match(/Move right/g) || []).length).toBe(1);        // their own task…
     expect((html.match(/draggable="true"/g) || []).length).toBe(1);  // …and nothing else is draggable
-    expect(html).toContain('draggable="false"');                     // the unowned Done card is locked
   });
   it('meetings', () => expect(wrap(<Meetings />)).toContain('Completed'));
   it('the chatbot opens in chat mode: a message box with a Voice / Chat switch', () => {
