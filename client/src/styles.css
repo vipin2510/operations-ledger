@@ -1722,3 +1722,71 @@
   nav.tabs.collapsed .side-foot-btns .btn-ghost svg { font-size: 14px; }
   @media (max-width: 860px) { nav.tabs.collapsed { width: 100%; } .side-toggle { display: none; } }
   .side-brand-name { text-transform: lowercase; letter-spacing: 0.01em; }
+
+/* Dashboard cards keep a fixed size; long lists scroll inside the card. */
+.dash-row > .dash-card { height: 340px; flex-basis: 0; }
+.dash-row > .dash-card .dl-list { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; }
+.dash-grid .dash-card { height: 260px; display: flex; flex-direction: column; }
+.dash-grid .dash-card .dl-list { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; }
+@media (max-width: 968px) { .dash-row > .dash-card { height: 300px; } }
+
+/* Tighter spacing between dashboard cards. */
+.dash-row { gap: 12px; }
+.dash-grid { gap: 12px; margin-top: 12px; }
+.dash-card { margin-bottom: 12px; }
+.dash-row > .dash-card, .dash-grid .dash-card { margin-bottom: 0; }
+.dash-card-head { padding: 12px 16px; }
+.dl-stats { padding: 8px 16px; }
+
+/* Compact density: less padding and gaps across the app. */
+.container { padding: 0 16px; }
+main { padding: 12px 0 40px; }
+.dash-row, .dash-grid { gap: 8px; }
+.dash-grid { margin-top: 8px; }
+.dash-card { border-radius: 12px; }
+.dash-card-head { padding: 8px 12px; }
+.dash-card-title { font-size: 17px; }
+.dl-row { height: 34px; padding: 0 12px; gap: 8px; }
+.dash-row > .dash-card { height: 320px; }
+.dash-grid .dash-card { height: 230px; }
+.dl-empty { padding: 12px; }
+.layout { padding: 10px 0 0 10px; }
+
+/* Roomier list rows inside cards. */
+.dl-row { height: 40px; padding: 0 14px; gap: 10px; }
+.dash-card-head { padding: 10px 14px; }
+
+/* Desktop: the dashboard and the board fit exactly in the window — two equal rows of cards, no page scroll; lists scroll inside. */
+@media (min-width: 969px) {
+  main.view-dashboard, main.view-board { padding-bottom: 12px; }
+  main.view-dashboard .dash-row > .dash-card,
+  main.view-dashboard .dash-grid .dash-card { height: calc((100dvh - 42px) / 2); }
+  main.view-dashboard .dash-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  main.view-dashboard .dash-row { flex-wrap: nowrap; }
+
+  main.view-board .kb-page { height: calc(100dvh - 34px); gap: 10px; }
+  main.view-board .kb { flex: 1; min-height: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); padding-bottom: 0; overflow-y: hidden; }
+  main.view-board .kb-col { display: flex; flex-direction: column; min-height: 0; }
+  main.view-board .kb-cards { flex: 1 1 0; min-height: 0; overflow-y: auto; padding-right: 2px; }
+}
+
+/* Board / List switch */
+.seg { display: inline-flex; background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--ink-3); background: transparent; }
+.seg button svg { width: 14px; height: 14px; }
+.seg button.on { background: var(--card); color: var(--forest); box-shadow: var(--shadow-sm); }
+.tl-bar { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+@media (min-width: 969px) { main.view-board .tl-scroll { flex: 1; min-height: 0; overflow-y: auto; } }
+
+/* Board cards keep their natural height; the column scrolls instead of squashing them. */
+.kb-cards > * { flex-shrink: 0; }
+
+/* Themed confirm / prompt dialogs (replace the browser's own). */
+.dlg-overlay { z-index: 300; }
+.modal.dlg { max-width: 420px; }
+.dlg-body { gap: 10px; padding: 20px 22px 16px; }
+.dlg-title { font-family: var(--serif); font-size: 20px; font-weight: 600; color: var(--ink); }
+.dlg-msg { font-size: 14px; line-height: 1.5; color: var(--ink-3); white-space: pre-line; overflow-wrap: anywhere; }
+.dlg-err { font-size: 12px; color: var(--red); }
+.dlg-body .invalid { border-color: var(--red); }
+.modal.dlg .modal-foot { padding: 12px 22px; }

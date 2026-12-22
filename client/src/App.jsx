@@ -3,12 +3,12 @@ import { ToastProvider } from './context/ToastContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { LedgerProvider, useLedger } from './context/LedgerContext.jsx';
 import { UIProvider, useUI } from './context/UIContext.jsx';
+import { DialogProvider } from './context/DialogContext.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
 import { FloatingActions } from './components/FloatingActions.jsx';
 import { StatsStrip } from './views/StatsStrip.jsx';
 import { Dashboard } from './views/Dashboard.jsx';
 import { Matrix } from './views/Matrix.jsx';
-import { Todos } from './views/Todos.jsx';
 import { Meetings } from './views/Meetings.jsx';
 import { People } from './views/People.jsx';
 import { ProjectModal } from './views/ProjectModal.jsx';
@@ -27,12 +27,11 @@ import { isPipeline, TEAM_DEFAULTS, FIRM_DEFAULTS, allPeople } from './lib/model
 function Shell() {
   const { doc, view, setView, me } = useLedger();
   const { modal, notesOpen, voice } = useUI();
-  useEffect(() => { if (!viewAllowed(view, me)) setView('dashboard'); }, [view, me, setView]);
+  useEffect(() => { if (!viewAllowed(view, me)) setView('dashboard', { replace: true }); }, [view, me, setView]);
   const team = useMemo(() => [...new Set([...TEAM_DEFAULTS, ...allPeople(doc)])], [doc]);
 
   let body;
   if (view === 'dashboard') body = <Dashboard />;
-  else if (view === 'todos') body = <Todos />;
   else if (view === 'board') body = <Board />;
   else if (view === 'meetings') body = <Meetings />;
   else if (view === 'people') body = <People />;
@@ -47,7 +46,7 @@ function Shell() {
         <Sidebar />
         <div className="content">
           <StatsStrip pipelineKey={isPipeline(doc.pipelines, view) ? view : null} />
-          <main><div className="container">{body}</div></main>
+          <main className={"view-" + view}><div className="container">{body}</div></main>
         </div>
       </div>
 
@@ -71,6 +70,7 @@ function Shell() {
 export function App() {
   return (
     <ToastProvider>
+      <DialogProvider>
       <AuthProvider>
         <LedgerProvider>
           <UIProvider>
@@ -78,6 +78,7 @@ export function App() {
           </UIProvider>
         </LedgerProvider>
       </AuthProvider>
+      </DialogProvider>
     </ToastProvider>
   );
 }

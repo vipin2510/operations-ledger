@@ -50,7 +50,7 @@ export function DashboardInsights() {
             {myItems.map((i, n) => {
               const d = formatDueDate(i.due);
               return (
-                <div className="dl-row" key={n} {...activate(() => setView(i.kind === 'task' ? 'todos' : 'dashboard'))}>
+                <div className="dl-row" key={n} {...activate(() => setView(i.kind === 'task' ? 'board' : 'dashboard'))}>
                   <div className="dl-main"><span className="dl-name">{i.text}</span>{i.project && <span className="dl-sub">{i.project}</span>}</div>
                   <span className={'ns-item-due ' + (d ? d.status : 'none')}>{d ? d.text : ''}</span>
                 </div>

@@ -8,7 +8,6 @@ import { UIProvider } from './context/UIContext.jsx';
 import { Dashboard } from './views/Dashboard.jsx';
 import { Matrix } from './views/Matrix.jsx';
 import { StatsStrip } from './views/StatsStrip.jsx';
-import { Todos } from './views/Todos.jsx';
 import { Board } from './views/Board.jsx';
 import { Meetings } from './views/Meetings.jsx';
 import { People } from './views/People.jsx';
@@ -79,7 +78,6 @@ describe('views render with data', () => {
     const dash = asDev(<Dashboard />);
     expect(dash).toContain('My day'); expect(dash).not.toContain('Workload');
     expect(dash).not.toContain('Pipeline value'); expect(dash).not.toContain('Upcoming meetings');
-    expect(asDev(<Todos />)).not.toContain('Add Task'.replace('Add Task', 'Delete'));
   });
   it('matrix + stats strip', () => {
     const html = wrap(<><StatsStrip pipelineKey="ai" /><Matrix pipelineKey="ai" /></>);
@@ -110,11 +108,6 @@ describe('views render with data', () => {
     expect((html.match(/Move right/g) || []).length).toBe(1);        // their own task…
     expect((html.match(/draggable="true"/g) || []).length).toBe(1);  // …and nothing else is draggable
     expect(html).toContain('draggable="false"');                     // the unowned Done card is locked
-  });
-  it('todos', () => {
-    const html = wrap(<Todos />);
-    expect(html).toContain('Call Railtel');
-    expect(html).toContain('Overdue');
   });
   it('meetings', () => expect(wrap(<Meetings />)).toContain('Completed'));
   it('voice assistant is a chat: waves along the bottom, no buttons, no blob', () => {

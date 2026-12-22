@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Mounts the real <App/> in a DOM (effects included) — catches blank-page crashes that string rendering can't.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { App } from './App.jsx';
@@ -22,6 +22,7 @@ beforeAll(() => {
 afterAll(() => { console.error = origError; });
 
 describe('app mounts', () => {
+  beforeEach(() => { window.history.replaceState(null, '', '/'); });
   it('renders the shell without crashing', async () => {
     const el = document.createElement('div'); document.body.appendChild(el);
     const root = createRoot(el);

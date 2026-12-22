@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from './Icon.jsx';
 import { today } from '../lib/format.js';
 import { normalizeProject } from '../lib/model.js';
@@ -10,9 +11,10 @@ import { can } from '../lib/perms.js';
 export function Sidebar() {
   const { doc, commit, view, setView, setExpandedId, me } = useLedger();
   const { openModal } = useUI();
+  const dialog = useDialog();
   const toast = useToast();
   const fileRef = useRef(null);
-  const [pipesOpen, setPipesOpen] = useState(true);
+  const [pipesOpen, setPipesOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ops_sidebar_collapsed') === '1'; } catch { return false; } });
   const toggleCollapsed = () => setCollapsed(v => { const n = !v; try { localStorage.setItem('ops_sidebar_collapsed', n ? '1' : '0'); } catch { /* private mode */ } return n; });
   const c = can(me);
@@ -32,7 +34,7 @@ export function Sidebar() {
   const importJson = file => {
     const reader = new FileReader();
     reader.onerror = () => toast('Could not read the file.', 'error');
-    reader.onload = e => {
+    reader.onload = async e => {
       let data;
       try { data = JSON.parse(e.target.result); } catch { toast('Import failed — that file is not valid JSON.', 'error', 5000); return; }
       const list = Array.isArray(data) ? data : (data && Array.isArray(data.projects) ? data.projects : null);
@@ -42,7 +44,7 @@ export function Sidebar() {
       if (!normalized.length) { toast(`No valid projects found in that file${dropped ? ` (${dropped} skipped)` : ''}.`, 'error', 5000); return; }
       const existing = new Set(doc.projects.map(p => p.id));
       const fresh = normalized.filter(p => !existing.has(p.id));
-      if (!window.confirm(`Import ${fresh.length} new project${fresh.length === 1 ? '' : 's'}? This MERGES with your existing data (matching IDs are kept as-is).${dropped ? `\n\n${dropped} invalid record${dropped === 1 ? '' : 's'} will be skipped.` : ''}`)) return;
+      if (!await dialog.confirm({ title: `Import ${fresh.length} new project${fresh.length === 1 ? '' : 's'}?`, message: `This merges with your existing data (matching IDs are kept as-is).${dropped ? ` ${dropped} invalid record${dropped === 1 ? '' : 's'} will be skipped.` : ''}`, confirmLabel: 'Import' })) return;
       commit(d => { d.projects.push(...fresh); });
       toast(`Imported ${fresh.length} project${fresh.length === 1 ? '' : 's'}${dropped ? `, skipped ${dropped}` : ''}.`, 'success', 5000);
     };
@@ -92,8 +94,7 @@ export function Sidebar() {
           </div>
         )}
         <div className="tabs-label"><span>Workspace</span></div>
-        <Tab k="todos" icon="list" label="Todos" badge={openTasks || null} />
-        <Tab k="board" icon="board" label="Board" badge={null} />
+        <Tab k="board" icon="board" label="Board" badge={openTasks || null} />
         {c.meetings !== 'none' && <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} />}
         {c.people !== 'none' && <Tab k="people" icon="user" label="People" badge={doc.people.length || null} />}
         <Tab k="report" icon="clock" label="Daily Report" badge={null} />

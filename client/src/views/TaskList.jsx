@@ -2,8 +2,8 @@ import { useRef, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
-import { InfoTip } from '../components/InfoTip.jsx';
 import { can } from '../lib/perms.js';
 import { formatDueDate, today } from '../lib/format.js';
 import { personByName } from '../lib/model.js';
@@ -11,18 +11,19 @@ import { personByName } from '../lib/model.js';
 const PRIO_LABEL = { high: 'High', normal: 'Normal', low: 'Low' };
 const NEXT_PRIO = { low: 'normal', normal: 'high', high: 'low' };
 
-export function Todos() {
+export function TaskList({ tasks }) {
   const { doc, commit, whatsappTo, calendarAdd, me } = useLedger();
   const c = can(me);
   const { openModal } = useUI();
   const toast = useToast();
+  const dialog = useDialog();
   const [showDone, setShowDone] = useState(false);
   const [dragOver, setDragOver] = useState(null);
   const dragId = useRef(null);
 
   const byOrder = (x, y) => (x.order || 0) - (y.order || 0) || (x.due || '9999').localeCompare(y.due || '9999');
-  const open = doc.tasks.filter(t => t.status !== 'done');
-  const done = doc.tasks.filter(t => t.status === 'done').sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+  const open = tasks.filter(t => t.status !== 'done');
+  const done = tasks.filter(t => t.status === 'done').sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
   const bucket = { overdue: [], today: [], upcoming: [], none: [] };
   open.forEach(t => {
     const d = t.due ? formatDueDate(t.due) : null;
@@ -33,7 +34,7 @@ export function Todos() {
   });
   Object.values(bucket).forEach(a => a.sort(byOrder));
 
-  const toggleTask = t => {
+  const toggleTask = async t => {
     if (t.status === 'done') {
       commit(d => { const x = d.tasks.find(q => q.id === t.id); x.status = 'open'; x.completedAt = null; x.delayReason = null; });
       return;
@@ -41,7 +42,7 @@ export function Todos() {
     let reason = null;
     const dd = t.due ? formatDueDate(t.due) : null;
     if (dd && dd.status === 'overdue') {
-      reason = window.prompt('This task is overdue. Why was it delayed? (required)');
+      reason = await dialog.prompt({ title: 'Why was it delayed?', message: 'This task is overdue. A delay reason is required to complete it.', placeholder: 'Reason for the delay', required: true, confirmLabel: 'Complete task' });
       if (reason == null || !reason.trim()) { toast('A delay reason is required to complete an overdue task.', null, 5000); return; }
     }
     commit(d => {
@@ -49,7 +50,7 @@ export function Todos() {
       if (reason) x.delayReason = reason.trim().slice(0, 300);
       x.status = 'done'; x.completedAt = today();
     });
-    if (window.confirm('Task completed ✓   Add a follow-up task?')) openModal('task', { follow: { ...t, status: 'done' } });
+    if (await dialog.confirm({ title: 'Task completed ✓', message: 'Add a follow-up task?', confirmLabel: 'Add follow-up', cancelLabel: 'Not now' })) openModal('task', { follow: { ...t, status: 'done' } });
     else toast('Task completed.', 'success');
   };
 
@@ -104,8 +105,8 @@ export function Todos() {
         <div className={'ns-item-due ' + (t.due ? d.status : 'none')}>{t.due ? d.text : 'No date'}</div>
         {canWa && <button className="chev" title="WhatsApp assignee about this" onClick={() => waTask(t)}><IconDot name="whatsapp" size={15} color="#25D366" /></button>}
         {c.editTask(t) && <button className="chev" title="Edit" onClick={() => openModal('task', { editId: t.id })}><Icon name="pencil" /></button>}
-        {c.deleteTask(t) && <button className="chev" title="Delete" onClick={() => {
-          if (!window.confirm('Delete task "' + t.title + '"?')) return;
+        {c.deleteTask(t) && <button className="chev" title="Delete" onClick={async () => {
+          if (!await dialog.confirm({ title: 'Delete this task?', message: '"' + t.title + '"', confirmLabel: 'Delete', danger: true })) return;
           commit(x => { x.tasks = x.tasks.filter(k => k.id !== t.id); });
         }}><Icon name="trash" /></button>}
       </div>
@@ -119,24 +120,20 @@ export function Todos() {
   ) : null;
 
   const addToCalendar = () => {
-    const due = doc.tasks.filter(t => t.status !== 'done' && t.due);
+    const due = tasks.filter(t => t.status !== 'done' && t.due);
     if (!due.length) { toast('No open tasks with a due date to add.'); return; }
     calendarAdd(due.map(t => ({ summary: 'Task: ' + t.title, description: (t.assignees || []).length ? ('Assigned: ' + t.assignees.join(', ')) : '', allDay: true, date: t.due })));
   };
 
   return (
     <>
-      <div className="dash-section-head">
-        <div className="dash-section-title">Todos & Tasks <InfoTip label="About todos">Todos are stand-alone things to do that aren’t a project yet — e.g. <strong>“Call Railtel”</strong> or <strong>“Ask Mayank sir about the Railtel project”</strong>. Project steps live inside each project, not here.</InfoTip></div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {done.length > 0 && <button className="btn-ghost" onClick={() => setShowDone(s => !s)}>{showDone ? 'Hide completed' : 'Completed (' + done.length + ')'}</button>}
-          <button className="btn-secondary" onClick={addToCalendar}><Icon name="calendar" /> Add to Calendar</button>
-          {c.createTask && <button className="btn-primary" onClick={() => openModal('task', {})}><Icon name="plus" /> Add Task</button>}
-        </div>
+      <div className="tl-bar">
+        {done.length > 0 && <button className="btn-ghost" onClick={() => setShowDone(s => !s)}>{showDone ? 'Hide completed' : 'Completed (' + done.length + ')'}</button>}
+        <button className="btn-secondary" onClick={addToCalendar}><Icon name="calendar" /> Add to Calendar</button>
       </div>
       <div className="nextsteps-wrap">
         {open.length === 0 && (done.length === 0
-          ? <div className="ns-empty">No stand-alone tasks yet. Add one with “Add Task”. Drag the ⋮⋮ handle to reorder; click a priority chip to change it.</div>
+          ? <div className="ns-empty">No tasks here yet. Add one with “Add Task”. Drag the ⋮⋮ handle to reorder; click a priority chip to change it.</div>
           : <div className="ns-empty">All caught up — no open tasks. 🎉</div>)}
         {group('Overdue', bucket.overdue, 'overdue')}
         {group('Today', bucket.today, 'today')}

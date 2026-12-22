@@ -2,11 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
 import { formatDueDate, today } from '../lib/format.js';
 import { BOARD_COLUMNS, taskColumn, nextTaskOrder } from '../lib/model.js';
 import { can } from '../lib/perms.js';
+import { TaskList } from './TaskList.jsx';
 
 const PRIO = { high: 'High', normal: 'Normal', low: 'Low' };
 const lc = s => String(s || '').trim().toLowerCase();
@@ -17,10 +19,13 @@ export function Board() {
   const { doc, commit, me } = useLedger();
   const { openModal } = useUI();
   const toast = useToast();
+  const dialog = useDialog();
   const c = can(me);
   const [project, setProject] = useState('all');   // all | general | <project id>
   const [owner, setOwner] = useState('all');       // all | me | <name>
   const [allDone, setAllDone] = useState(false);
+  const [mode, setModeState] = useState(() => { try { return localStorage.getItem('ops_task_view') === 'list' ? 'list' : 'board'; } catch { return 'board'; } });
+  const setMode = m => { setModeState(m); try { localStorage.setItem('ops_task_view', m); } catch { /* ignore */ } };
   const [over, setOver] = useState(null);
   const dragId = useRef(null);
 
@@ -41,13 +46,13 @@ export function Board() {
     return { ...col, all: list, shown: col.id === 'done' && !allDone ? list.slice(0, DONE_SHOWN) : list };
   });
 
-  const move = (t, col) => {
+  const move = async (t, col) => {
     if (taskColumn(t) === col || !c.editTask(t)) return;
     let reason = null;
     if (col === 'done') {
       const dd = t.due ? formatDueDate(t.due) : null;
       if (dd && dd.status === 'overdue') {
-        reason = window.prompt('This task is overdue. Why was it delayed? (required)');
+        reason = await dialog.prompt({ title: 'Why was it delayed?', message: 'This task is overdue. A delay reason is required to complete it.', placeholder: 'Reason for the delay', required: true, confirmLabel: 'Complete task' });
         if (reason == null || !reason.trim()) { toast('A delay reason is required to complete an overdue task.', null, 5000); return; }
       }
     }
@@ -76,11 +81,15 @@ export function Board() {
             {me && <option value="me">Me</option>}
             {owners.map(n => <option key={n} value={n}>{n}</option>)}
           </Select>
+          <div className="seg" role="group" aria-label="View">
+            <button className={mode === 'board' ? 'on' : ''} aria-pressed={mode === 'board'} onClick={() => setMode('board')} title="Kanban board"><Icon name="board" /> Board</button>
+            <button className={mode === 'list' ? 'on' : ''} aria-pressed={mode === 'list'} onClick={() => setMode('list')} title="Todo list"><Icon name="list" /> List</button>
+          </div>
           {c.createTask && <button className="btn-primary" onClick={() => add()}><Icon name="plus" /> Add Task</button>}
         </div>
       </div>
 
-      <div className="kb">
+      {mode === 'list' ? <div className="tl-scroll"><TaskList tasks={visible} /></div> : <div className="kb">
         {cols.map(col => (
           <section key={col.id} className={'kb-col kb-' + col.id + (over === col.id ? ' over' : '')} aria-label={col.label}
             onDragOver={e => { if (dragId.current) { e.preventDefault(); setOver(col.id); } }}
@@ -134,7 +143,7 @@ export function Board() {
             </div>
           </section>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

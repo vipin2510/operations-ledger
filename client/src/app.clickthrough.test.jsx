@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Opens every sidebar screen of the real <App/> with realistic data and fails on any crash.
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { App } from './App.jsx';
@@ -42,13 +42,14 @@ const click = async el => { await act(async () => { el.dispatchEvent(new MouseEv
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 30)); });
 
 describe('click through every screen', () => {
+  beforeEach(() => { window.history.replaceState(null, '', '/'); });
   it('never crashes or shows a blank page', async () => {
     const el = document.createElement('div'); document.body.appendChild(el);
     const root = createRoot(el);
     await act(async () => { root.render(<App />); }); await settle();
     const tabs = () => [...el.querySelectorAll('nav.tabs button.tab')];
     const labels = tabs().map(b => b.textContent.replace(/\d+$/, '').trim());
-    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Todos', 'Meetings', 'People', 'Daily Report']));
+    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Board', 'Meetings', 'People', 'Daily Report']));
     for (let i = 0; i < labels.length; i++) {
       const btn = tabs()[i];
       if (!btn || /^\+/.test(btn.textContent.trim()) || /Pipeline/.test(btn.textContent) && !btn.className.includes('tab-add') && btn.getAttribute('aria-expanded') !== null) continue;
@@ -86,6 +87,37 @@ describe('click through every screen', () => {
     await click(save); await settle();
     expect(doing().textContent).toContain('Fix the printer');
     expect(el.querySelector('.kb-todo').textContent).not.toContain('Fix the printer');
+    root.unmount();
+  });
+
+  it('the board can be switched to a list view and back, and remembers the choice', async () => {
+    localStorage.removeItem('ops_task_view');
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    await click([...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Board'))); await settle();
+    expect(el.querySelector('.kb')).toBeTruthy();
+    await click([...el.querySelectorAll('.seg button')].find(b => b.textContent.trim() === 'List')); await settle();
+    expect(el.querySelector('.kb')).toBeNull();
+    expect(el.querySelector('.tl-scroll')).toBeTruthy();
+    expect(localStorage.getItem('ops_task_view')).toBe('list');
+    await click([...el.querySelectorAll('.seg button')].find(b => b.textContent.trim() === 'Board')); await settle();
+    expect(el.querySelector('.kb')).toBeTruthy();
+    root.unmount();
+  });
+
+  it('every page has its own URL, back works, and a deep link opens that page', async () => {
+    window.history.replaceState(null, '', '/meetings');
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    const active = () => el.querySelector('nav.tabs button.tab.active').textContent.trim();
+    expect(active()).toContain('Meetings');                       // deep link
+    await click([...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Board'))); await settle();
+    expect(window.location.pathname).toBe('/board');
+    await act(async () => { window.history.back(); window.dispatchEvent(new PopStateEvent('popstate')); }); await settle();
+    expect(window.location.pathname).toBe('/meetings');
+    expect(active()).toContain('Meetings');
     root.unmount();
   });
 

@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon.jsx';
 import { formatINR, formatDueDate, today } from '../lib/format.js';
 import { getHealth, firstOpenStep, syncPrimaryStep, normalizeStep, STATUS_LABEL } from '../lib/model.js';
 import { useToast } from '../context/ToastContext.jsx';
+import { useDialog } from '../context/DialogContext.jsx';
 import { DashboardInsights } from './DashboardInsights.jsx';
 import { canSeeMoney } from '../lib/insights.js';
 
@@ -15,13 +16,10 @@ export function Dashboard() {
   const { doc, commit, setView, setExpandedId, openProject, me } = useLedger();
   const money = canSeeMoney(me);
   const toast = useToast();
+  const dialog = useDialog();
   const { pipelines, projects } = doc;
 
   const all = projects.map(p => ({ p, h: getHealth(p, pipelines) }));
-  const totalValue = projects.reduce((s, p) => s + (Number(p.value) || 0), 0);
-  const activeCount = all.filter(x => !x.h.isComplete).length;
-  const closedCount = all.filter(x => x.h.isComplete).length;
-  const closedValue = all.filter(x => x.h.isComplete).reduce((s, x) => s + (Number(x.p.value) || 0), 0);
 
   const withNext = all.filter(x => !x.h.isComplete && x.p.nextStep)
     .map(x => ({ ...x, due: x.p.nextDue ? formatDueDate(x.p.nextDue) : null }))
@@ -35,10 +33,12 @@ export function Dashboard() {
   const dueTodayCount = withNext.filter(x => x.due && x.due.status === 'today').length;
 
   // Mark the project's current step done, then offer to set the next one.
-  const completeNextStep = pid => {
+  const completeNextStep = async pid => {
     const p = projects.find(x => x.id === pid);
     if (!p || !firstOpenStep(p)) return;
-    const next = window.prompt('Done ✓  Next step for "' + p.name + '" (leave blank if none):', '') ?? '';
+    const answer = await dialog.prompt({ title: 'Step done ✓', message: 'Next step for "' + p.name + '" (leave blank if none)', placeholder: 'What happens next?', confirmLabel: 'Save' });
+    if (answer == null) return;     // cancelled: leave the step open
+    const next = answer;
     commit(d => {
       const q = d.projects.find(x => x.id === pid);
       const fo = firstOpenStep(q);
@@ -64,13 +64,6 @@ export function Dashboard() {
           <div className="dash-card-head">
             <div className="dash-card-title">Projects</div>
             <div className="dash-card-meta">{projects.length} total</div>
-          </div>
-          <div className="dl-stats">
-            <div className="dl-stat"><span>Total projects</span><b>{projects.length}</b></div>
-            <div className="dl-stat"><span>Active</span><b>{activeCount}</b></div>
-            {money && <div className="dl-stat"><span>Pipeline value</span><b>{formatINR(totalValue)}</b></div>}
-            <div className="dl-stat"><span>Closed</span><b className={closedCount > 0 ? 'green' : ''}>{closedCount}</b></div>
-            {money && <div className="dl-stat"><span>Closed value</span><b className={closedValue > 0 ? 'green' : ''}>{formatINR(closedValue)}</b></div>}
           </div>
           <div className="dl-list">
             {listed.map(({ p, h }) => (

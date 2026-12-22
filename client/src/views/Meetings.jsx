@@ -2,6 +2,7 @@ import { can } from '../lib/perms.js';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { today } from '../lib/format.js';
 
@@ -17,6 +18,7 @@ export function Meetings() {
   const edit = c.meetings === 'edit';
   const { openModal } = useUI();
   const toast = useToast();
+  const dialog = useDialog();
   const ms = doc.meetings.slice().sort((a, b) => (b.datetime || b.createdAt).localeCompare(a.datetime || a.createdAt));
 
   const markDone = m => {
@@ -28,8 +30,8 @@ export function Meetings() {
     const desc = [m.agenda, (m.attendees || []).length ? ('Attendees: ' + m.attendees.join(', ')) : '', m.summary].filter(Boolean).join('\n\n');
     calendarAdd([{ summary: 'Meeting: ' + m.title, description: desc, start: m.datetime, location: m.location || '' }]);
   };
-  const del = m => {
-    if (!window.confirm('Delete meeting "' + m.title + '"?')) return;
+  const del = async m => {
+    if (!await dialog.confirm({ title: 'Delete this meeting?', message: '"' + m.title + '"', confirmLabel: 'Delete', danger: true })) return;
     commit(d => { d.meetings = d.meetings.filter(x => x.id !== m.id); });
   };
 

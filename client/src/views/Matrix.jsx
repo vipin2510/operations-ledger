@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { formatINR, formatDueDate, formatShort, today, isValidISO } from '../lib/format.js';
 import { can } from '../lib/perms.js';
@@ -98,6 +99,7 @@ function Detail({ project: p, health: h, stages }) {
   const canEdit = c.editProject(p);
   const { openModal } = useUI();
   const toast = useToast();
+  const dialog = useDialog();
   const multi = p.firms && p.firms.length > 1;
   const open = (p.steps || []).filter(s => !s.done).length;
 
@@ -109,8 +111,8 @@ function Detail({ project: p, health: h, stages }) {
         ? <span style={{ color: 'var(--amber)', fontWeight: 600 }}>{h.idleDays}d idle</span>
         : <span>Active — at "{h.activeStage?.label || '—'}" ({h.progressPct}% complete)</span>;
 
-  const del = () => {
-    if (!window.confirm(`Delete "${p.name}"? This cannot be undone.`)) return;
+  const del = async () => {
+    if (!await dialog.confirm({ title: 'Delete this project?', message: `"${p.name}" will be removed. This cannot be undone.`, confirmLabel: 'Delete', danger: true })) return;
     commit(d => { d.projects = d.projects.filter(x => x.id !== p.id); });
     setExpandedId(null);
     toast('Project deleted.', 'success');

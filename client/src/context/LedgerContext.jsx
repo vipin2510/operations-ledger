@@ -30,12 +30,32 @@ function loadLocal() {
   }
 }
 
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team'];
+const pathToView = p => {
+  const clean = String(p || '/').replace(/\/+$/, '');
+  const m = clean.match(/^\/pipelines\/([^/]+)$/);
+  if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
+  return clean.slice(1) || 'dashboard';
+};
+const viewToPath = v => (FIXED_VIEWS.includes(v) ? '/' + v : '/pipelines/' + encodeURIComponent(v));
+
 export function LedgerProvider({ children, initialMe = null }) {   // initialMe: lets tests render as a given user
   const toast = useToast();
   const { phase } = useAuth();
   const initial = useMemo(loadLocal, []);
   const [doc, setDoc] = useState(initial.doc);
-  const [view, setView] = useState('dashboard');
+  // Each page has its own URL: /dashboard, /board, /meetings, … and /pipelines/<key>.
+  const [view, setViewState] = useState(() => pathToView(typeof window === 'undefined' ? '/' : window.location.pathname));
+  const setView = useCallback((v, opts) => {
+    setViewState(v);
+    const path = viewToPath(v);
+    if (window.location.pathname !== path) window.history[opts && opts.replace ? 'replaceState' : 'pushState'](null, '', path);
+  }, []);
+  useEffect(() => {
+    const onPop = () => setViewState(pathToView(window.location.pathname));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [expandedId, setExpandedId] = useState(null);
   const [sync, setSync] = useState('');
 
@@ -114,9 +134,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
 
   // A view that no longer exists (e.g. a deleted section) falls back to the dashboard.
   useEffect(() => {
-    const fixed = ['dashboard', 'todos', 'board', 'meetings', 'people', 'report', 'team'];
-    if (!fixed.includes(view) && !isPipeline(doc.pipelines, view)) setView('dashboard');
-  }, [view, doc.pipelines]);
+    // Wait for the first load so a deep link to a pipeline isn't bounced before the ledger arrives.
+    if (!FIXED_VIEWS.includes(view) && !isPipeline(doc.pipelines, view) && sync) setView('dashboard', { replace: true });
+  }, [view, doc.pipelines, sync, setView]);
 
   /* ── helpers shared by several screens ── */
   const whatsappTo = useCallback((name, msg) => {

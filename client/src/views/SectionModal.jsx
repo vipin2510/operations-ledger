@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useDialog } from '../context/DialogContext.jsx';
 import { Modal, ModalHead } from '../components/Modal.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { slugify } from '../lib/format.js';
@@ -13,6 +14,7 @@ export function SectionModal({ editKey }) {
   const { doc, commit, setView } = useLedger();
   const { closeModal } = useUI();
   const toast = useToast();
+  const dialog = useDialog();
   const existing = editKey && doc.pipelines[editKey] ? editKey : null;
   const [name, setName] = useState(existing ? doc.pipelines[existing].label : '');
   const [stages, setStages] = useState((existing ? doc.pipelines[existing].stages : STAGE_TEMPLATES.generic).map(s => ({ ...s })));
@@ -21,9 +23,9 @@ export function SectionModal({ editKey }) {
 
   const rename = (i, label) => setStages(l => l.map((s, j) => (j === i ? { ...s, label } : s)));
 
-  const del = () => {
+  const del = async () => {
     if (projCount > 0) { toast('Move or delete its ' + projCount + ' project(s) first.', 'error', 6000); return; }
-    if (!window.confirm('Delete section "' + doc.pipelines[existing].label + '"?')) return;
+    if (!await dialog.confirm({ title: 'Delete this section?', message: '"' + doc.pipelines[existing].label + '" will be removed.', confirmLabel: 'Delete', danger: true })) return;
     commit(d => { delete d.pipelines[existing]; delete d.targets[existing]; });
     closeModal();
   };

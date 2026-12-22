@@ -1,16 +1,18 @@
 import { can } from '../lib/perms.js';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
+import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 
 export function People() {
   const { doc, commit, whatsappTo, me } = useLedger();
   const edit = can(me).people === 'edit';
   const { openModal } = useUI();
+  const dialog = useDialog();
   const people = [...doc.people].sort((a, b) => a.name.localeCompare(b.name));
 
-  const del = p => {
-    if (!window.confirm('Delete profile for "' + p.name + '"? (tasks already assigned keep the name)')) return;
+  const del = async p => {
+    if (!await dialog.confirm({ title: 'Delete this profile?', message: '"' + p.name + '" — tasks already assigned keep the name.', confirmLabel: 'Delete', danger: true })) return;
     commit(d => { d.people = d.people.filter(x => x.id !== p.id); });
   };
 
