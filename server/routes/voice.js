@@ -1,20 +1,12 @@
 // Operations Ledger — voice endpoint
 // POST /api/voice  (JSON body)
 //
-//   { mode: "transcribe", audio: "<base64>", mimeType: "audio/webm" }
-//     → { text: "<transcript>" }
+//   { mode: "command_text", text, context: {...} } → { text, action: { ... } }
+//   { mode: "notes", text, pipeline, context }       → { projects: [...] }
 //
-//   { mode: "command", audio: "<base64>", mimeType, context: {...} }
-//     → { text: "<transcript>", action: { ... } }
-//
-// Speech-to-text: Whisper (OpenAI by default, or Groq via STT_PROVIDER=groq).
-// Command understanding: Claude (claude-opus-4-8) via a forced structured tool call.
-//
-// Env vars (set in Vercel → Project → Settings → Environment Variables):
-//   OPENAI_API_KEY     — required unless STT_PROVIDER=groq
-//   GROQ_API_KEY       — required if STT_PROVIDER=groq
-//   STT_PROVIDER       — "openai" (default) | "groq"
-//   ANTHROPIC_API_KEY  — required only for mode="command"
+// Speech-to-text and text-to-speech happen entirely in the browser (SpeechRecognition / speechSynthesis);
+// this endpoint only ever receives text. Audio uploads are not accepted.
+// The language model is chosen with LLM_PROVIDER (openai | anthropic | gemini) — see callLLM below.
 
 import { requireGate } from '../gate.js';
 
@@ -40,7 +32,7 @@ export default async function handler(req, res) {
   }
   if (!body || typeof body !== 'object') return res.status(400).json({ error: 'Missing JSON body.' });
 
-  const mode = body.mode || 'transcribe';
+  const mode = body.mode;
 
   // ---- Notes → projects (text in, no audio) ----
   if (mode === 'notes') {
@@ -67,70 +59,7 @@ export default async function handler(req, res) {
     }
   }
 
-  const { audio, mimeType = 'audio/webm' } = body;
-  if (!audio || typeof audio !== 'string') return res.status(400).json({ error: 'Missing "audio" (base64).' });
-
-  let audioBuffer;
-  try {
-    audioBuffer = Buffer.from(audio, 'base64');
-  } catch {
-    return res.status(400).json({ error: 'Could not decode audio.' });
-  }
-  if (!audioBuffer.length) return res.status(400).json({ error: 'Empty audio.' });
-  if (audioBuffer.length > 24 * 1024 * 1024) return res.status(413).json({ error: 'Audio too large (max ~24MB).' });
-
-  // ---- 1. Transcribe (Whisper) ----
-  let text;
-  try {
-    text = await transcribe(audioBuffer, mimeType);
-  } catch (e) {
-    return res.status(502).json({ error: 'Transcription failed: ' + e.message });
-  }
-  text = (text || '').trim();
-
-  if (mode === 'transcribe') {
-    return res.status(200).json({ text });
-  }
-
-  // ---- 2. Command understanding (Claude) ----
-  if (mode === 'command') {
-    if (!text) return res.status(200).json({ text, action: { action: 'none', summary: 'No speech detected.' } });
-    try {
-      const action = await interpret(text, body.context || {});
-      return res.status(200).json({ text, action });
-    } catch (e) {
-      return res.status(502).json({ error: 'Command understanding failed: ' + e.message, text });
-    }
-  }
-
-  return res.status(400).json({ error: 'Unknown mode: ' + mode });
-}
-
-/* ───────────────────────── TRANSCRIPTION ───────────────────────── */
-async function transcribe(buffer, mimeType) {
-  const provider = (process.env.STT_PROVIDER || 'openai').toLowerCase();
-  const isGroq = provider === 'groq';
-  const key = isGroq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY;
-  if (!key) throw new Error(`${isGroq ? 'GROQ_API_KEY' : 'OPENAI_API_KEY'} is not set on the server.`);
-
-  const url = isGroq
-    ? 'https://api.groq.com/openai/v1/audio/transcriptions'
-    : 'https://api.openai.com/v1/audio/transcriptions';
-  const model = isGroq ? 'whisper-large-v3-turbo' : 'whisper-1';
-
-  const ext = (mimeType.split('/')[1] || 'webm').split(';')[0];
-  const form = new FormData();
-  form.append('file', new Blob([buffer], { type: mimeType }), `audio.${ext}`);
-  form.append('model', model);
-  // Leave language auto-detected so Hindi + English both work.
-
-  const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${key}` }, body: form });
-  if (!r.ok) {
-    const detail = await r.text().catch(() => '');
-    throw new Error(`STT HTTP ${r.status} ${detail.slice(0, 300)}`);
-  }
-  const data = await r.json();
-  return data.text || '';
+  return res.status(400).json({ error: 'Unknown mode: ' + mode + '. Send text (modes: command_text, notes); speech is transcribed in the browser.' });
 }
 
 /* ───────────────────────── COMMAND → ACTION (Claude) ───────────────────────── */

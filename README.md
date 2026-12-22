@@ -48,16 +48,14 @@ environment variables (a `.env` file in the repo root, or your host's environmen
 | --- | --- |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Document store (`public.ops_ledger`) |
 | `ANTHROPIC_API_KEY` | Meeting summaries; optional voice-command AI with `LLM_PROVIDER=anthropic` |
-| `OPENAI_API_KEY` | Default voice-command/notes AI and Whisper STT |
+| `OPENAI_API_KEY` | Default AI for the chatbot, voice commands and notes |
 | `LLM_PROVIDER=anthropic` or `gemini` | Use Anthropic or Google Gemini instead of OpenAI for the chatbot, voice-command and notes AI |
 | `GEMINI_API_KEY`, `GEMINI_LLM_MODEL` | Key for `LLM_PROVIDER=gemini` (model defaults to `gemini-2.5-flash`) |
-| `GROQ_API_KEY`, `STT_PROVIDER=groq` | Optional Whisper-compatible STT provider instead of OpenAI |
 | `GOOGLE_CLIENT_ID` | Google login (optional; login is off if unset). Who may sign in is the users list in the database — seed the first admin with `db/0004_seed_admin.sql`, then manage users in Team & Roles |
 | `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL` | One-click **Connect Google Calendar** per user (Connectors page). Needs the redirect URI `<PUBLIC_URL>/api/connectors/google/callback` added to the OAuth client, and the Google Calendar API enabled |
 | `GOOGLE_SERVICE_ACCOUNT`, `GOOGLE_CALENDAR_ID` | Calendar sync (optional fallback: a shared calendar, or a Calendar ID per person shared with a service account) |
 
-Browser speech recognition does not need an API key. The command assistant and
-Whisper fallback do need their respective server-side API configuration.
+Speech-to-text and text-to-speech use the browser's own Web Speech API — no API key, and no audio is sent to the server. The chatbot and voice commands need one language-model key (`LLM_PROVIDER` + its key).
 Without Supabase environment variables, the app can still run locally, but cloud
 ledger loading/saving will report that the database is not configured.
 
@@ -73,8 +71,4 @@ HTTPS (or localhost) and grant microphone permission.
 
 Web Speech API recognition may rely on a remote browser-managed recognition
 service; it is not guaranteed to work offline or to process audio only on-device.
-If browser recognition is unavailable or not working, the voice modal offers an
-explicit Whisper fallback. It records only after you select that fallback and
-uploads the recording to the configured `/api/voice` transcription provider
-(OpenAI by default, or Groq when configured) when you stop the recording. The
-separate field dictation microphones also continue to use `/api/voice`.
+There is no server-side fallback: if the browser has no speech recognition (for example Brave, which blocks Google's speech service), the voice screen says so and you should use Chrome or Edge. Only the recognised text is sent to `/api/voice`.
