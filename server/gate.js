@@ -5,6 +5,8 @@
 //
 // Env: GOOGLE_CLIENT_ID (the Web OAuth client id). If unset, the gate is OFF (open).
 
+import { isSession, readSession } from './session.js';
+
 const TOKENINFO = 'https://oauth2.googleapis.com/tokeninfo?id_token=';
 
 export function gateConfig() {
@@ -18,6 +20,10 @@ export async function verifyGate(req) {
   const h = (req.headers && (req.headers.authorization || req.headers.Authorization)) || '';
   const token = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
   if (!token) return { ok: false, status: 401, error: 'Sign-in required.' };
+  if (isSession(token)) {
+    const email = readSession(token);
+    return email ? { ok: true, email } : { ok: false, status: 401, error: 'Session expired — sign in again.' };
+  }
   try {
     const r = await fetch(TOKENINFO + encodeURIComponent(token));
     if (!r.ok) return { ok: false, status: 401, error: 'Invalid or expired sign-in.' };

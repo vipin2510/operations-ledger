@@ -14,6 +14,7 @@ import access from './routes/access.js';
 import report from './routes/report.js';
 import calendar from './routes/calendar.js';
 import connectors, { googleCallback } from './routes/connectors.js';
+import session from './routes/session.js';
 import notify from './routes/notify.js';
 import authConfig from './routes/auth-config.js';
 
@@ -44,6 +45,7 @@ app.all('/api/chat', wrap(chat));
 app.all('/api/access', wrap(access));
 app.all('/api/report', wrap(report));
 app.all('/api/calendar', wrap(calendar));
+app.all('/api/session', wrap(session));
 app.get('/api/connectors/google/callback', wrap(googleCallback));
 app.all('/api/connectors', wrap(connectors));
 app.all('/api/notify', wrap(notify));

@@ -38,6 +38,9 @@ export function AuthProvider({ children }) {
         return;
       }
       if (r.status === 401) { authToken.clear(); setError('Sign-in could not be verified. Try again.'); return; }
+      // Swap the 1-hour Google token for a 30-day session (and renew an existing one), so leaving the site doesn't sign you out.
+      const s = await api('/api/session', { method: 'POST' });
+      if (s.ok && s.data.session) authToken.set(s.data.session);
       setPhase('open');
     } catch { setError('Network error — try again.'); }
   }, [email]);
