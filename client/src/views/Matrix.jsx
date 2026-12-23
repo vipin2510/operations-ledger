@@ -275,6 +275,7 @@ export function Matrix({ pipelineKey }) {
                   <div className="pm-cell" onClick={() => toggle(p.id)}>
                     <div className="proj-name" title={p.name + (p.client ? ' · ' + p.client : '')}>
                       <span className="pm-title">{p.name}</span>
+                      <span className="pm-meta">
                       {p.client && <span className="pm-client">{p.client}</span>}
                       {(p.firms && p.firms.length > 1)
                         ? <span className="firm-chip" title={p.firms.map(f => f.firm + ' · ' + formatINR(f.value)).join('\n')}>{p.firms.length} firms</span>
@@ -283,6 +284,7 @@ export function Matrix({ pipelineKey }) {
                         onClick={e => { e.stopPropagation(); if (canEdit) cycleStatus(p.id); }}>{STATUS_LABEL[p.status]}</span>
                       {h.missedSet.size > 0 && <span style={{ color: 'var(--red)' }} title="Has missed steps"><IconDot name="warn" size={14} /></span>}
                       {h.isComplete && <span style={{ color: 'var(--green)' }} title="Closed"><IconDot name="spark" size={14} /></span>}
+                      </span>
                     </div>
                   </div>
                   <div className="pm-next" onClick={() => toggle(p.id)} title={[p.assignee, p.nextStep].filter(Boolean).join(' — ')}>
@@ -311,7 +313,7 @@ export function Matrix({ pipelineKey }) {
                   })}
                   {c.money && <div className="proj-value">{formatINR(p.value)}</div>}
                   {c.money && <div className="proj-value proj-target" title="Target for this project">{p.target ? formatINR(p.target) : '—'}</div>}
-                  <div className={'idle-cell ' + (h.isComplete ? 'done' : (h.idleDays === null ? 'empty' : (h.isStale ? 'stale' : '')))}>
+                  <div className={'idle-cell ' + (h.isComplete ? 'done' : (h.idleDays === null ? 'idle-none' : (h.isStale ? 'stale' : '')))}>
                     {h.isComplete ? 'DONE' : (h.idleDays === null ? '—' : h.idleDays + 'd')}
                   </div>
                   <button className="chev" aria-label="Toggle details" onClick={() => toggle(p.id)}>
