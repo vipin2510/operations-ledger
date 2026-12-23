@@ -60,7 +60,7 @@ export function cleanRoles(raw) {
 }
 
 /* ── role ranks: nobody can put someone ABOVE their own role on their work — they can only raise a request ── */
-export const ROLE_RANK = { intern: 1, developer: 2, manager: 3, ceo: 4, admin: 5 };
+export const ROLE_RANK = { intern: 1, developer: 2, manager: 3, ceo: 5, admin: 5 };   // Admin & CEO at the top, Manager right below them
 export const roleRank = role => (role in ROLE_RANK ? ROLE_RANK[role] : 2);   // a custom role ranks like a developer
 // Hard rule, whatever a role's settings say: anyone ranked below a developer can never create a project themselves.
 export const canCreateProjects = user => !!user.perms.projects.create && roleRank(user.role) >= ROLE_RANK.developer;

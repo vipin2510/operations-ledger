@@ -700,8 +700,8 @@
     animation: detailFade 0.25s ease both;
   }
   @keyframes detailFade {
-    from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
-    to { opacity: 1; max-height: 500px; padding-top: 18px; padding-bottom: 18px; }
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
   }
   @media (max-width: 768px) {
     .row-detail { grid-template-columns: 1fr; }
@@ -1987,3 +1987,43 @@ nav.tabs.collapsed .side-switch .tab-label { display: none; }
 /* No scrollbars anywhere — everything still scrolls (wheel, touch, keys) */
 * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Team & Roles: nested accordion */
+.tmx-note { font-size: 13px; line-height: 1.55; color: var(--ink-3); margin: -2px 0 14px; max-width: 920px; }
+.tmx-note code { font-family: var(--mono); font-size: 12px; background: var(--paper-2); padding: 1px 6px; border-radius: 6px; color: var(--ink); overflow-wrap: anywhere; }
+.tmx { display: flex; flex-direction: column; gap: 10px; }
+.tmx-role { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--ink-4); border-radius: 14px; overflow: hidden; }
+.tmx-r-admin { border-left-color: var(--forest); } .tmx-r-ceo { border-left-color: var(--copper); }
+.tmx-r-manager { border-left-color: var(--amber); } .tmx-r-developer { border-left-color: var(--ink-3); } .tmx-r-intern { border-left-color: var(--ink-5, var(--line)); }
+.tmx-role-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px 16px; background: transparent; text-align: left; cursor: pointer; flex-wrap: wrap; }
+.tmx-role-head:hover { background: var(--paper-2); }
+.tmx-caret { width: 14px; color: var(--ink-4); font-size: 12px; flex: none; }
+.tmx-role-name { font-family: var(--serif); font-size: 18px; font-weight: 600; color: var(--ink); }
+.tmx-count { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); font-family: var(--mono); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-3); }
+.tmx-rank { font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-4); }
+.tmx-chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 260px; justify-content: flex-end; }
+.tmx-chip { font-size: 11px; padding: 2px 9px; border-radius: 999px; background: var(--forest-soft); color: var(--forest); white-space: nowrap; }
+.tmx-body { border-top: 1px solid var(--line); background: var(--paper-2); padding: 8px 10px 12px 18px; display: flex; flex-direction: column; gap: 6px; }
+.tmx-empty { padding: 10px 6px; font-size: 13px; color: var(--ink-4); }
+.tmx-person { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.tmx-person.off { opacity: .6; }
+.tmx-person-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 4px; flex-wrap: wrap; }
+.tmx-person-toggle { flex: 1 1 260px; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 8px; background: transparent; text-align: left; cursor: pointer; border-radius: 9px; }
+.tmx-person-toggle:hover { background: var(--paper-2); }
+.tmx-person-name { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.tmx-email { font-size: 12.5px; color: var(--ink-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tmx-role-sel { width: 150px; min-height: 36px; font-size: 13px; padding: 6px 10px; }
+.tmx-active { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); }
+.tmx-detail { border-top: 1px solid var(--line-soft); padding: 14px 16px 14px 36px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.tmx-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.tmx-field > span { font-family: var(--mono); font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+.tmx-field em { font-style: normal; text-transform: none; letter-spacing: 0; font-family: inherit; font-weight: 400; color: var(--ink-4); }
+.tmx-wide { grid-column: 1 / -1; }
+.tmx-cal { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tmx-cal .field-input { flex: 1 1 240px; min-width: 0; }
+.tmx-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.tmx-remove { color: var(--red); }
+.tmx-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0 0; }
+.tmx-add .field-input { flex: 1 1 180px; min-width: 0; }
+.tmx-foot { margin-top: 12px; font-size: 12.5px; color: var(--ink-4); }
+@media (max-width: 760px) { .tmx-detail { grid-template-columns: 1fr; padding-left: 16px; } .tmx-chips { justify-content: flex-start; } }

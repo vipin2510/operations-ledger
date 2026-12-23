@@ -167,6 +167,31 @@ describe('click through every screen', () => {
     root.unmount();
   });
 
+  it('Team & Roles is a nested accordion: role sections open to people, people open to details', async () => {
+    const realFetch = globalThis.fetch;
+    const rolesBody = { admin: { label: 'Admin', perms: { users: true, pipelines: true, financials: true, projects: { view: 'all', create: true }, meetings: 'edit', people: 'edit' } },
+      manager: { label: 'Manager', perms: { users: false, pipelines: false, financials: true, projects: { view: 'all', create: true }, meetings: 'edit', people: 'edit' } },
+      developer: { label: 'Developer', perms: { users: false, pipelines: false, financials: false, projects: { view: 'own', create: false }, meetings: 'view', people: 'view' } } };
+    const users = [{ email: 'boss@x.com', name: 'Boss', role: 'admin', active: true }, { email: 'mira@x.com', name: 'Mira', role: 'manager', active: true }, { email: 'dev@x.com', name: 'Dev', role: 'developer', active: true }];
+    globalThis.fetch = async (url, o) => String(url).includes('/api/access') ? { ok: true, status: 200, json: async () => ({ users, roles: rolesBody }) } : realFetch(url, o);
+    window.history.replaceState(null, '', '/team');
+    const el = document.createElement('div'); document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () => { root.render(<App />); }); await settle();
+    const heads = [...el.querySelectorAll('.tmx-role-name')].map(x => x.textContent);
+    expect(heads).toEqual(['Admin', 'Manager', 'Developer']);
+    expect(el.querySelector('.tmx-r-admin .tmx-body'), 'Admin starts open').toBeTruthy();
+    expect(el.querySelector('.tmx-r-developer .tmx-body'), 'Developer starts closed').toBeNull();
+    expect(el.querySelector('.tmx-r-manager').textContent).not.toContain('Manages team');   // Manager ≠ Admin
+    expect(el.querySelector('.tmx-r-admin').textContent).toContain('Manages team');
+    await click(el.querySelector('.tmx-r-developer .tmx-role-head')); await settle();
+    expect(el.querySelector('.tmx-r-developer .tmx-person-name').textContent).toContain('Dev');
+    expect(el.querySelector('.tmx-detail')).toBeNull();
+    await click(el.querySelector('.tmx-r-developer .tmx-person-toggle')); await settle();
+    expect(el.querySelector('.tmx-detail')).toBeTruthy();
+    globalThis.fetch = realFetch; root.unmount();
+  });
+
   it('the quick actions fan out as five circles, and the chatbot works in chat mode with several changes at once', async () => {
     localStorage.removeItem('ops_chat_mode');
     const realFetch = globalThis.fetch;
