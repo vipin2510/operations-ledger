@@ -2329,3 +2329,7 @@ nav.tabs.collapsed .side-viewas { display: none; }
 .cn-clear-prev li.more { list-style: none; margin-left: -18px; color: var(--ink-4); }
 .cn-clear-sure { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; font-size: 12.5px; }
 .cn-clear-off { background: var(--paper-2, #faf7ef); border-color: var(--line, #e5dfce); } .cn-clear-off .cn-clear-title { color: var(--ink-2); }
+/* Clear calendar now lives in a modal */
+.modal-body.cn-clear { margin: 0; border: 0; background: transparent; padding: 14px 20px 20px; border-radius: 0; }
+.cn-clear-btn { color: var(--red); }
+.cn-actions { flex-wrap: wrap; }

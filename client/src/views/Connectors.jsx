@@ -3,6 +3,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { api } from '../lib/api.js';
 import { Icon } from '../components/Icon.jsx';
+import { Modal, ModalHead } from '../components/Modal.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { today } from '../lib/format.js';
 import { useLedger } from '../context/LedgerContext.jsx';
@@ -10,7 +11,7 @@ import { can } from '../lib/perms.js';
 
 // Each user links their own accounts here. Google Calendar is live; the rest are placeholders for later.
 // Delete everything on your own Google Calendar between two dates. Preview first; the delete needs a tick and names the exact count.
-function ClearCalendar({ account, connected }) {
+function ClearCalendarModal({ account, connected, onClose }) {
   const toast = useToast();
   const { me } = useLedger();
   const admin = !!(me && can(me).users);
@@ -49,13 +50,13 @@ function ClearCalendar({ account, connected }) {
     setPref({ calendarTasks: drop(prefs.calendarTasks), calendarAll: drop(prefs.calendarAll) }); }
     toast('Deleted ' + r.data.deleted + ' event' + (r.data.deleted === 1 ? '' : 's') + (r.data.failed ? ' — ' + r.data.failed + ' could not be deleted (' + r.data.error + ')' : '') + '.', r.data.failed ? 'error' : 'success', 7000);
     reset();
+    if (!r.data.failed) onClose();
   };
 
-  if (!connected && !admin) return <div className="cn-clear cn-clear-off"><div className="cn-clear-title">Clear my calendar</div><div className="cn-clear-sub">Connect your Google Calendar above first — then you can clear events between two dates from here.</div></div>;
-
   return (
-    <div className="cn-clear">
-      <div className="cn-clear-title">{who ? 'Clear ' + who.name + '’s calendar' : 'Clear my calendar'}</div>
+    <Modal onClose={onClose} maxWidth={520}>
+      <ModalHead eyebrow="Google Calendar" title={who ? 'Clear ' + who.name + '’s calendar' : 'Clear my calendar'} onClose={onClose} />
+      <div className="modal-body cn-clear">
       {admin && people.length > 0 && (
         <label className="cn-clear-who">Whose calendar
           <select className="field-input" value={target} onChange={e => pickTarget(e.target.value)}>
@@ -85,7 +86,21 @@ function ClearCalendar({ account, connected }) {
         </div>
       )}
       {stale && <div className="cn-clear-prev">Dates changed — press <b>Preview</b> again.</div>}
-    </div>
+      </div>
+    </Modal>
+  );
+}
+
+function ClearCalendar({ account, connected }) {
+  const { me } = useLedger();
+  const [open, setOpen] = useState(false);
+  const admin = !!(me && can(me).users);
+  if (!connected && !admin) return <div className="cn-detail">To clear events from your calendar, connect it first.</div>;
+  return (
+    <>
+      <button className="btn-ghost cn-clear-btn" onClick={() => setOpen(true)}><Icon name="trash" /> Clear calendar…</button>
+      {open && <ClearCalendarModal account={account} connected={connected} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -146,8 +161,8 @@ export function Connectors() {
               {info.redirectUri ? <>, add <code>{info.redirectUri}</code> as an authorized redirect URI in Google Cloud, and enable the Google Calendar API</> : ''}.
             </div>
           )}
-          <ClearCalendar account={g.account} connected={!!g.connected} />
-          <div className="cn-actions">
+                    <div className="cn-actions">
+            <ClearCalendar account={g.account} connected={!!g.connected} />
             {g.connected
               ? <button className="btn-ghost" disabled={busy} onClick={disconnect}>Disconnect</button>
               : <button className="btn-primary" disabled={busy || !g.available} onClick={connect}>{busy ? 'Opening Google…' : 'Connect Google Calendar'}</button>}
