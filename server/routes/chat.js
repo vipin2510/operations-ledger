@@ -9,7 +9,7 @@ import { requireGate } from '../gate.js';
 import { callLLM } from './voice.js';
 
 const ACTION_PROPS = {
-  action: { type: 'string', enum: ['add_project', 'update_stage', 'set_next_step', 'add_task', 'add_report', 'add_meeting', 'complete_task'] },
+  action: { type: 'string', enum: ['add_project', 'add_task', 'add_report', 'add_meeting', 'complete_task'] },
   text: { type: ['string', 'null'] },
   pipeline: { type: ['string', 'null'] },
   name: { type: ['string', 'null'] },
@@ -18,12 +18,8 @@ const ACTION_PROPS = {
   value: { type: ['number', 'null'] },
   contact: { type: ['string', 'null'] },
   assignee: { type: ['string', 'null'] },
-  nextStep: { type: ['string', 'null'] },
-  nextDue: { type: ['string', 'null'] },
   notes: { type: ['string', 'null'] },
   targetProject: { type: ['string', 'null'] },
-  stage: { type: ['string', 'null'] },
-  status: { type: ['string', 'null'], enum: ['pending', 'in_progress', 'done', null] },
   title: { type: ['string', 'null'] },
   due: { type: ['string', 'null'] },
   priority: { type: ['string', 'null'], enum: ['high', 'normal', 'low', null] },
@@ -95,7 +91,8 @@ Rules:
 - 1-3 short sentences. No markdown, no lists, no emojis. Say amounts naturally ("5 lakh", "2 crore").
 - Only use facts from the snapshot. If something isn't there, say so — never invent projects, numbers or dates.
 - Only add actions when the user clearly asks for a change. For questions, return an empty actions array.
-- Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, nextStep, nextDue, notes); update_stage (targetProject = an exact project name from the snapshot, stage = a stage id from that project's pipeline, status pending|in_progress|done); set_next_step (targetProject, assignee, nextStep, nextDue); add_task (title, assignee, due, priority); add_meeting (title, datetime as YYYY-MM-DDTHH:mm in India time, location, attendees as an array of names); complete_task (title = an exact open task title from the snapshot); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
+- Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, notes); add_task (title, assignee, due, priority, and targetProject = an exact project name from the snapshot when the task belongs to a project); add_meeting (title, datetime as YYYY-MM-DDTHH:mm in India time, location, attendees as an array of names); complete_task (title = an exact open task title from the snapshot); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
+- The ledger has no "steps" or stages: all work is tasks. "Next step", "follow up", "do X by Friday" for a project all mean add_task with targetProject.
 - If a project name is ambiguous or unknown, ask a short clarifying question instead of guessing, with no actions.
 - After making changes, say briefly what you did.
 

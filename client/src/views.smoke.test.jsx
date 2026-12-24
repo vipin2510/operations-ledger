@@ -23,12 +23,12 @@ import { today } from './lib/format.js';
 const seed = {
   projects: [
     { id: 'a', pipeline: 'ai', name: 'Forest <b>Suite</b>', client: 'CG Forest', firms: [{ firm: 'X', value: 100000 }, { firm: 'Y', value: 50000 }], status: 'sanctioned',
-      assignee: 'Aman ji', steps: [{ id: 's1', text: 'Call DRM', assignee: 'Aman ji', due: '2020-01-01' }, { id: 's2', text: 'Done one', done: true, doneAt: '2026-01-01' }],
+      assignee: 'Aman ji',
       stages: { lead: { status: 'done', date: '2020-01-01' }, proposal: { status: 'done', date: today() }, followup: { status: 'in_progress', date: today() } }, notes: 'n' },
     { id: 'b', pipeline: 'gem', name: 'Tender', stages: {} },
   ],
   targets: { ai: 1000000 },
-  tasks: [{ id: 't1', title: 'Call Railtel', due: '2020-01-01', assignees: ['Aman ji'], priority: 'high' }, { id: 't2', title: 'Done', status: 'done', completedAt: today() }],
+  tasks: [{ id: 't3', title: 'Call DRM', projectId: 'a', due: '2020-01-01', assignees: ['Someone else'] }, { id: 't1', title: 'Call Railtel', due: '2020-01-01', assignees: ['Aman ji'], priority: 'high' }, { id: 't2', title: 'Done', status: 'done', completedAt: today() }],
   meetings: [{ id: 'm1', title: 'Demo', datetime: '2026-12-01T10:00', attendees: ['Aman ji'], agenda: 'x', summary: 's', taskIds: ['t1'], done: true, completedAt: '2026-12-02' }],
   people: [{ id: 'p1', name: 'Aman ji', phone: '+919876543210', role: 'Ops' }],
 };
@@ -55,7 +55,7 @@ describe('views render with data', () => {
   it('chrome', () => {
     expect(wrap(<><Sidebar /><FloatingActions /></>)).toMatch(/Dashboard[\s\S]*Chatbot[\s\S]*Add Project[\s\S]*Add Task[\s\S]*Add Meeting[\s\S]*Notes/);
   });
-  it('dashboard shows next steps and escapes HTML', () => {
+  it('dashboard shows next tasks and escapes HTML', () => {
     const html = wrap(<Dashboard />);
     expect(html).toContain('Call DRM');
     expect(html).toContain('overdue');
@@ -82,7 +82,10 @@ describe('views render with data', () => {
   it('matrix + stats strip', () => {
     const html = wrap(<><StatsStrip pipelineKey="ai" /><Matrix pipelineKey="ai" /></>);
     expect(html).toContain('2 firms');
-    expect(html).toContain('MISSED');
+    expect(html).toContain('Open tasks');
+    expect(html).toContain('Next pending task');
+    expect(html).toContain('Call DRM');
+    expect(html).not.toMatch(/Missed steps|>Idle<|Proposal/);
     expect(html).toContain('Sanctioned');
   });
   it('empty pipeline shows the empty state', () => {

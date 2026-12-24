@@ -9,6 +9,7 @@
 // The language model is chosen with LLM_PROVIDER (openai | anthropic | gemini) — see callLLM below.
 
 import { requireGate } from '../gate.js';
+import { llmConfig } from '../settings.js';
 
 
 const PIPELINES = {
@@ -175,10 +176,10 @@ Guidance:
    + ANTHROPIC_API_KEY to use Claude, or LLM_PROVIDER=gemini + GEMINI_API_KEY
    (optional GEMINI_LLM_MODEL, default gemini-3.5-flash-lite) to use Google Gemini. */
 export async function callLLM(system, userText, tool) {
-  const provider = (process.env.LLM_PROVIDER || 'openai').toLowerCase();
-  if (provider === 'anthropic') return callClaude(system, userText, tool);
-  if (provider === 'gemini' || provider === 'google') return callGemini(system, userText, tool);
-  return callOpenAIChat(system, userText, tool);
+  const cfg = await llmConfig();
+  if (cfg.provider === 'anthropic') return callClaude(system, userText, tool, cfg);
+  if (cfg.provider === 'gemini') return callGemini(system, userText, tool, cfg);
+  return callOpenAIChat(system, userText, tool, cfg);
 }
 
 // Gemini's function-calling schema is an OpenAPI subset: no type arrays ("string"|"null") and no null inside enums.
@@ -199,10 +200,8 @@ export function toGeminiSchema(node) {
   return out;
 }
 
-async function callGemini(system, userText, tool) {
-  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!key) throw new Error('GEMINI_API_KEY is not set on the server.');
-  const model = process.env.GEMINI_LLM_MODEL || 'gemini-3.5-flash-lite';
+async function callGemini(system, userText, tool, { key, model }) {
+  if (!key) throw new Error('No Gemini API key — an admin can add one under Settings.');
   const turns = Array.isArray(userText) ? userText : [{ role: 'user', content: userText }];
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
@@ -223,14 +222,13 @@ async function callGemini(system, userText, tool) {
   return call.functionCall.args || {};
 }
 
-async function callOpenAIChat(system, userText, tool) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new Error('OPENAI_API_KEY is not set on the server.');
+async function callOpenAIChat(system, userText, tool, { key, model }) {
+  if (!key) throw new Error('No OpenAI API key — an admin can add one under Settings.');
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: process.env.OPENAI_LLM_MODEL || 'gpt-4o-mini',
+      model,
       temperature: 0,
       messages: [{ role: 'system', content: system }, ...(Array.isArray(userText) ? userText : [{ role: 'user', content: userText }])],
       tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.input_schema } }],
@@ -246,14 +244,13 @@ async function callOpenAIChat(system, userText, tool) {
   catch { throw new Error('Could not parse structured output.'); }
 }
 
-async function callClaude(system, userText, tool) {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) throw new Error('ANTHROPIC_API_KEY is not set on the server.');
+async function callClaude(system, userText, tool, { key, model }) {
+  if (!key) throw new Error('No Anthropic API key — an admin can add one under Settings.');
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: process.env.ANTHROPIC_LLM_MODEL || 'claude-opus-4-8',
+      model,
       max_tokens: 4096,
       system,
       tools: [tool],

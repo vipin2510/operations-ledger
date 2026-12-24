@@ -102,7 +102,7 @@ export function TaskList({ tasks }) {
             <div className="task-meta">{meta}{t.delayReason && <>{meta ? ' · ' : ''}<span style={{ color: 'var(--red)' }}>delayed: {t.delayReason}</span></>}</div>
           )}
         </div>
-        <div className={'ns-item-due ' + (t.due ? d.status : 'none')}>{t.due ? d.text : 'No date'}</div>
+        <div className={'ns-item-due ' + (t.due ? d.status : 'none')} title={t.due ? d.full : undefined}>{t.due ? d.text : 'No date'}</div>
         {canWa && <button className="chev" title="WhatsApp assignee about this" onClick={() => waTask(t)}><IconDot name="whatsapp" size={15} color="#25D366" /></button>}
         {c.editTask(t) && <button className="chev" title="Edit" onClick={() => openModal('task', { editId: t.id })}><Icon name="pencil" /></button>}
         {c.deleteTask(t) && <button className="chev" title="Delete" onClick={async () => {

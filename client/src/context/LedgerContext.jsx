@@ -5,8 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api } from '../lib/api.js';
 import { today, newId, isValidISO } from '../lib/format.js';
 import {
-  emptyDoc, normalizeDoc, normalizeProject, normalizeStep, isPipeline,
-  firstOpenStep, syncPrimaryStep, personByName, normalizeTask, nextTaskOrder, normalizeMeeting,
+  emptyDoc, normalizeDoc, normalizeProject, isPipeline,
+  personByName, normalizeTask, nextTaskOrder, normalizeMeeting,
 } from '../lib/model.js';
 import { visiblePipelineKeys, can } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
@@ -31,7 +31,7 @@ function loadLocal() {
   }
 }
 
-const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team', 'connectors', 'docs'];
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team', 'connectors', 'docs', 'settings'];
 const pathToDoc = p => { const m = String(p || '').replace(/\/+$/, '').match(/^\/docs\/([^/]+)$/); if (!m) return null; try { return decodeURIComponent(m[1]); } catch { return m[1]; } };
 const pathToView = p => {
   const clean = String(p || '/').replace(/\/+$/, '');
@@ -257,54 +257,30 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     }
 
     if (action.action === 'add_task') {
+      const linked = action.targetProject ? findProject(action.targetProject) : null;
       const t = normalizeTask({
         title: action.title || action.name || transcript, assignee: action.assignee || '',
-        due: action.due || '', priority: action.priority || 'normal', source: 'manual',
+        due: action.due || '', priority: action.priority || 'normal', source: linked ? 'project' : 'manual',
+        projectId: linked ? linked.id : null, pipeline: linked ? linked.pipeline : null,
         order: nextTaskOrder(d.tasks),
       }, d.pipelines);
       if (!t) { toast('Couldn’t add that task — it needs a title.', 'error', 6000); return; }
       commit(x => { x.tasks.push(t); });
-      toast('Task added: ' + t.title, 'success', 5000);
+      toast('Task added: ' + t.title + (linked ? ' (' + linked.name + ')' : ''), 'success', 5000);
       return;
     }
 
-    const target = findProject(action.targetProject || action.name);
-    if (!target) {
-      toast('Couldn’t find a project matching “' + (action.targetProject || action.name || '?') + '”.', 'error', 7000);
-      return;
-    }
-
-    if (action.action === 'update_stage') {
-      const stageDef = d.pipelines[target.pipeline].stages.find(s => s.id === action.stage);
-      if (!stageDef) { toast('Unknown stage “' + action.stage + '” for ' + target.name + '.', 'error', 7000); return; }
-      const status = ['pending', 'in_progress', 'done'].includes(action.status) ? action.status : 'done';
+    // The ledger works in tasks only; old stage / next-step actions become a task on that project.
+    if (action.action === 'update_stage' || action.action === 'set_next_step') {
+      const target = findProject(action.targetProject || action.name);
+      if (!target) { toast('Couldn’t find a project matching “' + (action.targetProject || action.name || '?') + '”.', 'error', 7000); return; }
+      const title = String(action.nextStep || '').trim();
+      if (!title) { toast('Stages and steps are gone — ask me to add a task instead.', null, 6000); return; }
       commit(x => {
-        const p = x.projects.find(q => q.id === target.id);
-        p.stages = p.stages || {};
-        if (status === 'pending') delete p.stages[stageDef.id];
-        else p.stages[stageDef.id] = { status, date: status === 'done' ? today() : (p.stages[stageDef.id]?.date || today()) };
-        p.updatedAt = today();
+        const t = normalizeTask({ title, assignee: action.assignee || target.assignee || '', due: action.nextDue || '', projectId: target.id, pipeline: target.pipeline, source: 'project', order: nextTaskOrder(x.tasks) }, x.pipelines);
+        if (t) x.tasks.push(t);
       });
-      setView(target.pipeline); setExpandedId(target.id);
-      toast(target.name + ': ' + stageDef.label + ' → ' + status.replace('_', ' '), 'success', 5000);
-      return;
-    }
-
-    if (action.action === 'set_next_step') {
-      commit(x => {
-        const p = x.projects.find(q => q.id === target.id);
-        if (action.assignee) p.assignee = String(action.assignee);
-        if (action.nextStep) {
-          p.steps = p.steps || [];
-          const fo = firstOpenStep(p);
-          if (fo) { fo.text = String(action.nextStep); if (isValidISO(action.nextDue)) fo.due = action.nextDue; }
-          else p.steps.push(normalizeStep({ text: String(action.nextStep), assignee: p.assignee, due: isValidISO(action.nextDue) ? action.nextDue : '' }));
-          syncPrimaryStep(p);
-        }
-        p.updatedAt = today();
-      });
-      setView(target.pipeline); setExpandedId(target.id);
-      toast('Updated action for ' + target.name, 'success', 5000);
+      toast('Task added to ' + target.name, 'success', 5000);
       return;
     }
     toast(action.summary || 'Done.');

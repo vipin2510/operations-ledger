@@ -6,7 +6,7 @@ import { Modal, ModalHead, useAutoFocus } from '../components/Modal.jsx';
 import { MicButton } from '../components/MicButton.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, indianGroup, parseDigits, today, isValidISO, newId } from '../lib/format.js';
-import { normalizeProject, normalizeStep, firstOpenStep, syncPrimaryStep, isPipeline, allPeople } from '../lib/model.js';
+import { normalizeProject, normalizeTask, nextTaskOrder, isPipeline, allPeople } from '../lib/model.js';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
@@ -59,7 +59,7 @@ function ProjectForm({ editing, pipelineKey }) {
   const [f, setF] = useState({
     name: editing?.name || '', client: editing?.client || '', status: editing?.status || 'pipeline',
     contact: editing?.contact || '', assignee: editing?.assignee || '',
-    nextStep: editing?.nextStep || '', nextDue: editing?.nextDue || '', notes: editing?.notes || '',
+    nextStep: '', nextDue: '', notes: editing?.notes || '',
     section: editing?.pipeline || pipelineKey,
   });
   const [members, setMembers] = useState(editing?.members || []);
@@ -95,20 +95,21 @@ function ProjectForm({ editing, pipelineKey }) {
           movedTo = f.section;
         }
         Object.assign(p, data, { updatedAt: today() });
-        // The step field edits the first OPEN step (or adds one if none).
-        p.steps = p.steps || [];
-        const fo = firstOpenStep(p);
-        if (stepText && fo) { fo.text = stepText; fo.due = stepDue; }
-        else if (stepText) p.steps.push(normalizeStep({ text: stepText, assignee: p.assignee, due: stepDue }));
-        syncPrimaryStep(p);
       });
       if (f.section !== editing.pipeline && isPipeline(doc.pipelines, f.section)) { movedTo = f.section; setView(f.section); }
     } else {
       const np = normalizeProject({
         id: newId(), pipeline: pipelineKey, stages: {}, createdAt: today(), updatedAt: today(),
-        nextStep: stepText, nextDue: stepDue, ...data,
+        ...data,
       }, doc.pipelines);
-      commit(d => { d.projects.push(np); });
+      commit(d => {
+        d.projects.push(np);
+        // An optional first task, linked to the new project.
+        if (stepText) {
+          const t = normalizeTask({ title: stepText, assignee: np.assignee, due: stepDue, projectId: np.id, pipeline: np.pipeline, source: 'project', order: nextTaskOrder(d.tasks) }, d.pipelines);
+          if (t) d.tasks.push(t);
+        }
+      });
     }
     toast(movedTo ? 'Moved to ' + doc.pipelines[movedTo].label + '.' : (editing ? 'Changes saved.' : 'Project added.'), 'success');
     closeModal();
@@ -186,17 +187,19 @@ function ProjectForm({ editing, pipelineKey }) {
               <label className="field-label" htmlFor="f_members">Team on this project <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(everyone listed here sees it; you can add people at your level or below — for someone senior, a request is raised)</span></label>
               <PeoplePicker id="f_members" value={members} onChange={setMembers} options={allPeople(doc)} placeholder="Type a name to add…" />
             </div>
+            {!editing && <>
             <div style={{ marginTop: 12 }}>
               <div className="label-row">
-                <label className="field-label" htmlFor="f_nextStep">{editing ? 'Current / next step' : 'First step'} <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(add more after — expand the project row)</span></label>
+                <label className="field-label" htmlFor="f_nextStep">First task <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(optional — add more tasks after, from the project row)</span></label>
                 <MicButton value={f.nextStep} onText={set('nextStep')} />
               </div>
               <input className="field-input" id="f_nextStep" value={f.nextStep} maxLength={240} placeholder="e.g. Call DRM ji to schedule demo" onChange={e => set('nextStep')(e.target.value)} />
             </div>
             <div style={{ marginTop: 12 }}>
-              <label className="field-label" htmlFor="f_nextDue">Expected By</label>
+              <label className="field-label" htmlFor="f_nextDue">Due</label>
               <input className="field-input mono" id="f_nextDue" type="date" value={f.nextDue} onChange={e => set('nextDue')(e.target.value)} />
             </div>
+            </>}
           </div>
 
           <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 14, marginTop: 4 }}>

@@ -54,11 +54,12 @@ export function formatDueDate(dateStr) {
   const diff = Math.round((d - t) / 86400000);
   const dateLabel = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   let status = 'future', text = dateLabel;
-  if (diff < 0) { status = 'overdue'; text = `${Math.abs(diff)}d overdue · ${dateLabel}`; }
+  if (diff < 0) { status = 'overdue'; text = `${Math.abs(diff)}d`; }
   else if (diff === 0) { status = 'today'; text = 'Today'; }
   else if (diff === 1) { status = 'soon'; text = 'Tomorrow'; }
   else if (diff <= 3) { status = 'soon'; text = `In ${diff}d · ${dateLabel}`; }
   else if (diff <= 7) { status = 'future'; text = `In ${diff}d · ${dateLabel}`; }
-  return { status, text, diff, dateLabel };
+  const full = diff < 0 ? `${Math.abs(diff)} day${Math.abs(diff) === 1 ? '' : 's'} overdue (due ${dateLabel})` : `Due ${dateLabel}`;
+  return { status, text, diff, dateLabel, full };
 }
 export const slugify = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);

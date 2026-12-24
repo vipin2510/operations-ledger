@@ -139,23 +139,23 @@ import { workloadByOwner, upcomingMeetings, myDueItems, seesEverything, canSeeMo
 describe('dashboard insights', () => {
   const doc = {
     projects: [
-      { id: 'p', name: 'P', assignee: 'Aman', status: 'pending', steps: [{ text: 'a', due: '2026-12-10' }, { text: 'b', assignee: 'Riya', due: '2026-12-23' }, { text: 'done', done: true, due: '2026-01-01' }, { text: 'far', due: '2027-03-01' }] },
-      { id: 'q', name: 'Q', assignee: 'Aman', status: 'completed', steps: [{ text: 'ignored', due: '2020-01-01' }] },
+      { id: 'p', name: 'P', assignee: 'Aman', status: 'pending' },
+      { id: 'q', name: 'Q', assignee: 'Aman', status: 'completed' },
     ],
-    tasks: [{ title: 't', assignees: ['Riya', 'Aman'], due: '2026-12-20', status: 'open' }, { title: 'x', assignees: [], status: 'open' }, { title: 'gone', assignees: ['Aman'], status: 'done', due: '2020-01-01' }],
+    tasks: [{ title: 't', assignees: ['Riya', 'Aman'], due: '2026-12-20', status: 'open' }, { title: 'late', assignees: ['Aman'], due: '2026-12-10', status: 'open' }, { title: 'x', assignees: [], status: 'open' }, { title: 'gone', assignees: ['Aman'], status: 'done', due: '2020-01-01' }],
     meetings: [{ title: 'old', datetime: '2026-12-01T10:00' }, { title: 'later', datetime: '2026-12-25T10:00' }, { title: 'soon', datetime: '2026-12-21T09:00' }, { title: 'done', datetime: '2026-12-22T09:00', done: true }],
   };
   it('counts overdue / this week / open per person, worst first, skipping finished work', () => {
     const w = workloadByOwner(doc, '2026-12-20');
-    expect(w[0]).toMatchObject({ name: 'Aman', overdue: 1, week: 1, open: 3 });   // overdue step, task due today, undated far step
-    expect(w.find(x => x.name === 'Riya')).toMatchObject({ overdue: 0, week: 2, open: 2 });
+    expect(w[0]).toMatchObject({ name: 'Aman', overdue: 1, week: 1, open: 2 });   // one late task, one due today
+    expect(w.find(x => x.name === 'Riya')).toMatchObject({ overdue: 0, week: 1, open: 1 });
     expect(w.find(x => x.name === 'Unassigned').open).toBe(1);
   });
   it('lists upcoming meetings soonest first, dropping past and done ones', () => {
     expect(upcomingMeetings(doc, '2026-12-20').map(m => m.title)).toEqual(['soon', 'later']);
   });
   it('shows only what is due today or late for me', () => {
-    expect(myDueItems(doc, 'aman', '2026-12-20').map(i => i.text)).toEqual(['a', 't']);
+    expect(myDueItems(doc, 'aman', '2026-12-20').map(i => i.text)).toEqual(['late', 't']);
     expect(myDueItems(doc, '', '2026-12-20')).toEqual([]);
   });
   it('treats an unknown user as full access (local mode) and respects roles', () => {

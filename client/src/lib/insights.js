@@ -3,7 +3,7 @@ import { isValidISO } from './format.js';
 
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 
-// Open work with a due date, per person: project steps + open tasks.
+// Open work with a due date, per person: open tasks.
 export function workloadByOwner(doc, todayISO) {
   const weekEnd = addDays(todayISO, 7);
   const by = new Map();
@@ -14,10 +14,6 @@ export function workloadByOwner(doc, todayISO) {
     if (isValidISO(due)) { if (due < todayISO) r.overdue++; else if (due <= weekEnd) r.week++; }
     by.set(k, r);
   };
-  for (const p of doc.projects) {
-    if (p.status === 'completed') continue;
-    for (const s of p.steps || []) if (!s.done) bump(s.assignee || p.assignee, s.due);
-  }
   for (const t of doc.tasks) {
     if (t.status === 'done') continue;
     const who = t.assignees && t.assignees.length ? t.assignees : [''];
@@ -34,7 +30,7 @@ export function upcomingMeetings(doc, todayISO, n = 3) {
     .slice(0, n);
 }
 
-// What's on your plate right now: your tasks and project steps that are due today or late.
+// What's on your plate right now: your tasks that are due today or late.
 export function myDueItems(doc, name, todayISO) {
   const me = (name || '').trim().toLowerCase();
   if (!me) return [];
@@ -42,13 +38,6 @@ export function myDueItems(doc, name, todayISO) {
   for (const t of doc.tasks) {
     if (t.status === 'done' || !isValidISO(t.due) || t.due > todayISO) continue;
     if ((t.assignees || []).some(a => a.toLowerCase() === me)) out.push({ kind: 'task', text: t.title, due: t.due });
-  }
-  for (const p of doc.projects) {
-    if (p.status === 'completed') continue;
-    for (const s of p.steps || []) {
-      if (s.done || !isValidISO(s.due) || s.due > todayISO) continue;
-      if ((s.assignee || p.assignee || '').toLowerCase() === me) out.push({ kind: 'step', text: s.text, project: p.name, due: s.due });
-    }
   }
   return out.sort((a, b) => a.due.localeCompare(b.due));
 }

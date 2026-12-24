@@ -34,7 +34,7 @@ describe('Gemini provider', () => {
   });
   it('explains a missing key, and surfaces API errors', async () => {
     delete process.env.GEMINI_API_KEY; delete process.env.GOOGLE_API_KEY;
-    await expect(callLLM('s', 'x', TOOL)).rejects.toThrow(/GEMINI_API_KEY/);
+    await expect(callLLM('s', 'x', TOOL)).rejects.toThrow(/Gemini API key/);
     process.env.GEMINI_API_KEY = 'k';
     globalThis.fetch = vi.fn(async () => ({ ok: false, status: 400, text: async () => 'bad request' }));
     await expect(callLLM('s', 'x', TOOL)).rejects.toThrow(/Gemini HTTP 400/);

@@ -108,6 +108,12 @@ export function syncPrimaryStep(p) {
   p.nextDue = open ? (open.due || '') : '';
 }
 
+// Work is tasks only. A project's tasks are the open ones linked by projectId; the "next" one is the soonest due
+// (undated last, then board order).
+export const projectTasks = (doc, projectId) => (doc.tasks || []).filter(t => t.projectId === projectId && t.status !== 'done')
+  .sort((a, b) => (a.due || '9999-99-99').localeCompare(b.due || '9999-99-99') || (a.order || 0) - (b.order || 0));
+export const nextTask = (doc, projectId) => projectTasks(doc, projectId)[0] || null;
+
 export function normalizeProject(raw, pipelines) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const pipeline = isPipeline(pipelines, raw.pipeline) ? raw.pipeline : null;

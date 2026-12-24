@@ -46,6 +46,6 @@ export function viewAllowed(view, me) {
   const c = can(me);
   if (view === 'meetings') return c.meetings !== 'none';
   if (view === 'people') return c.people !== 'none';
-  if (view === 'team') return c.users;
+  if (view === 'team' || view === 'settings') return c.users;
   return true;
 }

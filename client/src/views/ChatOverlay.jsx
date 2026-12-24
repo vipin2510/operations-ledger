@@ -9,7 +9,7 @@ import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { api, voiceApiError } from '../lib/api.js';
 import { today } from '../lib/format.js';
-import { getHealth } from '../lib/model.js';
+import { projectTasks } from '../lib/model.js';
 import { Waves } from '../components/Waves.jsx';
 import { Icon } from '../components/Icon.jsx';
 
@@ -39,8 +39,6 @@ function actionLabel(a) {
     case 'add_task': return 'Task added ' + q(a.title || a.name);
     case 'add_meeting': return 'Meeting added ' + q(a.title);
     case 'complete_task': return 'Task done ' + q(a.title);
-    case 'update_stage': return 'Stage updated ' + q(a.targetProject);
-    case 'set_next_step': return 'Next step set ' + q(a.targetProject);
     case 'add_report': return 'Added to your report';
     default: return a.action;
   }
@@ -50,18 +48,15 @@ function actionLabel(a) {
 function buildContext(doc) {
   return {
     today: today(),
-    pipelines: Object.fromEntries(Object.entries(doc.pipelines).map(([k, p]) => [k, { label: p.label, stages: p.stages.map(s => ({ id: s.id, label: s.label })) }])),
+    pipelines: Object.fromEntries(Object.entries(doc.pipelines).map(([k, p]) => [k, { label: p.label }])),
     projects: doc.projects.slice(0, 150).map(p => {
-      const h = getHealth(p, doc.pipelines);
+      const open = projectTasks(doc, p.id);
       return {
-        name: p.name, pipeline: p.pipeline, client: p.client, value: p.value, status: p.status,
-        assignee: p.assignee, nextStep: p.nextStep, nextDue: p.nextDue,
-        currentStage: h.activeStage ? h.activeStage.id : null, progressPct: h.progressPct,
-        idleDays: h.idleDays, stuck: h.isStale, missedSteps: h.missedSet.size, closed: h.isComplete,
-        openSteps: (p.steps || []).filter(s => !s.done).map(s => ({ text: s.text, assignee: s.assignee, due: s.due })).slice(0, 6),
+        name: p.name, pipeline: p.pipeline, client: p.client, value: p.value, status: p.status, assignee: p.assignee,
+        openTasks: open.length, nextTask: open[0] ? { title: open[0].title, assignees: open[0].assignees, due: open[0].due } : null,
       };
     }),
-    tasks: doc.tasks.filter(t => t.status !== 'done').slice(0, 80).map(t => ({ title: t.title, assignees: t.assignees, due: t.due, priority: t.priority })),
+    tasks: doc.tasks.filter(t => t.status !== 'done').slice(0, 80).map(t => ({ title: t.title, assignees: t.assignees, due: t.due, priority: t.priority, project: (doc.projects.find(p => p.id === t.projectId) || {}).name || null })),
     meetings: doc.meetings.filter(m => !m.done).slice(0, 20).map(m => ({ title: m.title, datetime: m.datetime, location: m.location })),
     people: doc.people.map(p => ({ name: p.name, role: p.role })),
   };

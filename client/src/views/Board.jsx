@@ -121,7 +121,7 @@ export function Board() {
                         {!who.length && <span className="kb-av none">?</span>}
                       </span>
                       <span className="kb-who">{who.length ? who[0] : 'Unassigned'}</span>
-                      {d && <span className={'ns-item-due ' + d.status}>{d.text}</span>}
+                      {d && <span className={'ns-item-due ' + d.status} title={d.full}>{d.text}</span>}
                     </div>
                     {canEdit && (
                       <div className="kb-move" onClick={e => e.stopPropagation()}>
