@@ -134,8 +134,18 @@ export async function clearCalendar(req, res, body) {
   if (!ok(from) || !ok(to)) return res.status(400).json({ error: 'Choose a valid From and To date.' });
   if (from > to) return res.status(400).json({ error: '“From” must not be after “To”.' });
   if ((new Date(to + 'T00:00:00Z') - new Date(from + 'T00:00:00Z')) / 864e5 > 366) return res.status(400).json({ error: 'That range is too long — clear at most one year at a time.' });
+  // Admins (manage-users right, real admin not "view as") may clear someone else's calendar; everyone else only their own.
+  let who = req.user.email;
+  const target = String(body.target || '').trim().toLowerCase();
+  if (target && target !== String(req.user.email).toLowerCase()) {
+    if (!(req.user.perms && req.user.perms.users) || req.user.viewAs) return res.status(403).json({ error: 'Only an admin can clear someone else’s calendar.' });
+    const access = await loadAccess();
+    const person = (access.users || []).find(u => String(u.email).toLowerCase() === target && u.active !== false);
+    if (!person) return res.status(400).json({ error: 'That person is not on the team.' });
+    who = person.email;
+  }
   let token;
-  try { token = await googleAccessToken(req.user.email); } catch (e) { return res.status(400).json({ error: /not connected/.test(e.message) ? 'Connect your Google Calendar first (Connectors).' : e.message }); }
+  try { token = await googleAccessToken(who); } catch (e) { return res.status(400).json({ error: /not connected/.test(e.message) ? (who === req.user.email ? 'Connect your Google Calendar first (Connectors).' : 'That person has not connected their Google Calendar, so there is nothing to clear.') : e.message }); }
 
   const base = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
   const auth = { Authorization: 'Bearer ' + token };
@@ -168,6 +178,7 @@ export async function clearCalendar(req, res, body) {
       } catch (err) { failed.push(err.message); }
     }
   }));
+  if (who !== req.user.email) console.log('[calendar] ' + req.user.email + ' cleared ' + deleted + ' event(s) of ' + who + ' between ' + from + ' and ' + to);
   return res.status(200).json({ ok: true, deleted, failed: failed.length, error: failed[0] || undefined });
 }
 

@@ -130,6 +130,20 @@ describe('calendar route', () => {
       const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 3 });
       expect(r.code).toBe(409); expect(deletes).toEqual([]);
     });
+    it('lets an admin clear another person\u2019s calendar (their token), but nobody else, nor view-as, nor non-members', async () => {
+      mockGoogle(2); connected = new Set(['vipin@x.com', 'aradhana@x.com']);
+      const admin = { email: 'boss@x.com', perms: { users: true } };
+      const tokens = [];
+      const f = globalThis.fetch; globalThis.fetch = vi.fn(async (u, o) => { tokens.push(o.headers.Authorization); return f(u, o); });
+      let r = await run({ from: '2026-12-01', to: '2026-12-31', target: 'Aradhana@x.com', confirm: true, expect: 2 }, admin);
+      expect(r.code).toBe(200); expect(r.body.deleted).toBe(2); expect(new Set(tokens)).toEqual(new Set(['Bearer tok-aradhana@x.com']));
+      expect((await run({ from: '2026-12-01', to: '2026-12-31', target: 'aradhana@x.com' }, { email: 'vipin@x.com', perms: {} })).code).toBe(403);
+      expect((await run({ from: '2026-12-01', to: '2026-12-31', target: 'aradhana@x.com' }, { ...admin, viewAs: 'manager' })).code).toBe(403);
+      expect((await run({ from: '2026-12-01', to: '2026-12-31', target: 'stranger@x.com' }, admin)).code).toBe(400);
+      expect((await run({ from: '2026-12-01', to: '2026-12-31', target: 'off@x.com' }, admin)).code).toBe(400);      // inactive
+      r = await run({ from: '2026-12-01', to: '2026-12-31', target: 'none@x.com' }, admin);                          // on the team but never connected
+      expect(r.code).toBe(400); expect(r.body.error).toMatch(/not connected/);
+    });
     it('refuses a missing, backwards or over-long range, too many events, and someone who has not connected', async () => {
       mockGoogle(1);
       expect((await run({ from: '', to: '2026-12-31' })).code).toBe(400);

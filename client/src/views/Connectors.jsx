@@ -5,47 +5,70 @@ import { api } from '../lib/api.js';
 import { Icon } from '../components/Icon.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { today } from '../lib/format.js';
+import { useLedger } from '../context/LedgerContext.jsx';
+import { can } from '../lib/perms.js';
 
 // Each user links their own accounts here. Google Calendar is live; the rest are placeholders for later.
 // Delete everything on your own Google Calendar between two dates. Preview first; the delete needs a tick and names the exact count.
-function ClearCalendar({ account }) {
+function ClearCalendar({ account, connected }) {
   const toast = useToast();
+  const { me } = useLedger();
+  const admin = !!(me && can(me).users);
+  const [people, setPeople] = useState([]);
+  const [target, setTarget] = useState('');     // '' = my own calendar
+  useEffect(() => {
+    if (!admin) return;
+    api('/api/access').then(r => { if (r.ok) setPeople((r.data.users || []).filter(u => u.active !== false && u.email.toLowerCase() !== String(me.email || '').toLowerCase())); });
+  }, [admin, me]);
+  useEffect(() => { if (!connected && !target && people.length) setTarget(people[0].email); }, [connected, target, people]);
+  const who = people.find(u => u.email === target);
   const { prefs, setPref } = usePrefs();
   const [from, setFrom] = useState(today());
   const [to, setTo] = useState(today());
   const [prev, setPrev] = useState(null);     // { count, sample, tooMany } for the range it was made for
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
-  const stale = prev && (prev.from !== from || prev.to !== to);
+  const stale = prev && (prev.from !== from || prev.to !== to || prev.target !== target);
   const reset = () => { setPrev(null); setSure(false); };
+  const pickTarget = v => { setTarget(v); reset(); };
 
   const preview = async () => {
     setBusy(true); setSure(false);
-    const r = await api('/api/calendar', { method: 'POST', body: { action: 'clear', from, to } });
+    const r = await api('/api/calendar', { method: 'POST', body: { action: 'clear', from, to, target } });
     setBusy(false);
     if (!r.ok) { setPrev(null); toast(r.data.error || 'Could not check your calendar.', 'error', 7000); return; }
-    setPrev({ ...r.data, from, to });
+    setPrev({ ...r.data, from, to, target });
   };
   const run = async () => {
     setBusy(true);
-    const r = await api('/api/calendar', { method: 'POST', body: { action: 'clear', from: prev.from, to: prev.to, confirm: true, expect: prev.count } });
+    const r = await api('/api/calendar', { method: 'POST', body: { action: 'clear', from: prev.from, to: prev.to, target: prev.target, confirm: true, expect: prev.count } });
     setBusy(false);
     if (!r.ok) { toast(r.data.error || 'Could not clear.', 'error', 8000); if (r.status === 409) reset(); return; }
-    // Tasks you had put there are gone, so they can be added again.
-    const drop = m => Object.fromEntries(Object.entries(m || {}).filter(([, due]) => due < prev.from || due > prev.to));
-    setPref({ calendarTasks: drop(prefs.calendarTasks), calendarAll: drop(prefs.calendarAll) });
+    // Tasks you had put there are gone, so they can be added again (only relevant for your own calendar).
+    if (!prev.target) { const drop = m => Object.fromEntries(Object.entries(m || {}).filter(([, due]) => due < prev.from || due > prev.to));
+    setPref({ calendarTasks: drop(prefs.calendarTasks), calendarAll: drop(prefs.calendarAll) }); }
     toast('Deleted ' + r.data.deleted + ' event' + (r.data.deleted === 1 ? '' : 's') + (r.data.failed ? ' — ' + r.data.failed + ' could not be deleted (' + r.data.error + ')' : '') + '.', r.data.failed ? 'error' : 'success', 7000);
     reset();
   };
 
+  if (!connected && !admin) return <div className="cn-clear cn-clear-off"><div className="cn-clear-title">Clear my calendar</div><div className="cn-clear-sub">Connect your Google Calendar above first — then you can clear events between two dates from here.</div></div>;
+
   return (
     <div className="cn-clear">
-      <div className="cn-clear-title">Clear my calendar</div>
-      <div className="cn-clear-sub">Deletes <b>every</b> event on your Google Calendar (<b>{account}</b>) between two dates — yours too, not only what ledgeop added. It can’t be undone from here.</div>
+      <div className="cn-clear-title">{who ? 'Clear ' + who.name + '’s calendar' : 'Clear my calendar'}</div>
+      {admin && people.length > 0 && (
+        <label className="cn-clear-who">Whose calendar
+          <select className="field-input" value={target} onChange={e => pickTarget(e.target.value)}>
+            <option value="" disabled={!connected}>{connected ? 'Mine (' + account + ')' : 'Mine — connect Google Calendar first'}</option>
+            {people.map(u => <option key={u.email} value={u.email}>{u.name} — {u.email}</option>)}
+          </select>
+        </label>
+      )}
+      <div className="cn-clear-sub">Deletes <b>every</b> event on {who ? <><b>{who.name}</b>’s</> : 'your'} Google Calendar (<b>{who ? who.email : account}</b>) between two dates — yours too, not only what ledgeop added. It can’t be undone from here.</div>
       <div className="cn-clear-row">
         <label>From <input type="date" className="field-input mono" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></label>
         <label>To <input type="date" className="field-input mono" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></label>
-        <button className="btn-secondary" disabled={busy || !from || !to} onClick={preview}>{busy && !prev ? 'Checking…' : 'Preview'}</button>
+        <button className="btn-secondary" disabled={busy || !from || !to || (!target && !connected)} onClick={preview}>{busy && !prev ? 'Checking…' : 'Preview'}</button>
       </div>
       {prev && !stale && (
         <div className="cn-clear-prev">
@@ -54,7 +77,7 @@ function ClearCalendar({ account }) {
               <div><b>{prev.count}</b> event{prev.count === 1 ? '' : 's'} between <b>{prev.from}</b> and <b>{prev.to}</b> will be deleted{prev.tooMany ? ' — that is too many at once; choose a shorter range' : ''}:</div>
               <ul>{prev.sample.map((e, i) => <li key={i}>{e.summary} <span>{String(e.start).slice(0, 16).replace('T', ' ')}</span></li>)}{prev.count > prev.sample.length && <li className="more">…and {prev.count - prev.sample.length} more</li>}</ul>
               {!prev.tooMany && <>
-                <label className="cn-clear-sure"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> I understand these {prev.count} events will be permanently deleted from my Google Calendar.</label>
+                <label className="cn-clear-sure"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> I understand these {prev.count} events will be permanently deleted from {who ? who.name + '’s' : 'my'} Google Calendar.</label>
                 <button className="btn-danger" disabled={!sure || busy} onClick={run}><Icon name="trash" /> {busy ? 'Deleting…' : 'Delete ' + prev.count + ' event' + (prev.count === 1 ? '' : 's')}</button>
               </>}
             </>
@@ -123,7 +146,7 @@ export function Connectors() {
               {info.redirectUri ? <>, add <code>{info.redirectUri}</code> as an authorized redirect URI in Google Cloud, and enable the Google Calendar API</> : ''}.
             </div>
           )}
-          {g.connected && <ClearCalendar account={g.account} />}
+          <ClearCalendar account={g.account} connected={!!g.connected} />
           <div className="cn-actions">
             {g.connected
               ? <button className="btn-ghost" disabled={busy} onClick={disconnect}>Disconnect</button>
