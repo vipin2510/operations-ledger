@@ -2310,3 +2310,5 @@ kbd { font-family: var(--mono); font-size: 12px; background: var(--card); border
 .cal-all-tag { font-family: var(--mono); font-size: 8.5px; letter-spacing: .06em; text-transform: uppercase; margin-left: 2px; }
 .kb-act.cal-all, .chev.cal-all { width: auto; padding: 0 5px; }
 .btn-ghost.cal-me, .btn-ghost.cal-all { white-space: nowrap; }
+.pm-end { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.pm-del:hover, .pm-del:focus-visible { color: var(--red); }

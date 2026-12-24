@@ -10,6 +10,7 @@ import { normalizeProject, normalizeTask, nextTaskOrder, isPipeline, allPeople }
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
+import { useDeleteProject } from '../lib/useDeleteProject.js';
 
 const PLACEHOLDERS = {
   ai: { name: 'e.g. Forest Dept AI Command Suite', client: 'e.g. CG Mandi Board', clientLabel: 'Client / Department' },
@@ -46,6 +47,7 @@ export function ProjectModal({ editingId, pipeline }) {
 
 function ProjectForm({ editing, pipelineKey }) {
   const { doc, commit, setView, me } = useLedger();
+  const deleteProject = useDeleteProject();
   const { closeModal } = useUI();
   const toast = useToast();
   const pipe = doc.pipelines[pipelineKey];
@@ -209,6 +211,7 @@ function ProjectForm({ editing, pipelineKey }) {
           </div>
         </div>
         <div className="modal-foot">
+          {editing && can(me).deleteProject(editing) && <button className="btn-danger" style={{ marginRight: 'auto' }} onClick={async () => { if (await deleteProject(editing)) closeModal(); }}><Icon name="trash" /> Delete project</button>}
           <button className="btn-ghost" onClick={closeModal}>Cancel</button>
           <button className="btn-primary" onClick={save}>{editing ? 'Save Changes' : 'Add Project'}</button>
         </div>

@@ -15,7 +15,7 @@ export const DEFAULT_ROLES = {
   },
   manager: {
     label: 'Manager',
-    perms: { projects: { ...FULL }, tasks: { ...FULL }, financials: true, targets: 'edit', meetings: 'edit', people: 'edit', pipelines: false, users: false, comment: true, logTime: true },
+    perms: { projects: { ...FULL, delete: false }, tasks: { ...FULL }, financials: true, targets: 'edit', meetings: 'edit', people: 'edit', pipelines: false, users: false, comment: true, logTime: true },
   },
   developer: {
     label: 'Developer',
@@ -64,6 +64,8 @@ export function cleanRoles(raw) {
 export const ROLE_RANK = { intern: 1, developer: 2, manager: 3, ceo: 5, admin: 5 };   // Admin & CEO at the top, Manager right below them
 export const roleRank = role => (role in ROLE_RANK ? ROLE_RANK[role] : 2);   // a custom role ranks like a developer
 // Hard rule, whatever a role's settings say: anyone ranked below a developer can never create a project themselves.
+// Hard rule too: only the top level (Admin, CEO) can delete a project — Manager and below never can, whatever a role's settings say.
+export const canDeleteProjects = user => !!user.perms.projects.delete && roleRank(user.role) >= ROLE_RANK.ceo;
 export const canCreateProjects = user => !!user.perms.projects.create && roleRank(user.role) >= ROLE_RANK.developer;
 
 /* ── who owns what ── */
@@ -236,7 +238,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
     for (const id of rms) {
       const old = byId.get(id);
       if (!old) continue;
-      if (R.delete && inScope(R.edit, old, mine, user)) { out[k] = out[k].filter(x => x.id !== id); ev('deleted', noun, old, 'deleted ' + noun + ' “' + str(old.name || old.title, 80) + '”'); }
+      if (R.delete && (k !== 'projects' || canDeleteProjects(user)) && inScope(R.edit, old, mine, user)) { out[k] = out[k].filter(x => x.id !== id); ev('deleted', noun, old, 'deleted ' + noun + ' “' + str(old.name || old.title, 80) + '”'); }
       else denied.push(noun + ':' + id);
     }
   }

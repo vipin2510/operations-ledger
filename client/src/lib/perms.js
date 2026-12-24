@@ -31,7 +31,7 @@ export function can(me) {
     money: p.financials === true,
     createProject: !!p.projects.create && rankOf(me.role) >= RANK.developer,
     editProject: x => scoped(p.projects.edit, x, mineProject, me),
-    deleteProject: x => p.projects.delete && scoped(p.projects.edit, x, mineProject, me),
+    deleteProject: x => !!p.projects.delete && rankOf(me.role) >= RANK.ceo && scoped(p.projects.edit, x, mineProject, me),   // only Admin and CEO
     createTask: p.tasks.create,
     editTask: x => scoped(p.tasks.edit, x, mineTask, me),
     deleteTask: x => p.tasks.delete && scoped(p.tasks.edit, x, mineTask, me),

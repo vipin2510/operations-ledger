@@ -241,3 +241,15 @@ describe('owner and assignees', () => {
     expect(again.doc.people.filter(p => p.name.toLowerCase() === 'rakesh outsider')).toHaveLength(1);   // not twice
   });
 });
+
+describe('deleting projects', () => {
+  const ceo = U('ceo', 'Chief');
+  it('only Admin and CEO can delete a project — a manager cannot, even if the role says so', () => {
+    const d = base(); const id = d.projects[0].id;
+    const wide = { ...mgr, perms: { ...mgr.perms, projects: { view: 'all', edit: 'all', create: true, delete: true } } };
+    expect(applyPatch(d, { remove: { projects: [id] } }, wide).doc.projects.find(p => p.id === id)).toBeTruthy();
+    expect(applyPatch(d, { remove: { projects: [id] } }, mgr).doc.projects.find(p => p.id === id)).toBeTruthy();
+    expect(applyPatch(d, { remove: { projects: [id] } }, admin).doc.projects.find(p => p.id === id)).toBeFalsy();
+    expect(applyPatch(d, { remove: { projects: [id] } }, ceo).doc.projects.find(p => p.id === id)).toBeFalsy();
+  });
+});

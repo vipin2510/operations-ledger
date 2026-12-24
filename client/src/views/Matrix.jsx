@@ -9,6 +9,7 @@ import { can } from '../lib/perms.js';
 import { STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
+import { useDeleteProject } from '../lib/useDeleteProject.js';
 import { useTaskCalendar } from '../lib/useTaskCalendar.js';
 import { CalendarButton } from '../components/CalendarButton.jsx';
 
@@ -126,12 +127,8 @@ function Detail({ project: p }) {
   const toast = useToast();
   const dialog = useDialog();
   const multi = p.firms && p.firms.length > 1;
-  const del = async () => {
-    if (!await dialog.confirm({ title: 'Delete this project?', message: `"${p.name}" will be removed. This cannot be undone.`, confirmLabel: 'Delete', danger: true })) return;
-    commit(d => { d.projects = d.projects.filter(x => x.id !== p.id); });
-    setExpandedId(null);
-    toast('Project deleted.', 'success');
-  };
+  const deleteProject = useDeleteProject();
+  const del = () => deleteProject(p);
 
   return (
     <div className="row-detail">
@@ -192,7 +189,8 @@ export function Matrix({ pipelineKey }) {
 
   if (!list.length) return isAll ? <div className="empty"><h3>No projects yet</h3><p>Projects from every pipeline will show up here.</p></div> : <EmptyState pipeKey={pipelineKey} />;
 
-  const cols = `28px minmax(220px, 1.4fr) minmax(260px, 1.8fr) ${c.money ? '96px 96px ' : ''}32px`;
+  const deleteProject = useDeleteProject();
+  const cols = `28px minmax(220px, 1.4fr) minmax(260px, 1.8fr) ${c.money ? '96px 96px ' : ''}64px`;
   const toggle = id => setExpandedId(expandedId === id ? null : id);
 
   const cycleStatus = pid => commit(d => {
@@ -254,9 +252,12 @@ export function Matrix({ pipelineKey }) {
                 </div>
                 {c.money && <div className="proj-value">{formatINR(p.value)}</div>}
                 {c.money && <div className="proj-value proj-target" title="Target for this project">{p.target ? formatINR(p.target) : '—'}</div>}
-                <button className="chev" aria-label="Toggle details" onClick={() => toggle(p.id)}>
-                  <Icon name={expanded ? 'chevUp' : 'chevDown'} />
-                </button>
+                <div className="pm-end">
+                  {c.deleteProject(p) && <button className="chev pm-del" title="Delete this project" aria-label={'Delete ' + p.name} onClick={() => deleteProject(p)}><Icon name="trash" /></button>}
+                  <button className="chev" aria-label="Toggle details" onClick={() => toggle(p.id)}>
+                    <Icon name={expanded ? 'chevUp' : 'chevDown'} />
+                  </button>
+                </div>
               </div>
               {expanded && <Detail project={p} />}
             </Fragment>

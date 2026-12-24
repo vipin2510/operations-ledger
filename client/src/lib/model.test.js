@@ -179,8 +179,11 @@ describe('role rights in the UI', () => {
     expect(c.createTask).toBe(true); expect(c.editTask({ assignees: ['Dev'] })).toBe(true); expect(c.deleteTask({ assignees: ['Dev'] })).toBe(false);
     expect(c.money).toBe(false);
   });
-  it('manager can delete any project but cannot touch pipelines', () => {
-    const c = can(mgr); expect(c.deleteProject({ assignee: 'x' })).toBe(true); expect(c.pipelines).toBe(false);
+  it('only Admin and CEO can delete projects — a manager cannot, and cannot touch pipelines', () => {
+    const c = can(mgr); expect(c.deleteProject({ assignee: 'x' })).toBe(false); expect(c.pipelines).toBe(false);
+    const full = { perms: { projects: { view: 'all', edit: 'all', create: true, delete: true }, tasks: {}, financials: true }, role: 'ceo', name: 'C' };
+    expect(can(full).deleteProject({})).toBe(true); expect(can({ ...full, role: 'admin' }).deleteProject({})).toBe(true);
+    expect(can({ ...full, role: 'manager' }).deleteProject({})).toBe(false);      // even with “delete” switched on for the role
   });
   it('screens are gated by role', () => {
     expect(viewAllowed('team', dev)).toBe(false); expect(viewAllowed('people', dev)).toBe(true);
