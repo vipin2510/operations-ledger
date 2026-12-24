@@ -5,7 +5,7 @@ const users = [
   { email: 'manish@x.com', name: 'Manish', role: 'intern', active: true, reportsTo: 'boss@x.com' },
   { email: 'gone@x.com', name: 'Gone', role: 'intern', active: false },
 ];
-const roles = { admin: { label: 'Admin', perms: {} }, intern: { label: 'Intern', perms: {} } };
+const roles = { admin: { label: 'Admin', perms: { users: true } }, intern: { label: 'Intern', perms: {} } };
 vi.mock('./gate.js', () => ({
   requireGate: async () => true,
   loadAccess: async () => ({ users, roles }),
