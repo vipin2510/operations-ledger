@@ -52,7 +52,7 @@ environment variables (a `.env` file in the repo root, or your host's environmen
 | `LLM_PROVIDER=anthropic` or `gemini` | Use Anthropic or Google Gemini instead of OpenAI for the chatbot, voice-command and notes AI |
 | `CONTACT_EMAIL`, `OPERATOR_NAME`, `APP_NAME` | Shown on the public `/privacy` and `/terms` pages (needed for Google's OAuth consent screen) |
 | `GEMINI_API_KEY`, `GEMINI_LLM_MODEL` | Key for `LLM_PROVIDER=gemini` (model defaults to `gemini-3.5-flash-lite`) |
-| `GOOGLE_CLIENT_ID` | Google login (optional; login is off if unset). Who may sign in is the users list in the database — seed the first admin with `db/0004_seed_admin.sql`, then manage users in Team & Roles |
+| `GOOGLE_CLIENT_ID` | Google login (optional; login is off if unset). Who may sign in is the users list in the database — seed the first admin with `db/0004_seed_admin.sql`, then manage users in Team & Roles. To add or change someone from the database (e.g. put an admin back): `select ledgeop.set_user_role('email', 'Name', 'admin');` — from `db/0005_set_user_role.sql`, which also enforces one role per person and keeps at least one admin |
 | `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL` | One-click **Connect Google Calendar** per user (Connectors page). Needs the redirect URI `<PUBLIC_URL>/api/connectors/google/callback` added to the OAuth client, and the Google Calendar API enabled |
 | `GOOGLE_SERVICE_ACCOUNT`, `GOOGLE_CALENDAR_ID` | Calendar sync (optional fallback: a shared calendar, or a Calendar ID per person shared with a service account) |
 
