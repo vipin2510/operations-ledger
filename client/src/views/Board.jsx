@@ -128,6 +128,8 @@ export function Board() {
                       </span>
                       <span className="kb-who">{who.length ? who[0] : 'Unassigned'}</span>
                       {d && <span className={'ns-item-due ' + d.status} title={d.full}>{d.text}</span>}
+                      {c.deleteTask(t) && <button className="chev kb-del kb-del-foot" title="Delete this task" aria-label={'Delete ' + t.title}
+                        onClick={e => { e.stopPropagation(); deleteTask(t); }}><Icon name="trash" /></button>}
                     </div>
                     {canEdit && (
                       <div className="kb-move" onClick={e => e.stopPropagation()}>
@@ -135,7 +137,6 @@ export function Board() {
                         <button className="chev" title="Move right" disabled={i === BOARD_COLUMNS.length - 1} onClick={() => move(t, BOARD_COLUMNS[i + 1].id)}>›</button>
                         <button className="chev" title="Add to Google Calendar" aria-label="Add to calendar" onClick={() => addTaskToCalendar(t)}><Icon name="calendar" /></button>
                         <button className="chev kb-tick" title="Done — dump it" aria-label="Mark done" onClick={() => move(t, 'done')}>✓</button>
-                        {c.deleteTask(t) && <button className="chev kb-del" title="Delete this task" aria-label="Delete task" onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
                       </div>
                     )}
                   </article>
