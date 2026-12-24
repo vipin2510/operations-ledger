@@ -2036,3 +2036,23 @@ nav.tabs.collapsed .side-switch .tab-label { display: none; }
 .pm-meta .pm-client { flex: 0 1 auto; min-width: 0; }
 .pm-meta .firm-chip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pm-meta .status-chip { flex: none; }
+
+/* Phones: name on top, client below; chip and amount stay on the right without squeezing the name. */
+@media (max-width: 600px) {
+  .dl-row { height: auto; min-height: 48px; padding: 7px 12px; gap: 8px; }
+  .dl-main { flex-direction: column; align-items: flex-start; gap: 1px; }
+  .dl-main .dl-name, .dl-main .dl-sub { max-width: 100%; white-space: nowrap; }
+  .dl-end { min-width: 0; font-size: 11px; }
+  .dl-row .status-chip { font-size: 9px; padding: 2px 6px; }
+  .dash-row > .dash-card { max-width: 100%; }
+  .layout, main, .container { min-width: 0; max-width: 100vw; }
+}
+
+/* Tablet and phone: dashboard cards stack in one column, full width. */
+@media (max-width: 968px) {
+  .dash-row { flex-direction: column; flex-wrap: nowrap; }
+  .dash-row > .dash-card { flex: 0 0 auto; width: 100%; height: 320px; }
+  .dash-grid { display: flex; flex-direction: column; }
+  .dash-grid .dash-card { width: 100%; height: 260px; }
+  html, body { overflow-x: hidden; }
+}
