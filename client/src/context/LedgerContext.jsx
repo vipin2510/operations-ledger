@@ -9,7 +9,7 @@ import {
   emptyDoc, normalizeDoc, normalizeProject, isPipeline,
   personByName, nearestTask, normalizeTask, nextTaskOrder, normalizeMeeting,
 } from '../lib/model.js';
-import { visiblePipelineKeys, can } from '../lib/perms.js';
+import { visiblePipelineKeys, can, rankOf } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
 import { useAuth } from './AuthContext.jsx';
 
@@ -72,8 +72,10 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   const docRef = useRef(doc);
   docRef.current = doc;
   const dirty = useRef(false);        // a local edit not yet persisted
-  const [team, setTeam] = useState([]);   // names of the people in this organisation (Team & Roles) — the only people work can be assigned to
+  const [roster, setTeam] = useState([]);   // the people in this organisation (Team & Roles): { name, role }
   const [me, setMe] = useState(initialMe);   // who is signed in + their rights (null until the server answers)
+  // The only people work can be assigned to: members of the organisation who don't rank above you (an intern can't put a manager on a task).
+  const team = useMemo(() => roster.filter(x => !me || rankOf(x.role) <= rankOf(me.role) || (me.name && x.name.toLowerCase() === me.name.toLowerCase())).map(x => x.name), [roster, me]);
   const saveTimer = useRef(null);     // debounced cloud save pending
   const blockers = useRef(false);     // set by UI when an editor is open (no background reloads)
 
@@ -127,7 +129,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       const r = await api('/api/ledger');
       if (!r.ok) { setSync('offline (local only)'); return; }
       if (r.data.me) setMe(r.data.me);
-      api('/api/access?roster=1').then(t => { if (t.ok && Array.isArray(t.data.roster)) setTeam(t.data.roster.map(x => x.name).filter(Boolean)); }).catch(() => {});
+      api('/api/access?roster=1').then(t => { if (t.ok && Array.isArray(t.data.roster)) setTeam(t.data.roster.filter(x => x && x.name)); }).catch(() => {});
       const data = r.data.data;
       if (data && typeof data === 'object' && Object.keys(data).length) {
         const next = normalizeDoc(data);

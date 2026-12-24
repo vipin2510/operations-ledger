@@ -239,3 +239,12 @@ describe('nearestTask', () => {
     expect(nearestTask(ts, 'something unrelated')).toBeNull();
   });
 });
+
+describe('rankOf', () => {
+  it('ranks interns below developers below managers', async () => {
+    const { rankOf } = await import('./perms.js');
+    expect(rankOf('intern')).toBeLessThan(rankOf('developer'));
+    expect(rankOf('developer')).toBeLessThan(rankOf('manager'));
+    expect(rankOf('manager')).toBeLessThan(rankOf('admin'));
+  });
+});

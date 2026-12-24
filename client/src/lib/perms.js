@@ -18,7 +18,7 @@ export function visiblePipelineKeys(doc, me) {
 
 // Mirrors the server's hard rule: anyone ranked below a developer can never create a project.
 export const RANK = { intern: 1, developer: 2, manager: 3, ceo: 5, admin: 5 };   // same as the server: Admin & CEO on top, Manager right below
-const rankOf = role => (role in RANK ? RANK[role] : 2);
+export const rankOf = role => (role in RANK ? RANK[role] : 2);
 
 export function can(me) {
   if (!me) {

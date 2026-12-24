@@ -61,7 +61,7 @@ export function PeoplePicker({ value, onChange, options, placeholder = 'Type a n
           role="combobox" aria-expanded={open} aria-autocomplete="list"
           onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown} />
       </div>
-      {open && strict && query && !rows.length && <div className="pp-none">No one in your organisation matches “{q.trim()}”.</div>}
+      {open && strict && query && !rows.length && <div className="pp-none">No one you can assign to matches “{q.trim()}”.</div>}
       {open && rows.length > 0 && (
         <ul className="pp-list" role="listbox">
           {rows.map((r, i) => (
