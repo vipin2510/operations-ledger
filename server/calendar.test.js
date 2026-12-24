@@ -51,38 +51,44 @@ describe('calendar route', () => {
     delete process.env.GOOGLE_SERVICE_ACCOUNT;
     r = res(); await handler({ method: 'GET', query: {} }, r); expect(r.body.configured).toBe(false);
   });
-  it('creates a task event on each assignee’s own calendar', async () => {
+  const as = (email, events) => ({ method: 'POST', user: { email, perms: {} }, body: { events } });
+  const ev = people => [{ summary: 'Task: x', allDay: true, date: '2026-12-25', people }];
+  const calOf = c => decodeURIComponent(c.url.split('/calendars/')[1].split('/events')[0]);
+
+  it('adds only to the calendar of whoever pressed the button, even if others are listed on the event', async () => {
     const r = res();
-    await handler({ method: 'POST', body: { events: [{ summary: 'Task: x', allDay: true, date: '2026-12-25', people: ['Vipin ji', 'Aradhana'] }] } }, r);
-    expect(r.code).toBe(200); expect(r.body.created).toBe(2);
-    expect(calls.map(c => decodeURIComponent(c.url.split('/calendars/')[1].split('/events')[0]))).toEqual(['vipin@x.com', 'cal-arad']);   // not connected → their Calendar ID
+    await handler(as('vipin@x.com', ev(['Vipin ji', 'Aradhana'])), r);
+    expect(r.code).toBe(200); expect(r.body.created).toBe(1);
+    expect(calls.map(calOf)).toEqual(['vipin@x.com']);                  // not connected → their own Calendar ID; Aradhana is untouched
     expect(calls[0].body.start).toEqual({ date: '2026-12-25' }); expect(calls[0].body.end).toEqual({ date: '2026-12-26' });
   });
-  it('uses a connected person’s own Google account (their token, their primary calendar)', async () => {
-    connected = new Set(['vipin@x.com']);
-    const r = res(); await handler({ method: 'POST', body: { events: [{ summary: 'x', allDay: true, date: '2026-12-25', people: ['Vipin ji'] }] } }, r);
+  it('uses the caller’s own connected Google account (their token, their primary calendar)', async () => {
+    connected = new Set(['vipin@x.com', 'aradhana@x.com']);
+    const r = res(); await handler(as('vipin@x.com', ev(['Aradhana'])), r);
     expect(r.body.created).toBe(1);
+    expect(calls).toHaveLength(1);
     expect(calls[0].url).toContain('/calendars/primary/events'); expect(calls[0].auth).toBe('Bearer tok-vipin@x.com');
   });
-  it('works with connected people even when no service account is configured', async () => {
+  it('works for a connected caller even when no service account is configured', async () => {
     connected = new Set(['vipin@x.com']); delete process.env.GOOGLE_SERVICE_ACCOUNT;
-    const r = res(); await handler({ method: 'POST', body: { events: [{ summary: 'x', allDay: true, date: '2026-12-25', people: ['Vipin ji', 'Aradhana'] }] } }, r);
-    expect(r.code).toBe(200); expect(r.body.created).toBe(1); expect(r.body.failed[0].error).toMatch(/service account/i);
+    const r = res(); await handler(as('vipin@x.com', ev(['Vipin ji', 'Aradhana'])), r);
+    expect(r.code).toBe(200); expect(r.body.created).toBe(1); expect(r.body.failed).toEqual([]);
   });
-  it('also copies to the shared team calendar when one is set', async () => {
+  it('does not copy to the shared team calendar', async () => {
     process.env.GOOGLE_CALENDAR_ID = 'team@x.com';
-    const r = res(); await handler({ method: 'POST', body: { events: [{ summary: 'Meet', start: '2026-12-25T10:00', people: ['Aradhana'] }] } }, r);
-    expect(r.body.created).toBe(2); expect(calls[0].body.end.dateTime).toBe('2026-12-25T11:00:00');
+    const r = res(); await handler(as('aradhana@x.com', [{ summary: 'Meet', start: '2026-12-25T10:00', people: ['Aradhana'] }]), r);
+    expect(r.body.created).toBe(1); expect(calls.map(calOf)).toEqual(['cal-arad']); expect(calls[0].body.end.dateTime).toBe('2026-12-25T11:00:00');
   });
-  it('says so when nobody involved has a calendar and there is no shared one', async () => {
-    const r = res(); await handler({ method: 'POST', body: { events: [{ summary: 'x', allDay: true, date: '2026-12-25', people: ['NoCal'] }] } }, r);
-    expect(r.code).toBe(400); expect(r.body.error).toMatch(/connect Google Calendar/);
+  it('tells the caller to connect their own calendar when they have none', async () => {
+    const r = res(); await handler(as('none@x.com', ev(['Vipin ji'])), r);
+    expect(r.code).toBe(400); expect(r.body.error).toMatch(/Connect your own Google Calendar/);
+    expect(calls).toHaveLength(0);
   });
-  it('keeps going when one calendar is not shared, and reports which failed', async () => {
+  it('reports the failure when the caller’s calendar is not shared', async () => {
     users.push({ email: 'bad@x.com', name: 'Bad', active: true, calendarId: 'cal-bad' });
-    const r = res(); await handler({ method: 'POST', body: { events: [{ summary: 'x', allDay: true, date: '2026-12-25', people: ['Bad', 'Aradhana'] }] } }, r);
+    const r = res(); await handler(as('bad@x.com', ev(['Bad', 'Aradhana'])), r);
     users.pop();
-    expect(r.code).toBe(200); expect(r.body.created).toBe(1); expect(r.body.failed[0].calendar).toBe('cal-bad');
+    expect(r.code).toBe(502); expect(r.body.failed[0].calendar).toBe('cal-bad');
   });
   it('tests a calendar for admins only', async () => {
     let r = res(); await handler({ method: 'GET', query: { test: 'cal-arad' } }, r); expect(r.body).toEqual({ ok: true, calendar: 'Cal' });

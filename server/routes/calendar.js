@@ -150,9 +150,12 @@ export default async function handler(req, res) {
   if (events.length > 50) return res.status(413).json({ error: 'Too many events (max 50).' });
 
   try {
+    // "Add to calendar" is personal: it goes on the calendar of whoever pressed the button — never on anyone else's,
+    // and never on the shared team calendar. (Assigning work to someone is a separate, automatic path: assignCalendar.js.)
     const access = await loadAccess();
-    const { results, failed, noTarget } = await addEvents(events, access.users, { defaultId, sa, raw });
-    if (!results.length && noTarget && !failed.length) return res.status(400).json({ error: 'No calendar to add to — the people involved need to connect Google Calendar (Connectors), or have a Calendar ID in Team & Roles.' });
+    const mine = events.map(ev => ({ ...ev, people: [req.user.email] }));
+    const { results, failed, noTarget } = await addEvents(mine, access.users, { defaultId: '', sa, raw });
+    if (!results.length && noTarget && !failed.length) return res.status(400).json({ error: 'Connect your own Google Calendar first — Connectors → Connect Google Calendar (or ask an admin to put your Calendar ID in Team & Roles).' });
     if (!results.length && failed.length) return res.status(502).json({ error: failed[0].error + (failed[0].calendar ? ' (' + failed[0].calendar + ' — is it shared with the service account?)' : ''), failed });
     return res.status(200).json({ ok: true, created: results.length, results, failed, skipped: noTarget });
   } catch (e) {
