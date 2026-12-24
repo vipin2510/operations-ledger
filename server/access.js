@@ -204,7 +204,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
         n.timeLogs = mergeEntries([], it.timeLogs, p.logTime, stampLog(user, now));
         if (k === 'projects') { n.docs = str(it.docs, 60000); if (n.docs) { n.docsAt = now; n.docsBy = user.name || user.email; } }
-        if (k === 'tasks' && p.tasks.view !== 'all' && !names(n.assignees).length) n.assignees = [user.name || user.email];   // a scoped user's new task lands on themselves
+        if (k === 'tasks' && !names(n.assignees).length) n.assignees = [user.name || user.email];   // a new task with nobody on it lands on whoever created it
         n = guardAssign(n, null, noun, user, ctx, now, ev, requested);
         out[k].push(n); byId.set(n.id, n);
         ev('created', noun, n, 'created ' + noun + ' “' + str(n.name || n.title, 80) + '”');

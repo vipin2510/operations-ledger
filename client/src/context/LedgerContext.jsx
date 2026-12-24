@@ -284,7 +284,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     if (action.action === 'add_task') {
       const linked = action.targetProject ? findProject(action.targetProject) : null;
       const t = normalizeTask({
-        title: action.title || action.name || transcript, assignee: action.assignee || '',
+        title: action.title || action.name || transcript, assignee: action.assignee || (me && me.name) || '',
         due: action.due || '', priority: action.priority || 'normal', source: linked ? 'project' : 'manual',
         projectId: linked ? linked.id : null, pipeline: linked ? linked.pipeline : null,
         order: nextTaskOrder(d.tasks),

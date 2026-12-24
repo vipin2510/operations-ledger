@@ -26,7 +26,7 @@ export function TaskModal({ editId, follow }) {
   const titleRef = useAutoFocus();
 
   const [title, setTitle] = useState(t?.title || '');
-  const [assignees, setAssignees] = useState(pre?.assignees || []);
+  const [assignees, setAssignees] = useState(t ? (t.assignees || []) : ((pre?.assignees || []).length ? pre.assignees : (me && me.name ? [me.name] : [])));   // a new task starts on you (remove or add people as needed)
   const [priority, setPriority] = useState(pre?.priority || 'normal');
   const [due, setDue] = useState(t?.due || '');
   const [projectId, setProjectId] = useState(pre?.projectId || '');
