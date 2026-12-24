@@ -2181,7 +2181,6 @@ body.drawer-on .fab-menu, body.drawer-on .fab-stack { display: none !important; 
 .dash-row.dash-list .dl-owner { white-space: normal; max-width: 40%; }
 @media (min-width: 969px) {
   main.view-dashboard .dash-row.dash-list { flex-wrap: nowrap; }
-  main.view-dashboard .dash-row.dash-list > .dash-card { height: auto !important; }
 }
 
 /* AI settings (admin) */
@@ -2207,3 +2206,27 @@ body.drawer-on .fab-menu, body.drawer-on .fab-stack { display: none !important; 
 .ns-item-due.overdue::before { content: ''; flex: none; width: 11px; height: 11px; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpolyline points='12 7 12 12 15.5 14'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpolyline points='12 7 12 12 15.5 14'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+.pm-addtask { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--forest); background: var(--forest-soft); border: 1px solid transparent; border-radius: 999px; padding: 3px 9px; min-height: 26px; margin-left: auto; }
+.pm-addtask svg { width: 12px; height: 12px; }
+.pm-addtask:hover { border-color: var(--forest); }
+.pipe-chip { background: var(--paper-2); color: var(--ink-2); }
+
+/* My shortcuts */
+.sc-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.sc-row { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; flex-wrap: wrap; }
+.sc-key { min-width: 170px; min-height: 40px; padding: 4px 12px; border-radius: 10px; border: 1px dashed var(--ink-5); background: var(--paper-2); color: var(--ink); font-size: 13px; }
+.sc-key.rec { border-style: solid; border-color: var(--forest); background: var(--forest-soft); color: var(--forest); font-weight: 600; }
+.sc-none { color: var(--ink-3); }
+kbd { font-family: var(--mono); font-size: 12px; background: var(--card); border: 1px solid var(--ink-5); border-bottom-width: 2px; border-radius: 6px; padding: 2px 7px; color: var(--ink); }
+.sc-arrow { color: var(--ink-4); }
+.sc-action { flex: 1 1 220px; min-width: 0; }
+.sc-del { flex: none; min-width: 40px; min-height: 40px; justify-content: center; }
+@media (max-width: 700px) { .sc-key { flex: 1 1 100%; } .sc-arrow { display: none; } }
+
+/* Fixed-height cards that scroll inside, instead of growing with their content. */
+.dash-row.dash-list > .dash-card { height: min(62vh, 560px) !important; display: flex; flex-direction: column; }
+.dash-row.dash-list .dl-list { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+@media (min-width: 701px) {
+  .matrix-wrap { max-height: calc(100dvh - 200px); overflow-y: auto; }
+}

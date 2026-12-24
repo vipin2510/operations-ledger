@@ -180,9 +180,11 @@ function EmptyState({ pipeKey }) {
 export function Matrix({ pipelineKey }) {
   const { doc, commit, expandedId, setExpandedId, me } = useLedger();
   const c = can(me);
-  const list = doc.projects.filter(p => p.pipeline === pipelineKey);
+  const { openModal } = useUI();
+  const isAll = pipelineKey === 'all';
+  const list = isAll ? doc.projects : doc.projects.filter(p => p.pipeline === pipelineKey);
 
-  if (!list.length) return <EmptyState pipeKey={pipelineKey} />;
+  if (!list.length) return isAll ? <div className="empty"><h3>No projects yet</h3><p>Projects from every pipeline will show up here.</p></div> : <EmptyState pipeKey={pipelineKey} />;
 
   const cols = `28px minmax(220px, 1.4fr) minmax(260px, 1.8fr) ${c.money ? '96px 96px ' : ''}32px`;
   const toggle = id => setExpandedId(expandedId === id ? null : id);
@@ -221,6 +223,7 @@ export function Matrix({ pipelineKey }) {
                   <div className="proj-name" title={p.name + (p.client ? ' · ' + p.client : '')}>
                     <span className="pm-title">{p.name}</span>
                     <span className="pm-meta">
+                      {isAll && doc.pipelines[p.pipeline] && <span className="firm-chip pipe-chip" title="Pipeline">{doc.pipelines[p.pipeline].label}</span>}
                       {p.client && <span className="pm-client">{p.client}</span>}
                       {(p.firms && p.firms.length > 1)
                         ? <span className="firm-chip" title={p.firms.map(f => f.firm + ' · ' + formatINR(f.value)).join('\n')}>{p.firms.length} firms</span>
@@ -240,6 +243,8 @@ export function Matrix({ pipelineKey }) {
                       {more > 0 && <span className="pm-more" title={more + ' more open task' + (more === 1 ? '' : 's')}>+{more}</span>}
                     </>
                   ) : <span className="pm-none" onClick={() => toggle(p.id)}>No pending task</span>}
+                  {c.createTask && <button className="pm-addtask" title={'New task for ' + p.name} aria-label={'New task for ' + p.name}
+                    onClick={() => openModal('task', { follow: { projectId: p.id, assignees: p.assignee ? [p.assignee] : [] } })}><Icon name="plus" /> Task</button>}
                 </div>
                 {c.money && <div className="proj-value">{formatINR(p.value)}</div>}
                 {c.money && <div className="proj-value proj-target" title="Target for this project">{p.target ? formatINR(p.target) : '—'}</div>}

@@ -11,7 +11,8 @@ export function StatsStrip({ pipelineKey }) {
   const { openModal } = useUI();
   if (!pipelineKey) return <div className="stats-strip" />;
 
-  const list = doc.projects.filter(p => p.pipeline === pipelineKey);
+  const isAll = pipelineKey === 'all';
+  const list = isAll ? doc.projects : doc.projects.filter(p => p.pipeline === pipelineKey);
   const ids = new Set(list.map(p => p.id));
   const open = (doc.tasks || []).filter(t => t.status !== 'done' && ids.has(t.projectId));
   const overdue = open.filter(t => t.due && t.due < today()).length;
@@ -24,8 +25,8 @@ export function StatsStrip({ pipelineKey }) {
     <div className="stats-strip">
       <div className="container">
         <div className="section-bar">
-          <div className="section-bar-name">{doc.pipelines[pipelineKey].label}</div>
-          {c.pipelines && <button className="btn-ghost" onClick={() => openModal('section', { editKey: pipelineKey })} title="Rename, edit stages, or delete this section">
+          <div className="section-bar-name">{isAll ? 'All projects' : doc.pipelines[pipelineKey].label}</div>
+          {!isAll && c.pipelines && <button className="btn-ghost" onClick={() => openModal('section', { editKey: pipelineKey })} title="Rename, edit stages, or delete this section">
             <IconDot name="gear" size={13} /> Edit section
           </button>}
         </div>

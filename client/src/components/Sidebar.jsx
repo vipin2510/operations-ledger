@@ -76,7 +76,7 @@ export function Sidebar() {
   for (const p of doc.projects) counts[p.pipeline] = (counts[p.pipeline] || 0) + 1;
   const openTasks = doc.tasks.filter(t => t.status !== 'done').length;
 
-  const pipeActive = pipeKeys.includes(view);
+  const pipeActive = pipeKeys.includes(view) || view === 'all';
   const go = key => { setView(key); setExpandedId(null); setDrawer(false); };
   const Tab = ({ k, icon, label, badge }) => (
     <button className={'tab' + (view === k ? ' active' : '')} onClick={() => go(k)} title={isCollapsed ? label : undefined}>
@@ -113,6 +113,7 @@ export function Sidebar() {
         </button>
         {pipesOpen && (
           <div className="acc-list" id="pipelines-list">
+            <Tab k="all" icon="list" label="All projects" badge={doc.projects.length} />
             {pipeKeys.map(k => (
               <Tab key={k} k={k} icon={doc.pipelines[k].icon || 'building'} label={doc.pipelines[k].label} badge={counts[k] || 0} />
             ))}
@@ -130,6 +131,7 @@ export function Sidebar() {
         <Tab k="docs" icon="doc" label="Docs" badge={null} />
         <Tab k="report" icon="clock" label="Daily Report" badge={null} />
         <Tab k="connectors" icon="layers" label="Connectors" badge={null} />
+        <Tab k="shortcuts" icon="target" label="My shortcuts" badge={null} />
         {c.users && <Tab k="team" icon="gear" label="Team & Roles" badge={null} />}
         {c.users && <Tab k="settings" icon="spark" label="AI settings" badge={null} />}
       </div>

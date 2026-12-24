@@ -31,7 +31,7 @@ function loadLocal() {
   }
 }
 
-const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team', 'connectors', 'docs', 'settings'];
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team', 'connectors', 'docs', 'settings', 'shortcuts'];
 const pathToDoc = p => { const m = String(p || '').replace(/\/+$/, '').match(/^\/docs\/([^/]+)$/); if (!m) return null; try { return decodeURIComponent(m[1]); } catch { return m[1]; } };
 const pathToView = p => {
   const clean = String(p || '/').replace(/\/+$/, '');
@@ -40,7 +40,7 @@ const pathToView = p => {
   if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
   return clean.slice(1) || 'dashboard';
 };
-const viewToPath = v => (FIXED_VIEWS.includes(v) ? '/' + v : '/pipelines/' + encodeURIComponent(v));
+const viewToPath = v => (FIXED_VIEWS.includes(v) ? '/' + v : '/pipelines/' + encodeURIComponent(v));   // 'all' → /pipelines/all
 
 export function LedgerProvider({ children, initialMe = null }) {   // initialMe: lets tests render as a given user
   const toast = useToast();
@@ -154,7 +154,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   // A view that no longer exists (e.g. a deleted section) falls back to the dashboard.
   useEffect(() => {
     // Wait for the first load so a deep link to a pipeline isn't bounced before the ledger arrives.
-    if (!FIXED_VIEWS.includes(view) && sync && (!isPipeline(doc.pipelines, view) || !visiblePipelineKeys(doc, me).includes(view))) setView('dashboard', { replace: true });
+    if (!FIXED_VIEWS.includes(view) && view !== 'all' && sync && (!isPipeline(doc.pipelines, view) || !visiblePipelineKeys(doc, me).includes(view))) setView('dashboard', { replace: true });
   }, [view, doc, me, sync, setView]);
 
   /* ── helpers shared by several screens ── */
