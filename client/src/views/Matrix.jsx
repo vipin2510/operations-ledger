@@ -8,9 +8,11 @@ import { formatINR, formatDueDate, today, isValidISO } from '../lib/format.js';
 import { can } from '../lib/perms.js';
 import { STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
+import { useDeleteTask } from '../lib/useDeleteTask.js';
 
 function ProjectTasks({ project: p, canEdit }) {
-  const { doc, commit } = useLedger();
+  const { doc, commit, me } = useLedger();
+  const deleteTask = useDeleteTask();
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [who, setWho] = useState('');
@@ -39,6 +41,7 @@ function ProjectTasks({ project: p, canEdit }) {
               <button className="task-check" title="Mark done" disabled={!canEdit} onClick={() => finish(t.id)} />
               <div className="step-main"><div className="step-text">{t.title}</div>
                 <div className="step-meta">{[(t.assignees || []).length ? '👤 ' + t.assignees.join(', ') : 'Unassigned', dd ? dd.text : ''].filter(Boolean).join(' · ')}</div></div>
+              {can(me).deleteTask(t) && <button className="chev" title="Delete task" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
             </div>
           );
         }) : <div style={{ fontSize: 12, color: 'var(--ink-4)', padding: '4px 0' }}>No open tasks for this project.</div>}

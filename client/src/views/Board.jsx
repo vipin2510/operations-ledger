@@ -10,6 +10,7 @@ import { formatDueDate, today } from '../lib/format.js';
 import { BOARD_COLUMNS, taskColumn, nextTaskOrder } from '../lib/model.js';
 import { can } from '../lib/perms.js';
 import { TaskList } from './TaskList.jsx';
+import { useDeleteTask } from '../lib/useDeleteTask.js';
 
 const PRIO = { high: 'High', normal: 'Normal', low: 'Low' };
 const lc = s => String(s || '').trim().toLowerCase();
@@ -24,6 +25,7 @@ export function Board() {
   const [project, setProject] = useState('all');   // all | general | <project id>
   const [owner, setOwner] = useState('all');       // all | me | <name>
   const [dumpOpen, setDumpOpen] = useState(false);
+  const deleteTask = useDeleteTask();
   const { prefs, setPref } = usePrefs();            // saved per person on the server
   const mode = prefs.taskView === 'list' ? 'list' : 'board';
   const setMode = m => setPref({ taskView: m });
@@ -130,6 +132,7 @@ export function Board() {
                         <button className="chev" title="Move left" disabled={i === 0} onClick={() => move(t, BOARD_COLUMNS[i - 1].id)}>‹</button>
                         <button className="chev" title="Move right" disabled={i === BOARD_COLUMNS.length - 1} onClick={() => move(t, BOARD_COLUMNS[i + 1].id)}>›</button>
                         <button className="chev kb-tick" title="Done — dump it" aria-label="Mark done" onClick={() => move(t, 'done')}>✓</button>
+                        {c.deleteTask(t) && <button className="chev kb-del" title="Delete this task" aria-label="Delete task" onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
                       </div>
                     )}
                   </article>
@@ -156,6 +159,7 @@ export function Board() {
                     <span className="kb-dump-title" title={t.delayReason ? 'Delayed: ' + t.delayReason : undefined}>{t.title}</span>
                     <span className="kb-dump-meta">{p ? p.name : 'General'}{t.completedAt ? ' · ' + t.completedAt : ''}</span>
                     {c.editTask(t) && <button className="btn-ghost kb-dump-undo" title="Put it back in To do" onClick={() => move(t, 'todo')}>↺ Reopen</button>}
+                    {c.deleteTask(t) && <button className="chev kb-del" title="Delete this task" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
                   </div>
                 );
               })}

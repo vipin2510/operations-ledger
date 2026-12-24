@@ -2230,3 +2230,8 @@ kbd { font-family: var(--mono); font-size: 12px; background: var(--card); border
 @media (min-width: 701px) {
   .matrix-wrap { max-height: calc(100dvh - 200px); overflow-y: auto; }
 }
+
+/* Delete buttons for tasks */
+.kb-move .kb-del:hover, .kb-dump-row .kb-del:hover, .step-row .chev:hover { color: var(--red); }
+.kb-dump-row .kb-del { margin-left: 4px; }
+.kb-del svg { width: 14px; height: 14px; }

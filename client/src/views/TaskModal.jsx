@@ -7,11 +7,15 @@ import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { MicButton } from '../components/MicButton.jsx';
 import { isValidISO, newId, today } from '../lib/format.js';
 import { normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
+import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
+import { useDeleteTask } from '../lib/useDeleteTask.js';
+import { can } from '../lib/perms.js';
 
 // Add / edit a task. `follow` pre-fills a follow-up to a completed task or a meeting.
 export function TaskModal({ editId, follow }) {
-  const { doc, commit, notifyTask } = useLedger();
+  const { doc, commit, notifyTask, me } = useLedger();
+  const deleteTask = useDeleteTask();
   const { closeModal } = useUI();
   const toast = useToast();
   const t = editId ? doc.tasks.find(x => x.id === editId) : null;
@@ -93,6 +97,7 @@ export function TaskModal({ editId, follow }) {
         </div>
       </div>
       <div className="modal-foot">
+        {t && can(me).deleteTask(t) && <button className="btn-danger" style={{ marginRight: 'auto' }} onClick={async () => { if (await deleteTask(t)) closeModal(); }}><Icon name="trash" /> Delete</button>}
         <button className="btn-ghost" onClick={closeModal}>Cancel</button>
         <button className="btn-primary" onClick={save}>{t ? 'Save' : 'Add'}</button>
       </div>

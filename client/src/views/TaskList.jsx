@@ -3,6 +3,7 @@ import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
+import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { can } from '../lib/perms.js';
 import { formatDueDate, today } from '../lib/format.js';
@@ -17,6 +18,7 @@ export function TaskList({ tasks }) {
   const { openModal } = useUI();
   const toast = useToast();
   const dialog = useDialog();
+  const deleteTask = useDeleteTask();
   const [showDone, setShowDone] = useState(false);
   const [dragOver, setDragOver] = useState(null);
   const dragId = useRef(null);
@@ -105,10 +107,7 @@ export function TaskList({ tasks }) {
         <div className={'ns-item-due ' + (t.due ? d.status : 'none')} title={t.due ? d.full : undefined}>{t.due ? d.text : 'No date'}</div>
         {canWa && <button className="chev" title="WhatsApp assignee about this" onClick={() => waTask(t)}><IconDot name="whatsapp" size={15} color="#25D366" /></button>}
         {c.editTask(t) && <button className="chev" title="Edit" onClick={() => openModal('task', { editId: t.id })}><Icon name="pencil" /></button>}
-        {c.deleteTask(t) && <button className="chev" title="Delete" onClick={async () => {
-          if (!await dialog.confirm({ title: 'Delete this task?', message: '"' + t.title + '"', confirmLabel: 'Delete', danger: true })) return;
-          commit(x => { x.tasks = x.tasks.filter(k => k.id !== t.id); });
-        }}><Icon name="trash" /></button>}
+        {c.deleteTask(t) && <button className="chev" title="Delete" onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
       </div>
     );
   };
