@@ -74,7 +74,9 @@ export function Team() {
   const add = () => {
     const email = draft.email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Enter a valid email address.'); return; }
-    if (users.some(u => u.email === email)) { toast('That person is already on the list.'); return; }
+    if (users.some(u => u.email === email)) { toast('That email is already on the list — one person can have only one role.'); return; }
+    const nm = (draft.name.trim() || email.split('@')[0]).toLowerCase();
+    if (users.some(u => u.name.trim().toLowerCase() === nm)) { toast('Someone with that name is already on the list — one person can have only one role.'); return; }
     setDirty(true); setUsers([...users, { email, name: draft.name.trim() || email.split('@')[0], role: draft.role, reportsTo: '', active: true }]);
     setDraft(d => ({ ...d, name: '', email: '' })); setAdding(false);
     toast('Added — press “Save changes” to apply.');

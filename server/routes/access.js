@@ -44,12 +44,16 @@ export default async function handler(req, res) {
       const current = await loadAccess();
       const roles = body.roles ? cleanRoles(body.roles) : current.roles;
       const seen = new Set();
+      const seenNames = new Set();
       const users = [];
       for (const u of Array.isArray(body.users) ? body.users : current.users) {
         const email = String((u && u.email) || '').trim().toLowerCase();
         if (!EMAIL.test(email)) return res.status(400).json({ error: 'Invalid email: ' + (email || '(blank)') });
         if (seen.has(email)) return res.status(400).json({ error: 'Duplicate user: ' + email });
         seen.add(email);
+        const nm = String(u.name || '').trim().toLowerCase() || email.split('@')[0];      // one person = one login = one role: the same name can't be on the list twice either
+        if (seenNames.has(nm)) return res.status(400).json({ error: 'Duplicate person: “' + (String(u.name || '').trim() || nm) + '” is on the list twice. One person can have only one role.' });
+        seenNames.add(nm);
         const role = roles[u.role] ? u.role : null;
         if (!role) return res.status(400).json({ error: 'Unknown role for ' + email });
         const prev = current.users.find(x => x.email === email);

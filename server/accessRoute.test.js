@@ -36,3 +36,18 @@ describe('access route', () => {
     expect(r.body.roster).toEqual([{ name: 'Boss', role: 'admin', rank: 5 }, { name: 'Manish', role: 'intern', rank: 1 }]);
   });
 });
+
+describe('one person, one role', () => {
+  const admin = { email: 'boss@x.com', role: 'admin', perms: { users: true } };
+  const post = body => { const r = res(); return handler({ method: 'POST', body, user: admin }, r).then(() => r); };
+  it('rejects the same email twice, and the same name twice (even with another role)', async () => {
+    let r = await post({ users: [{ email: 'boss@x.com', name: 'Boss', role: 'admin' }, { email: 'BOSS@x.com', name: 'Boss 2', role: 'intern' }] });
+    expect(r.code).toBe(400); expect(r.body.error).toMatch(/Duplicate user/);
+    r = await post({ users: [{ email: 'boss@x.com', name: 'Sahil', role: 'admin' }, { email: 'other@x.com', name: ' sahil ', role: 'intern' }] });
+    expect(r.code).toBe(400); expect(r.body.error).toMatch(/only one role/);
+  });
+  it('accepts a normal list', async () => {
+    const r = await post({ users: [{ email: 'boss@x.com', name: 'Boss', role: 'admin' }, { email: 'other@x.com', name: 'Sahil', role: 'intern' }] });
+    expect(r.code).toBe(200);
+  });
+});
