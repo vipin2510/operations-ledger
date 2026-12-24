@@ -7,7 +7,7 @@ import { today, newId, isValidISO } from '../lib/format.js';
 import { calendarError } from '../lib/calendarError.js';
 import {
   emptyDoc, normalizeDoc, normalizeProject, isPipeline,
-  personByName, normalizeTask, nextTaskOrder, normalizeMeeting,
+  personByName, nearestTask, normalizeTask, nextTaskOrder, normalizeMeeting,
 } from '../lib/model.js';
 import { visiblePipelineKeys, can } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
@@ -257,6 +257,24 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       if (!hit) { toast('Couldn’t find an open task matching “' + (action.title || '?') + '”.', 'error', 7000); return; }
       commit(x => { const t = x.tasks.find(q => q.id === hit.id); if (t) { t.status = 'done'; t.completedAt = today(); t.column = 'done'; } });
       toast('Task done: ' + hit.title, 'success', 5000);
+      return;
+    }
+
+    if (action.action === 'update_task') {
+      const hit = nearestTask(d.tasks, action.title || action.name);
+      if (!hit) { toast('Couldn’t find an open task close to “' + (action.title || '?') + '”.', 'error', 7000); return; }
+      if (!can(me).editTask(hit)) { toast('You can’t edit “' + hit.title + '”.', 'error', 6000); return; }
+      const linked = action.targetProject ? findProject(action.targetProject) : null;
+      const due = action.due && isValidISO(action.due) ? action.due : '';
+      commit(x => {
+        const t = x.tasks.find(q => q.id === hit.id); if (!t) return;
+        if (action.newTitle && String(action.newTitle).trim()) t.title = String(action.newTitle).trim().slice(0, 200);
+        if (action.assignee && String(action.assignee).trim()) t.assignees = [String(action.assignee).trim()];
+        if (due) t.due = due;
+        if (['high', 'normal', 'low'].includes(action.priority)) t.priority = action.priority;
+        if (linked) { t.projectId = linked.id; t.pipeline = linked.pipeline; t.source = 'project'; }
+      });
+      toast('Task updated: ' + hit.title, 'success', 5000);
       return;
     }
 

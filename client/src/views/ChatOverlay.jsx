@@ -38,6 +38,7 @@ function actionLabel(a) {
     case 'add_project': return 'Project added ' + q(a.name);
     case 'add_task': return 'Task added ' + q(a.title || a.name);
     case 'add_meeting': return 'Meeting added ' + q(a.title);
+    case 'update_task': return 'Task updated ' + q(a.title);
     case 'complete_task': return 'Task done ' + q(a.title);
     case 'add_report': return 'Added to your report';
     default: return a.action;

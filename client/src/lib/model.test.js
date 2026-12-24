@@ -224,3 +224,18 @@ describe('creating projects is closed to roles below developer', () => {
     expect(can(me('manager', true)).createProject).toBe(true);
   });
 });
+
+describe('nearestTask', () => {
+  const ts = [
+    { id: '1', title: 'Follow-up for payment from senior DFM', status: 'todo' },
+    { id: '2', title: 'Submit quotation', status: 'todo' },
+    { id: '3', title: 'Collection of Payment', status: 'done' },
+  ];
+  it('finds the closest open task from a loose phrase', async () => {
+    const { nearestTask } = await import('./model.js');
+    expect(nearestTask(ts, 'payment follow up').id).toBe('1');
+    expect(nearestTask(ts, 'quotation').id).toBe('2');
+    expect(nearestTask(ts, 'collection of payment')).toBeNull();      // that one is done
+    expect(nearestTask(ts, 'something unrelated')).toBeNull();
+  });
+});

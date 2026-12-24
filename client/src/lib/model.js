@@ -346,6 +346,24 @@ export function allPeople(doc) {
   doc.meetings.forEach(m => (m.attendees || []).forEach(a => a && set.add(a)));
   return [...set];
 }
+// Best open task for a loosely worded title: exact, then contains, then the one sharing the most words. null if nothing is close.
+export function nearestTask(tasks, wanted) {
+  const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 1);
+  const n = String(wanted || '').toLowerCase().trim();
+  if (!n) return null;
+  const list = tasks.filter(t => t.status !== 'done');
+  const direct = list.find(t => t.title.toLowerCase() === n) || list.find(t => t.title.toLowerCase().includes(n) || n.includes(t.title.toLowerCase()));
+  if (direct) return direct;
+  const want = new Set(norm(n));
+  let best = null, bestScore = 0;
+  for (const t of list) {
+    const words = norm(t.title);
+    const hit = words.filter(w => want.has(w)).length;
+    const score = hit / Math.max(want.size, 1);
+    if (hit > 0 && score > bestScore) { best = t; bestScore = score; }
+  }
+  return bestScore >= 0.34 ? best : null;
+}
 export const nextTaskOrder = tasks => tasks.reduce((m, t) => Math.max(m, Number(t.order) || 0), 0) + 1;
 
 export { slugify };
