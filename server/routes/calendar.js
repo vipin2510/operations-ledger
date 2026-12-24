@@ -16,6 +16,7 @@
 
 import crypto from 'crypto';
 import { requireGate, loadAccess } from '../gate.js';
+import { roleRank } from '../access.js';
 import { connectedEmails, googleAccessToken } from '../connectors.js';
 
 
@@ -150,11 +151,23 @@ export default async function handler(req, res) {
   if (events.length > 50) return res.status(413).json({ error: 'Too many events (max 50).' });
 
   try {
-    // "Add to calendar" is personal: it goes on the calendar of whoever pressed the button — never on anyone else's,
-    // and never on the shared team calendar. (Assigning work to someone is a separate, automatic path: assignCalendar.js.)
+    // Two kinds of "Add to calendar":
+    //   scope "me" (default) — only the calendar of whoever pressed the button; never anyone else's, never the shared team calendar.
+    //   scope "all"          — the sender + the event's people (only those at the sender's level or below, as with assigning work)
+    //                          + the shared team calendar, if one is set.
+    // (Assigning work to someone is a separate, automatic path: assignCalendar.js.)
     const access = await loadAccess();
-    const mine = events.map(ev => ({ ...ev, people: [req.user.email] }));
-    const { results, failed, noTarget } = await addEvents(mine, access.users, { defaultId: '', sa, raw });
+    const wholeTeam = body && body.scope === 'all';
+    const myRank = roleRank(req.user.role);
+    const mine = events.map(ev => {
+      let people = [req.user.email];
+      if (wholeTeam) for (const n of Array.isArray(ev.people) ? ev.people : []) {
+        const u = (access.users || []).find(x => x.active !== false && (lc(x.name) === lc(n) || lc(x.email) === lc(n)));
+        if (u && roleRank(u.role) <= myRank && !people.includes(u.email)) people.push(u.email);
+      }
+      return { ...ev, people };
+    });
+    const { results, failed, noTarget } = await addEvents(mine, access.users, { defaultId: wholeTeam ? defaultId : '', sa, raw });
     if (!results.length && noTarget && !failed.length) return res.status(400).json({ error: 'Connect your own Google Calendar first — Connectors → Connect Google Calendar (or ask an admin to put your Calendar ID in Team & Roles).' });
     if (!results.length && failed.length) return res.status(502).json({ error: failed[0].error + (failed[0].calendar ? ' (' + failed[0].calendar + ' — is it shared with the service account?)' : ''), failed });
     return res.status(200).json({ ok: true, created: results.length, results, failed, skipped: noTarget });

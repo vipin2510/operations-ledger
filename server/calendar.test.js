@@ -90,6 +90,15 @@ describe('calendar route', () => {
     users.pop();
     expect(r.code).toBe(502); expect(r.body.failed[0].calendar).toBe('cal-bad');
   });
+  it('"whole calendar" puts it on the sender, the people on the task at their level or below, and the shared team calendar', async () => {
+    process.env.GOOGLE_CALENDAR_ID = 'team@x.com';
+    users.push({ email: 'boss@x.com', name: 'Boss', role: 'admin', active: true, calendarId: 'cal-boss' });
+    const r = res();
+    await handler({ method: 'POST', user: { email: 'vipin@x.com', role: 'developer', perms: {} }, body: { scope: 'all', events: ev(['Vipin ji', 'Aradhana', 'Boss', 'Outsider']) } }, r);
+    users.pop();
+    expect(r.code).toBe(200);
+    expect(calls.map(calOf).sort()).toEqual(['cal-arad', 'team@x.com', 'vipin@x.com']);      // not Boss (ranks above), not someone who isn't a user
+  });
   it('tests a calendar for admins only', async () => {
     let r = res(); await handler({ method: 'GET', query: { test: 'cal-arad' } }, r); expect(r.body).toEqual({ ok: true, calendar: 'Cal' });
     r = res(); await handler({ method: 'GET', query: { test: 'cal-bad' } }, r); expect(r.body.ok).toBe(false);

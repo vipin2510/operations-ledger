@@ -172,6 +172,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
   if (!Array.isArray(out.activity)) out.activity = [];
   const events = [];
   const denied = [];
+  const assigned = new Set();     // names put on tasks by this patch
   const ev = (kind, entity, item, text) => events.push({ id: 'ev' + now + Math.random().toString(36).slice(2, 7), at: now, by: user.email, byName: user.name || user.email, kind, entity, entityId: item.id, entityName: str(item.name || item.title, 120), text });
 
   const rep = (patch && patch.replace) || {};
@@ -199,7 +200,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
       const old = byId.get(it.id);
       if (!old) {
         if (!R.create || (k === 'projects' && !canCreateProjects(user))) { denied.push(noun + ':' + it.id); continue; }
-        let n = { ...it, createdBy: user.email, comments: [], timeLogs: [] };
+        let n = { ...it, createdBy: user.email, createdByName: user.name || user.email, comments: [], timeLogs: [] };
         if (k === 'projects' && !p.financials) n = { ...n, value: 0, firms: [] };
         n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
         n.timeLogs = mergeEntries([], it.timeLogs, p.logTime, stampLog(user, now));
@@ -207,9 +208,10 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         if (k === 'tasks' && !names(n.assignees).length) n.assignees = [user.name || user.email];   // a new task with nobody on it lands on whoever created it
         n = guardAssign(n, null, noun, user, ctx, now, ev, requested);
         out[k].push(n); byId.set(n.id, n);
+        if (k === 'tasks') for (const a of names(n.assignees)) assigned.add(a);
         ev('created', noun, n, 'created ' + noun + ' “' + str(n.name || n.title, 80) + '”');
       } else if (inScope(R.edit, old, mine, user)) {
-        let n = { ...it, createdBy: old.createdBy };
+        let n = { ...it, createdBy: old.createdBy, createdByName: old.createdByName };
         if (k === 'projects' && !p.financials) n = restoreMoney(old, n);
         n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
         n.timeLogs = mergeEntries(old.timeLogs, it.timeLogs, p.logTime, stampLog(user, now), p.users);
@@ -219,6 +221,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         }
         n = guardAssign(n, old, noun, user, ctx, now, ev, requested);
         out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
+        if (k === 'tasks') for (const a of names(n.assignees)) assigned.add(a);
         describeChange(old, n, noun, ev);
       } else if (inScope(R.view, old, mine, user) && (p.comment || p.logTime)) {   // read-only item: may still comment / log time
         const n = { ...old };
@@ -236,6 +239,13 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
       if (R.delete && inScope(R.edit, old, mine, user)) { out[k] = out[k].filter(x => x.id !== id); ev('deleted', noun, old, 'deleted ' + noun + ' “' + str(old.name || old.title, 80) + '”'); }
       else denied.push(noun + ':' + id);
     }
+  }
+  // Work can be given to anyone, not only the team. Someone new (not on the team, not in People yet) is added to People automatically —
+  // whatever the sender's own rights over the People list.
+  if (assigned.size) {
+    const known = new Set([...((ctx && ctx.users) || []).map(u => lc(u.name)), ...(out.people || []).map(x => lc(x && x.name))]);
+    if (!Array.isArray(out.people)) out.people = [];
+    for (const a of assigned) if (!known.has(lc(a))) { known.add(lc(a)); out.people.push({ id: 'p' + now.replace(/\D/g, '').slice(-9) + Math.random().toString(36).slice(2, 6), name: str(a, 120), phone: '', email: '', role: '', note: 'Added when a task was assigned' }); }
   }
   out.activity = [...out.activity, ...events].slice(-500);
   return { doc: out, events, denied, requested };

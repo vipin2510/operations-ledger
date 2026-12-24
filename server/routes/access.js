@@ -2,7 +2,7 @@
 //   GET  /api/access                  → { users, roles }
 //   POST /api/access { users, roles } → replaces both (validated)
 import { requireGate, loadAccess, saveAccess } from '../gate.js';
-import { cleanRoles } from '../access.js';
+import { cleanRoles, roleRank } from '../access.js';
 import { wouldCycle } from '../report.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET' && req.query && req.query.roster) {
     try {
       const a = await loadAccess();
-      const roster = (a.users || []).filter(u => u.active !== false).map(u => ({ name: u.name, role: u.role }));
+      const roster = (a.users || []).filter(u => u.active !== false).map(u => ({ name: u.name, role: u.role, rank: roleRank(u.role) }));
       return res.status(200).json({ roster });
     } catch (e) { return res.status(500).json({ error: e.message }); }
   }
@@ -23,8 +23,13 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       try {
         const a = await loadAccess();
-        const users = (a.users || []).map(u => ({ email: u.email, name: u.name, role: u.role, active: u.active !== false, reportsTo: u.reportsTo || '' }));
-        return res.status(200).json({ users, roles: a.roles, readOnly: true });
+        // …and only the people at their own level or below (peers and juniors) — not the ones above them.
+        const mine = roleRank(req.user.role);
+        const seen = (a.users || []).filter(u => roleRank(u.role) <= mine || u.email === req.user.email);
+        const ok = new Set(seen.map(u => u.email));
+        const users = seen.map(u => ({ email: u.email, name: u.name, role: u.role, active: u.active !== false, reportsTo: ok.has(u.reportsTo) ? u.reportsTo : '' }));
+        const roles = Object.fromEntries(Object.entries(a.roles || {}).filter(([k]) => roleRank(k) <= mine));
+        return res.status(200).json({ users, roles, readOnly: true });
       } catch (e) { return res.status(500).json({ error: e.message }); }
     }
     return res.status(403).json({ error: 'Only users with the “manage users” right can do this.' });

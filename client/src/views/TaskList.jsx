@@ -84,7 +84,7 @@ export function TaskList({ tasks }) {
     const d = t.due ? formatDueDate(t.due) : null;
     const isDone = t.status === 'done';
     const who = (t.assignees || []).length ? '👤 ' + t.assignees.join(', ') : '';
-    const meta = [who, p && p.name, t.source === 'meeting' && 'from meeting'].filter(Boolean).join(' · ');
+    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, p && p.name, t.source === 'meeting' && 'from meeting'].filter(Boolean).join(' · ');
     const canWa = (t.assignees || []).some(a => personByName(doc.people, a)?.phone);
     return (
       <div key={t.id} className={'task-row ' + (isDone ? 'done ' : '') + (dragOver === t.id ? 'drag-over' : '')} draggable={!isDone}
@@ -122,6 +122,7 @@ export function TaskList({ tasks }) {
     </div>
   ) : null;
 
+  const addToWholeCalendar = () => cal.addMany(tasks.filter(t => t.status !== 'done' && t.due), 'all');
   const addToCalendar = () => {
     cal.addMany(tasks.filter(t => t.status !== 'done' && t.due));
   };
@@ -130,7 +131,8 @@ export function TaskList({ tasks }) {
     <>
       <div className="tl-bar">
         {done.length > 0 && <button className="btn-ghost" onClick={() => setShowDone(s => !s)}>{showDone ? 'Hide completed' : 'Completed (' + done.length + ')'}</button>}
-        <button className="btn-secondary" onClick={addToCalendar}><Icon name="calendar" /> Add to Calendar</button>
+        <button className="btn-secondary" title="Put these on your own Google Calendar" onClick={addToCalendar}><Icon name="calendar" /> Add to my calendar</button>
+        <button className="btn-secondary" title="Put these on everyone's calendar who is on them, and the team calendar" onClick={addToWholeCalendar}><Icon name="calendar" /> Add to whole calendar</button>
       </div>
       <div className="nextsteps-wrap">
         {open.length === 0 && (done.length === 0

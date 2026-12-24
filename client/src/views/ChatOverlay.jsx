@@ -46,7 +46,7 @@ function actionLabel(a) {
 }
 
 // A compact, phone-number-free snapshot of the ledger for the model.
-function buildContext(doc, team, me) {
+function buildContext(doc, team, me, above) {
   return {
     today: today(),
     pipelines: Object.fromEntries(Object.entries(doc.pipelines).map(([k, p]) => [k, { label: p.label }])),
@@ -61,12 +61,13 @@ function buildContext(doc, team, me) {
     meetings: doc.meetings.filter(m => !m.done).slice(0, 20).map(m => ({ title: m.title, datetime: m.datetime, location: m.location })),
     people: doc.people.map(p => ({ name: p.name, role: p.role })),
     me: (me && me.name) || '',
-    team: Array.isArray(team) ? team : [],      // the organisation: the only people a task can be assigned to
+    team: Array.isArray(team) ? team : [],
+    above: Array.isArray(above) ? above : [],      // the organisation: the only people a task can be assigned to
   };
 }
 
 export function ChatOverlay() {
-  const { doc, applyVoiceAction, team, me, refreshTeam } = useLedger();
+  const { doc, applyVoiceAction, team, me, above, refreshTeam } = useLedger();
   useEffect(() => { refreshTeam && refreshTeam(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { closeVoice } = useUI();
 
@@ -86,6 +87,7 @@ export function ChatOverlay() {
   const docRef = useRef(doc);        docRef.current = doc;
   const teamRef = useRef(team);      teamRef.current = team;
   const meRef = useRef(me);          meRef.current = me;
+  const aboveRef = useRef(above);    aboveRef.current = above;
   const applyRef = useRef(applyVoiceAction); applyRef.current = applyVoiceAction;
   const R = useRef({ closing: false, silent: 0, turn: 0, sess: null, rec: null, decay: null, utter: null, speakDone: null });
   const E = useRef({});
@@ -151,7 +153,7 @@ export function ChatOverlay() {
     addMsg('user', text);
     setLive(''); setErr(''); setPhase('thinking');
     try {
-      const res = await api('/api/chat', { method: 'POST', body: { messages: msgsRef.current.slice(-12).map(m => ({ role: m.role, content: m.content })), context: buildContext(docRef.current, teamRef.current, meRef.current) } });
+      const res = await api('/api/chat', { method: 'POST', body: { messages: msgsRef.current.slice(-12).map(m => ({ role: m.role, content: m.content })), context: buildContext(docRef.current, teamRef.current, meRef.current, aboveRef.current) } });
       if (r.closing || turn !== r.turn) return;
       if (!res.ok) throw new Error(voiceApiError(res.status, res.data.error || ('Service error (' + res.status + ').')));
       const reply = String(res.data.reply || '').trim() || 'Done.';

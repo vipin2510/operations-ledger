@@ -220,3 +220,24 @@ describe('nobody can assign above their own role — they raise a request', () =
     expect(same.docsAt).toBe('2026-12-22T01:00:00Z');                  // untouched docs keep their stamp
   });
 });
+
+describe('owner and assignees', () => {
+  it('records who created a task (its owner) and keeps it when someone else edits', () => {
+    const d = base();
+    const r = applyPatch(d, { upsert: { tasks: [{ id: 'to', title: 'Owned', assignees: ['Dev', 'Someone Outside'] }] } }, mgr);
+    const t = r.doc.tasks.find(x => x.id === 'to');
+    expect(t.createdBy).toBe(mgr.email); expect(t.createdByName).toBe('Meera');
+    const r2 = applyPatch(r.doc, { upsert: { tasks: [{ ...t, createdByName: 'Hacker', title: 'Owned 2' }] } }, admin);
+    expect(r2.doc.tasks.find(x => x.id === 'to').createdByName).toBe('Meera');
+  });
+  it('adds someone new who is given work to People — even when the sender cannot edit People', () => {
+    const d = base();
+    const ctx = { users: [{ email: dev.email, name: 'Dev', role: 'developer', active: true }] };
+    const r = applyPatch(d, { upsert: { tasks: [{ id: 'tx', title: 'X', assignees: ['Inti', 'Rakesh Outsider', 'Dev'] }] } }, intern, undefined, ctx);
+    const names = r.doc.people.map(p => p.name);
+    expect(names).toContain('Rakesh Outsider');
+    expect(names.filter(n => n === 'Dev').length).toBe(d.people.filter(x => x.name === 'Dev').length);          // a team member isn't added again
+    const again = applyPatch(r.doc, { upsert: { tasks: [{ id: 'ty', title: 'Y', assignees: ['rakesh outsider'] }] } }, intern, undefined, ctx);
+    expect(again.doc.people.filter(p => p.name.toLowerCase() === 'rakesh outsider')).toHaveLength(1);   // not twice
+  });
+});

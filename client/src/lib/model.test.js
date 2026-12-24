@@ -248,3 +248,12 @@ describe('rankOf', () => {
     expect(rankOf('manager')).toBeLessThan(rankOf('admin'));
   });
 });
+
+describe('addMissingPeople', () => {
+  it('adds only people who are neither on the team nor already in People', async () => {
+    const { addMissingPeople } = await import('./model.js');
+    const d = { people: [{ id: 'p1', name: 'Known Person' }] };
+    addMissingPeople(d, ['Known Person', 'known person', 'Teammate', 'Brand New', 'brand new'], ['Teammate']);
+    expect(d.people.map(p => p.name)).toEqual(['Known Person', 'Brand New']);
+  });
+});

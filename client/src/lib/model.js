@@ -221,6 +221,7 @@ export function normalizeTask(raw, pipelines = DEFAULT_PIPELINES) {
     status: raw.status === 'done' ? 'done' : 'open',
     column: raw.status === 'done' ? 'done' : colOf(raw.column),
     createdBy: raw.createdBy ? str(raw.createdBy) : undefined,
+    createdByName: raw.createdByName ? str(raw.createdByName).slice(0, 120) : undefined,   // the task's owner (who created it)
     comments: Array.isArray(raw.comments) ? raw.comments : undefined,
     timeLogs: Array.isArray(raw.timeLogs) ? raw.timeLogs : undefined,
     source: ['manual', 'project', 'meeting'].includes(raw.source) ? raw.source : 'manual',
@@ -363,6 +364,16 @@ export function nearestTask(tasks, wanted) {
     if (hit > 0 && score > bestScore) { best = t; bestScore = score; }
   }
   return bestScore >= 0.34 ? best : null;
+}
+// Someone given work who isn't on the team and isn't in People yet is added to People (the server does the same, so it holds for everybody).
+export function addMissingPeople(d, names, teamNames = []) {
+  const known = new Set([...teamNames, ...d.people.map(p => p.name)].map(n => String(n || '').trim().toLowerCase()));
+  for (const n of names || []) {
+    const name = String(n || '').trim();
+    if (!name || known.has(name.toLowerCase())) continue;
+    known.add(name.toLowerCase());
+    d.people.push(normalizePerson({ id: newId(), name, note: 'Added when a task was assigned' }));
+  }
 }
 export const nextTaskOrder = tasks => tasks.reduce((m, t) => Math.max(m, Number(t.order) || 0), 0) + 1;
 

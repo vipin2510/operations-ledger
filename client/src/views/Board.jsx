@@ -126,7 +126,7 @@ export function Board() {
                         {who.length > 3 && <span className="kb-av more">+{who.length - 3}</span>}
                         {!who.length && <span className="kb-av none">?</span>}
                       </span>
-                      <span className="kb-who">{who.length ? who[0] : 'Unassigned'}</span>
+                      <span className="kb-who" title={(t.createdByName ? 'Owner: ' + t.createdByName + ' · ' : '') + 'Assigned to: ' + (who.join(', ') || 'nobody')}>{who.length ? who[0] : 'Unassigned'}</span>
                       {d && <span className={'ns-item-due ' + d.status} title={d.full}>{d.text}</span>}
                       <span className="kb-acts" onClick={e => e.stopPropagation()}>
                         <CalendarButton task={t} className="chev kb-act" stop />

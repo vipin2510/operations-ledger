@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -6,7 +6,7 @@ import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { MicButton } from '../components/MicButton.jsx';
 import { isValidISO, newId, today } from '../lib/format.js';
-import { normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
+import { normalizeTask, nextTaskOrder, allPeople, addMissingPeople } from '../lib/model.js';
 import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
@@ -16,9 +16,8 @@ import { can } from '../lib/perms.js';
 
 // Add / edit a task. `follow` pre-fills a follow-up to a completed task or a meeting.
 export function TaskModal({ editId, follow }) {
-  const { doc, commit, notifyTask, me, team, refreshTeam } = useLedger();
+  const { doc, commit, notifyTask, me, team, above, refreshTeam } = useLedger();
   useEffect(() => { refreshTeam && refreshTeam(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const orgPeople = team || [];
   const deleteTask = useDeleteTask();
   const { closeModal } = useUI();
   const toast = useToast();
@@ -26,6 +25,15 @@ export function TaskModal({ editId, follow }) {
   const pre = t || follow || null;
   const titleRef = useAutoFocus();
 
+  // Suggestions: your team (that you may assign to) first, then everyone in People and anyone already named on work. Each is tagged.
+  const options = useMemo(() => {
+    const seen = new Set(); const out = [];
+    const push = (name, tag) => { const k = String(name || '').trim().toLowerCase(); if (!k || seen.has(k) || (above || []).some(a => a.toLowerCase() === k)) return; seen.add(k); out.push({ name: String(name).trim(), tag }); };
+    (team || []).forEach(n => push(n, 'Team'));
+    allPeople(doc).forEach(n => push(n, 'People'));
+    return out;
+  }, [team, above, doc]);
+  const ownerName = t ? (t.createdByName || '') : (me && me.name) || '';
   const [title, setTitle] = useState(t?.title || '');
   const [assignees, setAssignees] = useState(t ? (t.assignees || []) : ((pre?.assignees || []).length ? pre.assignees : (me && me.name ? [me.name] : [])));   // a new task starts on you (remove or add people as needed)
   const [priority, setPriority] = useState(pre?.priority || 'normal');
@@ -45,16 +53,18 @@ export function TaskModal({ editId, follow }) {
         Object.assign(d.tasks.find(x => x.id === t.id), {
           title: ttl, assignees: who, priority, due: dueISO, projectId: projectId || null, pipeline: proj ? proj.pipeline : t.pipeline,
         });
+        addMissingPeople(d, who, team);
       });
       if (changed) notifyTask({ ...t, title: ttl, assignees: who, priority, due: dueISO });
     } else {
       const nt = normalizeTask({
         id: newId(), title: ttl, assignees: who, priority, order: nextTaskOrder(doc.tasks), due: dueISO,
         projectId: projectId || null, pipeline: proj ? proj.pipeline : null,
-        column: follow && follow.column, source: (follow && follow.meetingId) ? 'meeting' : 'manual', createdAt: today(),
+        column: follow && follow.column, createdByName: me && me.name, source: (follow && follow.meetingId) ? 'meeting' : 'manual', createdAt: today(),
       }, doc.pipelines);
       commit(d => {
         d.tasks.push(nt);
+        addMissingPeople(d, who, team);
         if (follow && follow.meetingId) {
           const m = d.meetings.find(x => x.id === follow.meetingId);
           if (m) m.taskIds = [...new Set([...(m.taskIds || []), nt.id])];
@@ -79,9 +89,10 @@ export function TaskModal({ editId, follow }) {
           <div className="label-row"><label className="field-label" htmlFor="tk_title">Task *</label><MicButton value={title} onText={setTitle} /></div>
           <input ref={titleRef} className="field-input" id="tk_title" value={title} maxLength={300} placeholder="What needs doing next" onChange={e => setTitle(e.target.value)} />
         </div>
+        {ownerName && <div className="tk-owner">Owner: <b>{ownerName}</b> <span style={{ color: 'var(--ink-4)' }}>— who created it. Assignees (below) are who it's given to; there can be several.</span></div>}
         <div>
           <label className="field-label" htmlFor="tk_assignees">Assigned to</label>
-          <PeoplePicker id="tk_assignees" value={assignees} onChange={setAssignees} options={orgPeople} strict={orgPeople.length > 0} placeholder={orgPeople.length ? 'Pick someone from your organisation…' : 'Type a name to search…'} />
+          <PeoplePicker id="tk_assignees" value={assignees} onChange={setAssignees} options={options} blocked={above || []} newLabel="as a new person (saved to People)" placeholder="Type a name — team or anyone else…" />
         </div>
         <div className="field-row">
           <div>
@@ -102,7 +113,7 @@ export function TaskModal({ editId, follow }) {
       </div>
       <div className="modal-foot">
         {t && can(me).deleteTask(t) && <button className="btn-danger" style={{ marginRight: 'auto' }} onClick={async () => { if (await deleteTask(t)) closeModal(); }}><Icon name="trash" /> Delete</button>}
-        {t && <CalendarButton className="btn-ghost" label="Add to calendar" task={{ ...t, title: title.trim() || t.title, assignees, due: isValidISO(due) ? due : '' }} />}
+        {t && <CalendarButton className="btn-ghost" label task={{ ...t, title: title.trim() || t.title, assignees, due: isValidISO(due) ? due : '' }} />}
         <button className="btn-ghost" onClick={closeModal}>Cancel</button>
         <button className="btn-primary" onClick={save}>{t ? 'Save' : 'Add'}</button>
       </div>

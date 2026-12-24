@@ -7,7 +7,7 @@ import { today, newId, isValidISO } from '../lib/format.js';
 import { calendarError } from '../lib/calendarError.js';
 import {
   emptyDoc, normalizeDoc, normalizeProject, isPipeline,
-  personByName, nearestTask, normalizeTask, nextTaskOrder, normalizeMeeting,
+  personByName, nearestTask, addMissingPeople, normalizeTask, nextTaskOrder, normalizeMeeting,
 } from '../lib/model.js';
 import { visiblePipelineKeys, can, rankOf } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
@@ -75,7 +75,10 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   const [roster, setTeam] = useState([]);   // the people in this organisation (Team & Roles): { name, role }
   const [me, setMe] = useState(initialMe);   // who is signed in + their rights (null until the server answers)
   // The only people work can be assigned to: members of the organisation who don't rank above you (an intern can't put a manager on a task).
-  const team = useMemo(() => roster.filter(x => !me || rankOf(x.role) <= rankOf(me.role) || (me.name && x.name.toLowerCase() === me.name.toLowerCase())).map(x => x.name), [roster, me]);
+  const isAbove = x => !!me && rankOf(x.role) > rankOf(me.role) && !(me.name && x.name.toLowerCase() === me.name.toLowerCase());
+  const team = useMemo(() => roster.filter(x => !isAbove(x)).map(x => x.name), [roster, me]);          // eslint-disable-line react-hooks/exhaustive-deps
+  const rosterNames = useMemo(() => roster.map(x => x.name), [roster]);
+  const above = useMemo(() => roster.filter(isAbove).map(x => x.name), [roster, me]);                    // eslint-disable-line react-hooks/exhaustive-deps
   const saveTimer = useRef(null);     // debounced cloud save pending
   const blockers = useRef(false);     // set by UI when an editor is open (no background reloads)
 
@@ -180,11 +183,11 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     api('/api/notify', { method: 'POST', body: { type: 'task_assigned', task } }).catch(() => {});
   }, []);
 
-  const calendarAdd = useCallback(async events => {
+  const calendarAdd = useCallback(async (events, scope = 'me') => {
     if (!events.length) { toast('Nothing to add.'); return false; }
     toast('Adding to Google Calendar…', null, 2000);
     try {
-      const r = await api('/api/calendar', { method: 'POST', body: { events } });
+      const r = await api('/api/calendar', { method: 'POST', body: { events, scope } });
       if (!r.ok) throw new Error(r.data.error || ('Calendar error (' + r.status + ').'));
       const bad = r.data.failed || [];
       if (bad.length) toast((r.data.created ? 'Added ' + r.data.created + ', but ' : '') + bad.length + ' failed. ' + calendarError(bad[0].error), 'error', 9000);
@@ -273,7 +276,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       commit(x => {
         const t = x.tasks.find(q => q.id === hit.id); if (!t) return;
         if (action.newTitle && String(action.newTitle).trim()) t.title = String(action.newTitle).trim().slice(0, 200);
-        if (action.assignee && String(action.assignee).trim()) t.assignees = [String(action.assignee).trim()];
+        if (action.assignee && String(action.assignee).trim()) { t.assignees = [String(action.assignee).trim()]; addMissingPeople(x, t.assignees, rosterNames); }
         if (due) t.due = due;
         if (['high', 'normal', 'low'].includes(action.priority)) t.priority = action.priority;
         if (linked) { t.projectId = linked.id; t.pipeline = linked.pipeline; t.source = 'project'; }
@@ -285,13 +288,14 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     if (action.action === 'add_task') {
       const linked = action.targetProject ? findProject(action.targetProject) : null;
       const t = normalizeTask({
-        title: action.title || action.name || transcript, assignee: action.assignee || (me && me.name) || '',
+        title: action.title || action.name || transcript, createdByName: me && me.name,
+        assignees: [action.assignee, ...(Array.isArray(action.attendees) ? action.attendees : [])].filter(Boolean).length ? [action.assignee, ...(Array.isArray(action.attendees) ? action.attendees : [])].filter(Boolean) : ((me && me.name) ? [me.name] : []),
         due: action.due || '', priority: action.priority || 'normal', source: linked ? 'project' : 'manual',
         projectId: linked ? linked.id : null, pipeline: linked ? linked.pipeline : null,
         order: nextTaskOrder(d.tasks),
       }, d.pipelines);
       if (!t) { toast('Couldn’t add that task — it needs a title.', 'error', 6000); return; }
-      commit(x => { x.tasks.push(t); });
+      commit(x => { x.tasks.push(t); addMissingPeople(x, t.assignees, rosterNames); });
       toast('Task added: ' + t.title + (linked ? ' (' + linked.name + ')' : ''), 'success', 5000);
       return;
     }
@@ -310,12 +314,12 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       return;
     }
     toast(action.summary || 'Done.');
-  }, [commit, toast, view, me]);
+  }, [commit, toast, view, me, roster]);
 
   const value = useMemo(() => ({
-    doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me, team, refreshTeam,
+    doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me, team, above, refreshTeam,
     whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction,
-  }), [doc, commit, view, docId, openDoc, expandedId, sync, me, team, refreshTeam, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
+  }), [doc, commit, view, docId, openDoc, expandedId, sync, me, team, above, refreshTeam, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
 
   return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
 }

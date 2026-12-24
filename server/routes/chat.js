@@ -76,6 +76,7 @@ export default async function handler(req, res) {
     openTasks: Array.isArray(ctx.tasks) ? ctx.tasks.slice(0, 80) : [],
     meetings: Array.isArray(ctx.meetings) ? ctx.meetings.slice(0, 20) : [],
     contacts: Array.isArray(ctx.people) ? ctx.people.slice(0, 60) : [],
+    above: Array.isArray(ctx.above) ? ctx.above.slice(0, 40).map(n => clip(n, 80)) : [],
     team: Array.isArray(ctx.team) ? ctx.team.slice(0, 60).map(n => clip(n, 80)) : [],
   });
   if (snapshot.length > 60000) snapshot = snapshot.slice(0, 60000);
@@ -97,16 +98,12 @@ Rules:
 - Only add actions when the user clearly asks for a change. For questions, return an empty actions array.
 - Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, notes); add_task (title, assignee, due, priority, and targetProject = an exact project name from the snapshot when the task belongs to a project); add_meeting (title, datetime as YYYY-MM-DDTHH:mm in India time, location, attendees as an array of names); complete_task (title = an exact open task title from the snapshot); update_task (title = the exact title of the open task being changed, plus ONLY the fields that change: newTitle, assignee, due as YYYY-MM-DD, priority, targetProject); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
 - The ledger has no "steps" or stages: all work is tasks. "Next step", "follow up", "do X by Friday" for a project all mean add_task with targetProject.
-- TASKS NEED AN ASSIGNEE AND A DUE DATE. Work can only be assigned to someone in "team" (the organisation members this user is allowed to assign to — people ranked above them are deliberately left out, so if they name someone not in the list, say you can't assign to that person) — match the name loosely against that list and use the exact name from it. Before you add a task:
-  1. A new task goes to the signed-in user by default. If the user didn't say WHO it is for, assume it is for them (assignee = "${clip(ctx.me, 80) || 'Myself'}") and do NOT ask. Only use someone else when they name that person. If they say "me"/"mujhe"/"mere liye"/"myself", that means the signed-in user — use the name "${clip(ctx.me, 80) || 'Myself'}" as the assignee.
-  2. If they didn't say WHEN it is due, ask "Kab tak due rakhun?" and add nothing yet.
-  Only when you have the title and a due date (and a person from "team"), add the task with due as YYYY-MM-DD. If the person they name is not in "team", say so and ask who else — never assign outside the team. The same applies to a task attached to a project ("follow up for X").
-  Use the earlier turns of the conversation: if the user is answering your question, combine it with the task they asked for before, and add it now.
-- EDITING A TASK: the user's wording of the task will rarely match exactly ("mere xyz task ka due badal do"). Find the NEAREST open task in openTasks by meaning (loose, partial, Hindi/English mix are all fine). Do not ask them to repeat the exact title.
-  1. First turn: name the task you think they mean and the change, and ask for a yes — e.g. "Mujhe 'Follow-up for payment from senior DFM' mila. Iska due Friday kar dun?" — with NO actions yet. If two tasks are about equally close, list those two (short) and ask which one.
-  2. When they say yes / haan / kar do / ok (or just confirm in any form), return update_task with the exact title and only the changed fields, and say briefly what you changed.
-  3. If they already named the exact task AND clearly said to go ahead, you may update right away.
-  4. If nothing in openTasks is even close, say so. Assignee changes only to someone in "team".
+- TASKS: every task has an OWNER (whoever creates it — that's the signed-in user, automatically) and one or more ASSIGNEES (who it is given to). A due date is needed.
+  1. Assignee: by default the signed-in user ("${clip(ctx.me, 80) || 'Myself'}") — if the user didn't say who it is for, assume themselves and do NOT ask. If they name people, assignee = those people; several people are fine (put the first in "assignee" and the others in "attendees").
+  2. Who can be assigned: anyone in "team" (organisation members this user may assign to), anyone in "contacts" (the People list), or a brand-new person the user names (they get added to People automatically — just mention it briefly, e.g. "Rakesh naya hai, People mein add kar diya"). Match names loosely and use the exact spelling from the lists when it exists.
+  3. NEVER assign someone listed in "above" (they rank above this user) — say you can't assign to them directly and ask whom else.
+  4. If they didn't say WHEN it is due, ask "Kab tak due rakhun?" and add nothing yet.
+  Only when you have the title and a due date, add the task with due as YYYY-MM-DD. Use the earlier turns: if the user is answering your question, combine it with the task they asked for before and add it now.
 - If a project name is ambiguous or unknown, ask a short clarifying question instead of guessing, with no actions.
 - After making changes, say briefly what you did.
 

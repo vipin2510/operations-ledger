@@ -2301,3 +2301,12 @@ kbd { font-family: var(--mono); font-size: 12px; background: var(--card); border
 .tm-foot { margin-top: 12px; font-size: 12.5px; color: var(--ink-4); max-width: 980px; }
 .tm-foot code { font-family: var(--mono); font-size: 12px; background: var(--paper-2); padding: 1px 6px; border-radius: 6px; }
 @media (max-width: 700px) { .tm-detail { grid-template-columns: 1fr; padding-left: 18px; } .tm-sel { width: 100%; } .tm-row { gap: 10px; } }
+
+.pp-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pp-tag { flex: none; font-family: var(--mono); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--paper-2); color: var(--ink-3); border: 1px solid var(--line); }
+.pp-tag-team { background: var(--forest-soft); color: var(--forest); border-color: transparent; }
+.tk-owner { font-size: 12.5px; color: var(--ink-3); padding: 7px 10px; background: var(--paper-2); border-radius: 8px; }
+.tk-owner b { color: var(--ink); }
+.cal-all-tag { font-family: var(--mono); font-size: 8.5px; letter-spacing: .06em; text-transform: uppercase; margin-left: 2px; }
+.kb-act.cal-all, .chev.cal-all { width: auto; padding: 0 5px; }
+.btn-ghost.cal-me, .btn-ghost.cal-all { white-space: nowrap; }
