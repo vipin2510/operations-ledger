@@ -8,7 +8,7 @@ const users = [
   { email: 'none@x.com', name: 'NoCal', active: true },
 ];
 let connected = new Set();
-vi.mock('./connectors.js', () => ({ connectedEmails: async () => connected, googleAccessToken: async e => 'tok-' + e }));
+vi.mock('./connectors.js', () => ({ connectedEmails: async () => connected, googleAccessToken: async e => { if (!connected.has(e)) throw new Error('not connected'); return 'tok-' + e; } }));
 vi.mock('./gate.js', () => ({
   requireGate: async (req) => { req.user = req.user || { perms: { users: true } }; return true; },
   loadAccess: async () => ({ users }),
@@ -98,6 +98,50 @@ describe('calendar route', () => {
     users.pop();
     expect(r.code).toBe(200);
     expect(calls.map(calOf).sort()).toEqual(['cal-arad', 'team@x.com', 'vipin@x.com']);      // not Boss (ranks above), not someone who isn't a user
+  });
+  describe('clearing your own calendar for a date range', () => {
+    const items = n => Array.from({ length: n }, (_, i) => ({ id: 'ev' + i, summary: 'Event ' + i, status: 'confirmed', start: { dateTime: '2026-12-2' + (i % 9) + 'T10:00:00+05:30' } }));
+    const run = async (body, user = { email: 'vipin@x.com', perms: {} }) => { const r = res(); await handler({ method: 'POST', user, body: { action: 'clear', ...body } }, r); return r; };
+    let deletes, listUrls;
+    const mockGoogle = n => {
+      deletes = []; listUrls = []; connected = new Set(['vipin@x.com']);
+      globalThis.fetch = vi.fn(async (url, opts) => {
+        const u = String(url);
+        if (opts && opts.method === 'DELETE') { deletes.push(decodeURIComponent(u.split('/events/')[1].split('?')[0])); return { ok: true, status: 204, json: async () => ({}) }; }
+        listUrls.push(u);
+        return { ok: true, status: 200, json: async () => ({ items: items(n) }) };
+      });
+    };
+    it('previews first: how many events, and a few titles — and deletes nothing', async () => {
+      connected = new Set(['vipin@x.com']); mockGoogle(3);
+      const r = await run({ from: '2026-12-01', to: '2026-12-31' });
+      expect(r.code).toBe(200); expect(r.body.count).toBe(3); expect(r.body.sample[0].summary).toBe('Event 0'); expect(deletes).toEqual([]);
+      const q = new URL(listUrls[0]).searchParams;
+      expect(q.get('timeMin')).toBe('2026-12-01T00:00:00+05:30'); expect(q.get('timeMax')).toBe('2027-01-01T00:00:00+05:30');   // the whole of the last day is included
+      expect(listUrls[0]).toContain('/calendars/primary/events');          // always the caller's own primary calendar
+    });
+    it('deletes every event in the range when the count matches the preview', async () => {
+      mockGoogle(3);
+      const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 3 });
+      expect(r.code).toBe(200); expect(r.body.deleted).toBe(3); expect(r.body.failed).toBe(0); expect(deletes.sort()).toEqual(['ev0', 'ev1', 'ev2']);
+    });
+    it('deletes nothing if the calendar changed since the preview', async () => {
+      mockGoogle(4);
+      const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 3 });
+      expect(r.code).toBe(409); expect(deletes).toEqual([]);
+    });
+    it('refuses a missing, backwards or over-long range, too many events, and someone who has not connected', async () => {
+      mockGoogle(1);
+      expect((await run({ from: '', to: '2026-12-31' })).code).toBe(400);
+      expect((await run({ from: '2026-12-31', to: '2026-12-01' })).code).toBe(400);
+      expect((await run({ from: '2025-01-01', to: '2026-12-31', confirm: true, expect: 1 })).code).toBe(400);
+      mockGoogle(501);
+      expect((await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 501 })).code).toBe(400);
+      expect(deletes).toEqual([]);
+      connected = new Set();
+      const r = await run({ from: '2026-12-01', to: '2026-12-31' }, { email: 'aradhana@x.com', perms: {} });
+      expect(r.code).toBe(400);
+    });
   });
   it('tests a calendar for admins only', async () => {
     let r = res(); await handler({ method: 'GET', query: { test: 'cal-arad' } }, r); expect(r.body).toEqual({ ok: true, calendar: 'Cal' });

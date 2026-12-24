@@ -120,6 +120,57 @@ export async function addEvents(events, users, { defaultId = '', sa = null, raw 
 
 export const readServiceAccount = readSA;
 
+// ── Clear the caller's own Google Calendar for a date range ──────────────────────────────────────────────────────
+// Deletes EVERYTHING on their primary calendar between two dates (not only what this app added) — so it is guarded:
+// only their own connected calendar, a required range of at most a year, a preview first, and the delete must name the
+// exact count it previewed (if the calendar changed in between, nothing is deleted).
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_CLEAR = 500;
+const dayAfter = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+
+export async function clearCalendar(req, res, body) {
+  const from = String(body.from || ''), to = String(body.to || '');
+  const ok = d => DATE_RE.test(d) && !isNaN(new Date(d + 'T00:00:00Z').getTime()) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
+  if (!ok(from) || !ok(to)) return res.status(400).json({ error: 'Choose a valid From and To date.' });
+  if (from > to) return res.status(400).json({ error: '“From” must not be after “To”.' });
+  if ((new Date(to + 'T00:00:00Z') - new Date(from + 'T00:00:00Z')) / 864e5 > 366) return res.status(400).json({ error: 'That range is too long — clear at most one year at a time.' });
+  let token;
+  try { token = await googleAccessToken(req.user.email); } catch (e) { return res.status(400).json({ error: /not connected/.test(e.message) ? 'Connect your Google Calendar first (Connectors).' : e.message }); }
+
+  const base = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+  const auth = { Authorization: 'Bearer ' + token };
+  const q = new URLSearchParams({ singleEvents: 'true', showDeleted: 'false', maxResults: '250', timeMin: from + 'T00:00:00+05:30', timeMax: dayAfter(to) + 'T00:00:00+05:30' });
+  const events = [];
+  let page = '';
+  do {
+    if (page) q.set('pageToken', page); else q.delete('pageToken');
+    const r = await fetch(base + '?' + q.toString(), { headers: auth });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return res.status(502).json({ error: (d.error && d.error.message) || ('Calendar API ' + r.status) });
+    for (const it of d.items || []) if (it.id && it.status !== 'cancelled') events.push({ id: it.id, summary: it.summary || '(no title)', start: (it.start && (it.start.dateTime || it.start.date)) || '' });
+    page = d.nextPageToken || '';
+  } while (page && events.length <= MAX_CLEAR);
+
+  if (!body.confirm) {
+    return res.status(200).json({ ok: true, preview: true, count: events.length, tooMany: events.length > MAX_CLEAR, sample: events.slice(0, 8).map(e => ({ summary: e.summary, start: e.start })) });
+  }
+  if (events.length > MAX_CLEAR) return res.status(400).json({ error: 'More than ' + MAX_CLEAR + ' events — choose a shorter range.' });
+  if (Number(body.expect) !== events.length) return res.status(409).json({ error: 'Your calendar changed since the preview (' + events.length + ' events now). Preview again before deleting.', count: events.length });
+
+  let deleted = 0; const failed = [];
+  const queue = events.slice();
+  await Promise.all(Array.from({ length: 5 }, async () => {
+    for (let e = queue.shift(); e; e = queue.shift()) {
+      try {
+        const r = await fetch(base + '/' + encodeURIComponent(e.id) + '?sendUpdates=none', { method: 'DELETE', headers: auth });
+        if (r.ok || r.status === 404 || r.status === 410) deleted++;
+        else { const d = await r.json().catch(() => ({})); failed.push((d.error && d.error.message) || ('Calendar API ' + r.status)); }
+      } catch (err) { failed.push(err.message); }
+    }
+  }));
+  return res.status(200).json({ ok: true, deleted, failed: failed.length, error: failed[0] || undefined });
+}
+
 export default async function handler(req, res) {
   if (!(await requireGate(req, res))) return;
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT;
@@ -146,6 +197,7 @@ export default async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { return res.status(400).json({ error: 'Invalid JSON.' }); } }
+  if (body && body.action === 'clear') { try { return await clearCalendar(req, res, body); } catch (e) { return res.status(502).json({ error: e.message }); } }
   const events = Array.isArray(body && body.events) ? body.events : (body && body.event ? [body.event] : null);
   if (!events || !events.length) return res.status(400).json({ error: 'Expected { events: [...] }.' });
   if (events.length > 50) return res.status(413).json({ error: 'Too many events (max 50).' });
