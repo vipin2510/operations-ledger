@@ -134,10 +134,10 @@ describe('calendar route', () => {
       mockGoogle(60); process.env.CLEAR_BUDGET_MS = '0';
       try {
         const r = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, expect: 60 });
-        expect(r.code).toBe(200); expect(r.body.deleted).toBe(25); expect(r.body.remaining).toBe(35); expect(r.body.more).toBe(true);
+        expect(r.code).toBe(200); expect(r.body.deleted).toBe(10); expect(r.body.remaining).toBe(50); expect(r.body.more).toBe(true);
         const r2 = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, resume: true });      // no exact-count check when carrying on
-        expect(r2.code).toBe(200); expect(r2.body.deleted).toBe(25);
-        process.env.CLEAR_BUDGET_MS = '40000';
+        expect(r2.code).toBe(200); expect(r2.body.deleted).toBe(10);
+        process.env.CLEAR_BUDGET_MS = '60000';
         const r3 = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, resume: true });
         expect(r3.body.remaining).toBe(0); expect(r3.body.more).toBe(false);
       } finally { delete process.env.CLEAR_BUDGET_MS; }

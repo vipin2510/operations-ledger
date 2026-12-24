@@ -45,9 +45,12 @@ function ClearCalendarModal({ account, connected, onClose }) {
     setBusy(true); setProgress(0);
     // A big range is deleted in rounds: the server does what fits in ~40 s and says how many are left; we keep asking until none are.
     let deleted = 0, failed = 0, firstErr = '', r = null, stuck = 0;
-    for (let round = 0; round < 500; round++) {
-      r = await api('/api/calendar', { method: 'POST', body: { action: 'clear', from: prev.from, to: prev.to, target: prev.target, confirm: true, ...(round === 0 ? { expect: prev.count } : { resume: true }) } });
-      if (!r.ok) break;
+    let sentFirst = false, hiccups = 0;
+    for (let round = 0; round < 3000; round++) {
+      r = await api('/api/calendar', { method: 'POST', body: { action: 'clear', from: prev.from, to: prev.to, target: prev.target, confirm: true, ...(sentFirst ? { resume: true } : { expect: prev.count }) } });
+      sentFirst = true;                            // even a round that timed out may have deleted some — never send the exact-count check twice
+      if (!r.ok) { if ((!r.status || r.status >= 500) && hiccups++ < 8) continue; break; }   // a slow round (proxy timeout) is just tried again
+      hiccups = 0;
       deleted += r.data.deleted; failed += r.data.failed; firstErr = firstErr || r.data.error || '';
       setProgress(deleted);
       if (!r.data.more) break;

@@ -126,8 +126,8 @@ export const readServiceAccount = readSA;
 // exact count it previewed (if the calendar changed in between, nothing is deleted).
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LIST_CAP = 20000;                                               // most events looked at in one request (safety)
-const BATCH = 25;                                                      // deleted 25 at a time (5 in parallel), checking the clock between batches
-const budgetMs = () => Number(process.env.CLEAR_BUDGET_MS ?? 40000);   // stay well under the proxy's 60 s: the client simply asks again for the rest
+const BATCH = 10;                                                      // deleted 10 at a time (5 in parallel), checking the clock between batches
+const budgetMs = () => Number(process.env.CLEAR_BUDGET_MS ?? 15000);   // a round must end well inside the proxy's 60 s even when Google is slow: the client simply asks again
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const dayAfter = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
@@ -172,10 +172,11 @@ export async function clearCalendar(req, res, body) {
 
   // Large ranges are done in rounds: delete for up to ~40 s, then say how many are left; the client asks again (resume) until none are.
   let deleted = 0; const failed = [];
-  const deadline = Date.now() + budgetMs();
+  const started = Date.now();
+  const deadline = started + budgetMs();
   const kill = async e => {
     for (let tryNo = 0; tryNo < 4; tryNo++) {
-      const r = await fetch(base + '/' + encodeURIComponent(e.id) + '?sendUpdates=none', { method: 'DELETE', headers: auth });
+      const r = await fetch(base + '/' + encodeURIComponent(e.id) + '?sendUpdates=none', { method: 'DELETE', headers: auth, signal: AbortSignal.timeout(15000) });
       if (r.ok || r.status === 404 || r.status === 410) return null;
       const d = await r.json().catch(() => ({}));
       const msg = (d.error && d.error.message) || ('Calendar API ' + r.status);
@@ -197,7 +198,7 @@ export async function clearCalendar(req, res, body) {
     }));
   }
   const remaining = queue.length;
-  if (who !== req.user.email) console.log('[calendar] ' + req.user.email + ' cleared ' + deleted + ' event(s) of ' + who + ' between ' + from + ' and ' + to);
+  console.log('[calendar] ' + req.user.email + ' cleared ' + deleted + ' event(s) of ' + who + ' between ' + from + ' and ' + to + ' — failed ' + failed.length + ', left ' + remaining + ', ' + (Date.now() - started) + ' ms' + (failed[0] ? ', first error: ' + failed[0] : ''));
   return res.status(200).json({ ok: true, deleted, failed: failed.length, remaining, more: remaining > 0 || events.length >= LIST_CAP, error: failed[0] || undefined });
 }
 
