@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
 import { today, newId, isValidISO } from '../lib/format.js';
+import { calendarError } from '../lib/calendarError.js';
 import {
   emptyDoc, normalizeDoc, normalizeProject, isPipeline,
   personByName, normalizeTask, nextTaskOrder, normalizeMeeting,
@@ -99,6 +100,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
         const cal = r.ok ? r.data.calendar : null;
         if (cal && cal.added && cal.added.length) toast('Added to ' + cal.added.join(', ') + '’s Google Calendar.', 'success', 5000);
         else if (cal && cal.unreached && cal.unreached.length) toast(cal.unreached.join(', ') + (cal.unreached.length > 1 ? ' haven’t' : ' hasn’t') + ' connected Google Calendar, so it wasn’t added there. (Connectors → Connect Google Calendar)', null, 7000);
+        else if (cal && cal.failed && cal.failed.length) toast(calendarError(cal.failed[0].error), 'error', 9000);
         const asked = r.ok && Array.isArray(r.data.requested) ? r.data.requested : [];
         if (asked.length) {      // someone ranked above you can't be put on your work — the server turned it into a request
           toast('Request raised for ' + [...new Set(asked.map(x => x.name))].join(', ') + ' — they rank above you, so they (or someone senior) must approve.', null, 8000);
@@ -180,7 +182,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       const r = await api('/api/calendar', { method: 'POST', body: { events } });
       if (!r.ok) throw new Error(r.data.error || ('Calendar error (' + r.status + ').'));
       const bad = r.data.failed || [];
-      if (bad.length) toast('Added ' + r.data.created + ', but ' + bad.length + ' failed: ' + bad[0].error + ' (' + bad[0].calendar + ')', 'error', 9000);
+      if (bad.length) toast((r.data.created ? 'Added ' + r.data.created + ', but ' : '') + bad.length + ' failed. ' + calendarError(bad[0].error), 'error', 9000);
       else toast('Added ' + (r.data.created || events.length) + ' to Google Calendar.', 'success', 5000);
     } catch (e) { toast(e.message, 'error', 7000); }
   }, [toast]);

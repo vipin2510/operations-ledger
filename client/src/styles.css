@@ -2235,3 +2235,12 @@ kbd { font-family: var(--mono); font-size: 12px; background: var(--card); border
 .kb-move .kb-del:hover, .kb-dump-row .kb-del:hover, .step-row .chev:hover { color: var(--red); }
 .kb-dump-row .kb-del { margin-left: 4px; }
 .kb-del svg { width: 14px; height: 14px; }
+
+/* Keep the last row / card clear of the round "+" button in the corner. */
+.tl-scroll, .kb-page, .rp { padding-bottom: 88px; }
+@media (min-width: 969px) { main.view-board .kb-cards { padding-bottom: 76px; } }
+.kb-move .chev svg { width: 14px; height: 14px; }
+
+/* Task rows in list view: any number of action buttons stay on one line, to the right. */
+.task-row { grid-template-columns: 20px 26px minmax(0, 1fr) max-content; grid-auto-flow: column; grid-auto-columns: max-content; gap: 8px; }
+@media (max-width: 700px) { .task-row { padding-left: 12px; padding-right: 12px; } }

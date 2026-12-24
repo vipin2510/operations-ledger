@@ -49,7 +49,7 @@ export function PrefsProvider({ children }) {
     api('/api/prefs').then(r => {
       if (dead) return;
       const server = r.ok && r.data && typeof r.data === 'object' ? r.data : {};
-      const old = legacy(email);
+      const old = { ...legacy(email), ...readCache(email) };      // older versions' values, and anything this browser has that the server never got
       const moved = Object.fromEntries(Object.entries(old).filter(([k]) => !(k in server)));
       const merged = { ...moved, ...server };
       setPrefs(merged); writeCache(email, merged); setReady(true);

@@ -11,6 +11,7 @@ import { BOARD_COLUMNS, taskColumn, nextTaskOrder } from '../lib/model.js';
 import { can } from '../lib/perms.js';
 import { TaskList } from './TaskList.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
+import { useTaskCalendar } from '../lib/useTaskCalendar.js';
 
 const PRIO = { high: 'High', normal: 'Normal', low: 'Low' };
 const lc = s => String(s || '').trim().toLowerCase();
@@ -26,6 +27,7 @@ export function Board() {
   const [owner, setOwner] = useState('all');       // all | me | <name>
   const [dumpOpen, setDumpOpen] = useState(false);
   const deleteTask = useDeleteTask();
+  const addTaskToCalendar = useTaskCalendar();
   const { prefs, setPref } = usePrefs();            // saved per person on the server
   const mode = prefs.taskView === 'list' ? 'list' : 'board';
   const setMode = m => setPref({ taskView: m });
@@ -131,6 +133,7 @@ export function Board() {
                       <div className="kb-move" onClick={e => e.stopPropagation()}>
                         <button className="chev" title="Move left" disabled={i === 0} onClick={() => move(t, BOARD_COLUMNS[i - 1].id)}>‹</button>
                         <button className="chev" title="Move right" disabled={i === BOARD_COLUMNS.length - 1} onClick={() => move(t, BOARD_COLUMNS[i + 1].id)}>›</button>
+                        <button className="chev" title="Add to Google Calendar" aria-label="Add to calendar" onClick={() => addTaskToCalendar(t)}><Icon name="calendar" /></button>
                         <button className="chev kb-tick" title="Done — dump it" aria-label="Mark done" onClick={() => move(t, 'done')}>✓</button>
                         {c.deleteTask(t) && <button className="chev kb-del" title="Delete this task" aria-label="Delete task" onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
                       </div>
