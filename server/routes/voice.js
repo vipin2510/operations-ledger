@@ -173,7 +173,7 @@ Guidance:
    Structured tool call. Default provider = OpenAI (same key as Whisper,
    so one OPENAI_API_KEY runs the whole stack). Set LLM_PROVIDER=anthropic
    + ANTHROPIC_API_KEY to use Claude, or LLM_PROVIDER=gemini + GEMINI_API_KEY
-   (optional GEMINI_LLM_MODEL, default gemini-2.5-flash) to use Google Gemini. */
+   (optional GEMINI_LLM_MODEL, default gemini-3.5-flash) to use Google Gemini. */
 export async function callLLM(system, userText, tool) {
   const provider = (process.env.LLM_PROVIDER || 'openai').toLowerCase();
   if (provider === 'anthropic') return callClaude(system, userText, tool);
@@ -202,7 +202,7 @@ export function toGeminiSchema(node) {
 async function callGemini(system, userText, tool) {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY is not set on the server.');
-  const model = process.env.GEMINI_LLM_MODEL || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_LLM_MODEL || 'gemini-3.5-flash';
   const turns = Array.isArray(userText) ? userText : [{ role: 'user', content: userText }];
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',

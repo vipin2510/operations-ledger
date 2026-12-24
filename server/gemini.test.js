@@ -25,7 +25,7 @@ describe('Gemini provider', () => {
     });
     const out = await callLLM('SYS', [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }, { role: 'user', content: 'add task' }], TOOL);
     expect(out).toEqual({ reply: 'Done', actions: [] });
-    expect(seen.url).toContain('/models/gemini-2.5-flash:generateContent');
+    expect(seen.url).toContain('/models/gemini-3.5-flash:generateContent');
     expect(seen.url).not.toContain('test-key');                      // never in the URL
     expect(seen.headers['x-goog-api-key']).toBe('test-key');
     expect(seen.body.systemInstruction.parts[0].text).toBe('SYS');
