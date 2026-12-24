@@ -78,7 +78,7 @@ export function TaskModal({ editId, follow }) {
 
   return (
     <Modal onClose={closeModal}>
-      <ModalHead eyebrow={t ? 'Edit task' : (follow ? 'Follow-up task' : 'New task')} title={t ? 'Edit Task' : 'Add Task'} onClose={closeModal} />
+      <ModalHead eyebrow={t ? 'Edit task' : (follow && (follow.title || follow.meetingId) ? 'Follow-up task' : 'New task')} title={t ? 'Edit Task' : 'Add Task'} onClose={closeModal} />
       <div className="modal-body" onKeyDown={enterToSave(save)}>
         {follow && !t && follow.title && (
           <div style={{ fontSize: 11, color: 'var(--ink-3)', background: 'var(--paper-2)', padding: '7px 10px', borderRadius: 2 }}>
@@ -89,7 +89,7 @@ export function TaskModal({ editId, follow }) {
           <div className="label-row"><label className="field-label" htmlFor="tk_title">Task *</label><MicButton value={title} onText={setTitle} /></div>
           <input ref={titleRef} className="field-input" id="tk_title" value={title} maxLength={300} placeholder="What needs doing next" onChange={e => setTitle(e.target.value)} />
         </div>
-        {ownerName && <div className="tk-owner">Owner: <b>{ownerName}</b> <span style={{ color: 'var(--ink-4)' }}>— who created it. Assignees (below) are who it's given to; there can be several.</span></div>}
+        {ownerName && <div className="tk-owner">Owner: <b>{ownerName}</b>{!t && me && me.viewAs ? ' (your login — you are only viewing as ' + me.roleLabel + ')' : ''} <span style={{ color: 'var(--ink-4)' }}>— who created it. Assignees (below) are who it's given to; there can be several.</span></div>}
         <div>
           <label className="field-label" htmlFor="tk_assignees">Assigned to</label>
           <PeoplePicker id="tk_assignees" value={assignees} onChange={setAssignees} options={options} blocked={above || []} newLabel="as a new person (saved to People)" placeholder="Type a name — team or anyone else…" />

@@ -2312,3 +2312,6 @@ kbd { font-family: var(--mono); font-size: 12px; background: var(--card); border
 .btn-ghost.cal-me, .btn-ghost.cal-all { white-space: nowrap; }
 .pm-end { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .pm-del:hover, .pm-del:focus-visible { color: var(--red); }
+.side-viewas { width: 100%; font: inherit; font-size: 12.5px; color: var(--ink-3); background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; cursor: pointer; }
+.side-viewas:hover { background: var(--paper-2); }
+nav.tabs.collapsed .side-viewas { display: none; }

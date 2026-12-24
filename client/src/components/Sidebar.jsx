@@ -138,12 +138,17 @@ export function Sidebar() {
 
       <div className="side-user">
         {me?.canSwitch && (
-          <button className={'btn-ghost side-switch' + (me.viewAs ? ' on' : '')} onClick={() => { viewAs.set(me.viewAs ? null : 'developer'); window.location.reload(); }}
-            title={me.viewAs ? 'Go back to your Admin rights' : 'Use the app exactly as a Developer would see it'}>
-            <Icon name={me.viewAs ? 'arrow' : 'user'} /> <span className="tab-label">{me.viewAs ? 'Back to Admin' : 'Switch to Developer'}</span>
-          </button>
+          me.viewAs
+            ? <button className="btn-ghost side-switch on" onClick={() => { viewAs.set(null); window.location.reload(); }} title="Go back to your Admin rights">
+                <Icon name="arrow" /> <span className="tab-label">Back to Admin (now: {me.roleLabel})</span>
+              </button>
+            : <select className="side-viewas" aria-label="Use the app as another role" value="" title="Use the app exactly as someone in another role would see it"
+                onChange={e => { if (e.target.value) { viewAs.set(e.target.value); window.location.reload(); } }}>
+                <option value="">View as…</option>
+                {(me.viewRoles && me.viewRoles.length ? me.viewRoles : [{ key: 'manager', label: 'Manager' }, { key: 'developer', label: 'Developer' }, { key: 'intern', label: 'Intern' }]).map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
+              </select>
         )}
-        {gated && (me?.email || email) && <div className="side-user-id" title={me?.email || email}>{me?.name || me?.email || email}</div>}
+        {gated && (me?.email || email) && <div className="side-user-id" title={me?.email || email}>{me?.name || me?.email || email}{me?.viewAs ? ' · as ' + me.roleLabel : ''}</div>}
         <div className="side-user-btns">
           <a className="btn-ghost" href="/?home=1" title="Go to the home page"><Icon name="home" /> <span className="tab-label">Home</span></a>
           {gated && <button className="btn-ghost" onClick={async () => { if (await dialog.confirm({ title: 'Sign out?', message: 'You will need to sign in with Google again on this device.', confirmLabel: 'Sign out' })) signOut(); }} title="Sign out"><Icon name="logout" /> <span className="tab-label">Sign out</span></button>}

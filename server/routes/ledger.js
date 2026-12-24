@@ -7,7 +7,7 @@
 // Every write is checked here against the user's role; the client UI is only a convenience.
 import { requireGate, loadAccess } from '../gate.js';
 import { readRow, writeRow, withLock, StoreError } from '../store.js';
-import { applyPatch, filterDoc } from '../access.js';
+import { applyPatch, filterDoc, roleRank } from '../access.js';
 import { makePatch, isEmptyPatch } from '../../shared/patch.js';
 import { addAssignmentsToCalendars } from '../assignCalendar.js';
 
@@ -17,7 +17,10 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const doc = await readRow('main', {});
-      return res.status(200).json({ data: filterDoc(doc, user), me: { email: user.email, name: user.name, role: user.role, roleLabel: user.roleLabel, perms: user.perms, canSwitch: !!user.canSwitch, viewAs: user.viewAs || null } });
+      // An admin can use the app "as" another role: tell them which roles are on offer (highest rank first).
+      let viewRoles = [];
+      if (user.canSwitch) { const a = await loadAccess(); viewRoles = Object.entries(a.roles || {}).filter(([k]) => k !== 'admin').map(([k, r]) => ({ key: k, label: r.label })).sort((x, y) => roleRank(y.key) - roleRank(x.key)); }
+      return res.status(200).json({ data: filterDoc(doc, user), me: { email: user.email, name: user.name, role: user.role, roleLabel: user.roleLabel, perms: user.perms, canSwitch: !!user.canSwitch, viewAs: user.viewAs || null, viewRoles } });
     }
 
     if (req.method === 'POST') {
