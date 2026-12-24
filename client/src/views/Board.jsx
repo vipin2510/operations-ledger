@@ -70,7 +70,7 @@ export function Board() {
   return (
     <div className="kb-page">
       <div className="dash-section-head">
-        <div className="dash-section-title">Board</div>
+        <div className="dash-section-title">Todo</div>
         <div className="kb-filters">
           <Select value={project} onChange={e => setProject(e.target.value)} aria-label="Project filter">
             {projectOptions.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}

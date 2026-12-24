@@ -45,7 +45,7 @@ export function PeoplePicker({ value, onChange, options, placeholder = 'Type a n
   const onKeyDown = e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi(h => Math.min(h + 1, Math.max(rows.length - 1, 0))); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
-    else if (e.key === 'Enter') { if (open && rows[hi]) { e.preventDefault(); const r = rows[hi]; add(typeof r === 'string' ? r : r.fresh); } else if (query) { e.preventDefault(); add(q); } }
+    else if (e.key === 'Enter') { e.stopPropagation(); if (open && rows[hi]) { e.preventDefault(); const r = rows[hi]; add(typeof r === 'string' ? r : r.fresh); } else if (query) { e.preventDefault(); add(q); } }
     else if (e.key === 'Escape') { if (open) { e.stopPropagation(); setOpen(false); } }
     else if (e.key === 'Backspace' && !q && value.length) remove(value[value.length - 1]);
   };

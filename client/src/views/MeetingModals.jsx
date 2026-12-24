@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { Modal, ModalHead, useAutoFocus } from '../components/Modal.jsx';
+import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal.jsx';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { IconDot } from '../components/Icon.jsx';
 import { api } from '../lib/api.js';
@@ -40,7 +40,7 @@ export function MeetingModal({ editId }) {
   return (
     <Modal onClose={closeModal}>
       <ModalHead eyebrow={m ? 'Edit meeting' : 'New meeting'} title={m ? 'Edit Meeting' : 'Add Meeting'} onClose={closeModal} />
-      <div className="modal-body" onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } }}>
+      <div className="modal-body" onKeyDown={enterToSave(save)}>
         <div><label className="field-label" htmlFor="mt_title">Title *</label>
           <input ref={ref} className="field-input" id="mt_title" value={f.title} maxLength={200} placeholder="e.g. Forest Dept — AI demo review" onChange={set('title')} /></div>
         <div className="field-row">

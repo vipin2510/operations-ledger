@@ -28,7 +28,7 @@ export function comboProblem(combo) {
   return '';
 }
 
-const PAGES = [['dashboard', 'Dashboard'], ['board', 'Board'], ['meetings', 'Meetings'], ['people', 'People'], ['docs', 'Docs'], ['report', 'Daily Report'], ['connectors', 'Connectors'], ['shortcuts', 'My shortcuts']];
+const PAGES = [['dashboard', 'Dashboard'], ['board', 'Todo'], ['meetings', 'Meetings'], ['people', 'People'], ['docs', 'Docs'], ['report', 'Daily Report'], ['connectors', 'Connectors'], ['shortcuts', 'My shortcuts']];
 
 // Everything a shortcut can do, for the picker. Only what this person is allowed to do is offered.
 export function shortcutActions(doc, me) {

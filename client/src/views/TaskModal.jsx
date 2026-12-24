@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { Modal, ModalHead, useAutoFocus } from '../components/Modal.jsx';
+import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal.jsx';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { MicButton } from '../components/MicButton.jsx';
 import { isValidISO, newId, today } from '../lib/format.js';
@@ -61,7 +61,7 @@ export function TaskModal({ editId, follow }) {
   return (
     <Modal onClose={closeModal}>
       <ModalHead eyebrow={t ? 'Edit task' : (follow ? 'Follow-up task' : 'New task')} title={t ? 'Edit Task' : 'Add Task'} onClose={closeModal} />
-      <div className="modal-body" onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } }}>
+      <div className="modal-body" onKeyDown={enterToSave(save)}>
         {follow && !t && follow.title && (
           <div style={{ fontSize: 11, color: 'var(--ink-3)', background: 'var(--paper-2)', padding: '7px 10px', borderRadius: 2 }}>
             Follow-up to completed task: <strong>{follow.title}</strong>

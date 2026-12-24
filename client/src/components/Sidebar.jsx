@@ -125,7 +125,7 @@ export function Sidebar() {
           </div>
         )}
         <div className="tabs-label"><span>Workspace</span></div>
-        <Tab k="board" icon="board" label="Board" badge={openTasks || null} />
+        <Tab k="board" icon="board" label="Todo" badge={openTasks || null} />
         {c.meetings !== 'none' && <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} />}
         {c.people !== 'none' && <Tab k="people" icon="user" label="People" badge={doc.people.length || null} />}
         <Tab k="docs" icon="doc" label="Docs" badge={null} />

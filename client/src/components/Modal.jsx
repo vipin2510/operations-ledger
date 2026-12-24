@@ -35,3 +35,12 @@ export function useAutoFocus() {
   useEffect(() => { const t = setTimeout(() => ref.current?.focus(), 50); return () => clearTimeout(t); }, []);
   return ref;
 }
+
+// Enter inside a form field saves the form — but only for a plain text box. Pickers and dropdowns (our Select, the people picker,
+// anything with a suggestion list) use Enter for themselves, so it must never also submit the form.
+export const enterToSave = save => e => {
+  if (e.key !== 'Enter' || e.defaultPrevented || (e.nativeEvent && e.nativeEvent.isComposing)) return;
+  const t = e.target;
+  if (t.tagName !== 'INPUT' || t.list || t.getAttribute('role') === 'combobox' || t.closest('[role="combobox"], [role="listbox"], .picker')) return;
+  e.preventDefault(); save();
+};

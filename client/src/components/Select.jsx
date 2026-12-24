@@ -67,6 +67,7 @@ export function Select({ value, defaultValue, onChange, children, className = ''
   }, [open, hi]);
 
   const onKeyDown = e => {
+    if (e.key === 'Enter') e.stopPropagation();        // Enter belongs to the dropdown — never also submits the form around it
     if (disabled) return;
     if (!open) {
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); openList(); }

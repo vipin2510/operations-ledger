@@ -49,7 +49,7 @@ describe('click through every screen', () => {
     await act(async () => { root.render(<App />); }); await settle();
     const tabs = () => [...el.querySelectorAll('nav.tabs button.tab')];
     const labels = tabs().map(b => b.textContent.replace(/\d+$/, '').trim());
-    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Board', 'Meetings', 'People', 'Daily Report']));
+    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Todo', 'Meetings', 'People', 'Daily Report']));
     for (let i = 0; i < labels.length; i++) {
       const btn = tabs()[i];
       if (!btn || /^\+/.test(btn.textContent.trim()) || /Pipeline/.test(btn.textContent) && !btn.className.includes('tab-add') && btn.getAttribute('aria-expanded') !== null) continue;
@@ -72,7 +72,7 @@ describe('click through every screen', () => {
     const el = document.createElement('div'); document.body.appendChild(el);
     const root = createRoot(el);
     await act(async () => { root.render(<App />); }); await settle();
-    const tab = [...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Board'));
+    const tab = [...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Todo'));
     await click(tab); await settle();
     const doing = () => el.querySelector('.kb-doing');
     expect(doing().querySelectorAll('.kb-card').length).toBe(0);
@@ -95,7 +95,7 @@ describe('click through every screen', () => {
     const el = document.createElement('div'); document.body.appendChild(el);
     const root = createRoot(el);
     await act(async () => { root.render(<App />); }); await settle();
-    await click([...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Board'))); await settle();
+    await click([...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Todo'))); await settle();
     expect(el.querySelector('.kb')).toBeTruthy();
     await click([...el.querySelectorAll('.seg button')].find(b => b.textContent.trim() === 'List')); await settle();
     expect(el.querySelector('.kb')).toBeNull();
@@ -113,7 +113,7 @@ describe('click through every screen', () => {
     await act(async () => { root.render(<App />); }); await settle();
     const active = () => el.querySelector('nav.tabs button.tab.active').textContent.trim();
     expect(active()).toContain('Meetings');                       // deep link
-    await click([...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Board'))); await settle();
+    await click([...el.querySelectorAll('nav.tabs button.tab')].find(b => b.textContent.trim().startsWith('Todo'))); await settle();
     expect(window.location.pathname).toBe('/board');
     await act(async () => { window.history.back(); window.dispatchEvent(new PopStateEvent('popstate')); }); await settle();
     expect(window.location.pathname).toBe('/meetings');
@@ -251,7 +251,7 @@ describe('click through every screen', () => {
     expect(nav().classList.contains('collapsed')).toBe(true);
     expect(localStorage.getItem('ops_sidebar_collapsed')).toBe('1');
     expect(el.querySelector('.side-toggle').getAttribute('aria-label')).toBe('Expand sidebar');
-    const tab = [...nav().querySelectorAll('button.tab')].find(b => b.getAttribute('title') === 'Board');
+    const tab = [...nav().querySelectorAll('button.tab')].find(b => b.getAttribute('title') === 'Todo');
     expect(tab, 'icon-only tabs keep a tooltip').toBeTruthy();
     await click(tab); await settle();                       // still navigates while collapsed
     expect(el.querySelector('.kb')).toBeTruthy();

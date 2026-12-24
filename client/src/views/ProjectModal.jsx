@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { Modal, ModalHead, useAutoFocus } from '../components/Modal.jsx';
+import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal.jsx';
 import { MicButton } from '../components/MicButton.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, indianGroup, parseDigits, today, isValidISO, newId } from '../lib/format.js';
@@ -117,7 +117,7 @@ function ProjectForm({ editing, pipelineKey }) {
 
   return (
     <Modal onClose={closeModal}>
-      <div onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } }}>
+      <div onKeyDown={enterToSave(save)}>
         <ModalHead eyebrow={pipe.label + ' Pipeline'} title={editing ? 'Edit Project' : 'New Project'} onClose={closeModal} />
         <div className="modal-body">
           <div>

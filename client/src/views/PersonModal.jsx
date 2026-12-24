@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { Modal, ModalHead, useAutoFocus } from '../components/Modal.jsx';
+import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal.jsx';
 import { newId } from '../lib/format.js';
 import { normalizePerson } from '../lib/model.js';
 
@@ -31,7 +31,7 @@ export function PersonModal({ editId }) {
   return (
     <Modal onClose={closeModal}>
       <ModalHead eyebrow={p ? 'Edit person' : 'New person'} title={p ? 'Edit Profile' : 'Add Person'} onClose={closeModal} />
-      <div className="modal-body" onKeyDown={e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); save(); } }}>
+      <div className="modal-body" onKeyDown={enterToSave(save)}>
         <div><label className="field-label" htmlFor="pp_name">Name *</label><input ref={ref} className="field-input" id="pp_name" value={f.name} maxLength={120} placeholder="e.g. Aman ji" onChange={set('name')} /></div>
         <div className="field-row">
           <div>
