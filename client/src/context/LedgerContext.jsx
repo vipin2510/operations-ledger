@@ -72,6 +72,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   const docRef = useRef(doc);
   docRef.current = doc;
   const dirty = useRef(false);        // a local edit not yet persisted
+  const [team, setTeam] = useState([]);   // names of the people in this organisation (Team & Roles) — the only people work can be assigned to
   const [me, setMe] = useState(initialMe);   // who is signed in + their rights (null until the server answers)
   const saveTimer = useRef(null);     // debounced cloud save pending
   const blockers = useRef(false);     // set by UI when an editor is open (no background reloads)
@@ -126,6 +127,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       const r = await api('/api/ledger');
       if (!r.ok) { setSync('offline (local only)'); return; }
       if (r.data.me) setMe(r.data.me);
+      api('/api/access?roster=1').then(t => { if (t.ok && Array.isArray(t.data.roster)) setTeam(t.data.roster.map(x => x.name).filter(Boolean)); }).catch(() => {});
       const data = r.data.data;
       if (data && typeof data === 'object' && Object.keys(data).length) {
         const next = normalizeDoc(data);
@@ -289,9 +291,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, [commit, toast, view, me]);
 
   const value = useMemo(() => ({
-    doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me,
+    doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me, team,
     whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction,
-  }), [doc, commit, view, docId, openDoc, expandedId, sync, me, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
+  }), [doc, commit, view, docId, openDoc, expandedId, sync, me, team, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
 
   return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
 }

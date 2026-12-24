@@ -72,11 +72,18 @@ describe('writing', () => {
     const r = applyPatch(d, { upsert: { projects: [{ ...d.projects[0], value: 1, firms: [{ firm: 'F', value: 1 }] }] } }, dev);
     expect(r.doc.projects[0].value).toBe(500); expect(r.doc.projects[0].firms[0].value).toBe(500);
   });
-  it('developer can create a task (owned by them); intern cannot', () => {
+  it('everyone can create a task, interns included, and it lands on them when no assignee is given', () => {
     const d = base();
     const t = { id: 'tn', title: 'New', assignees: ['Dev'] };
     expect(applyPatch(d, { upsert: { tasks: [t] } }, dev).doc.tasks.find(x => x.id === 'tn').createdBy).toBe(dev.email);
-    expect(applyPatch(d, { upsert: { tasks: [t] } }, intern).denied).toHaveLength(1);
+    const mine = applyPatch(d, { upsert: { tasks: [{ id: 'ti', title: 'Mine', assignees: ['Inti'] }, { id: 'tb', title: 'Blank', assignees: [] }] } }, intern);
+    expect(mine.denied).toHaveLength(0);
+    expect(mine.doc.tasks.find(x => x.id === 'ti').createdBy).toBe(intern.email);
+    expect(mine.doc.tasks.find(x => x.id === 'tb').assignees).toEqual(['Inti']);
+    expect(filterDoc(mine.doc, intern).tasks.map(x => x.id)).toEqual(expect.arrayContaining(['ti', 'tb']));
+  });
+  it('even an old saved role with “create tasks” switched off cannot stop anyone creating tasks', () => {
+    expect(cleanPerms({ tasks: { view: 'own', edit: 'own', create: false } }).tasks.create).toBe(true);
   });
   it('intern can move their own task but not a colleague’s', () => {
     const d = base(); d.tasks[0].assignees = ['Inti'];

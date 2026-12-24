@@ -23,7 +23,7 @@ export const DEFAULT_ROLES = {
   },
   intern: {
     label: 'Intern',
-    perms: { projects: { view: 'own', edit: 'none', create: false, delete: false }, tasks: { view: 'own', edit: 'own', create: false, delete: false }, financials: false, targets: 'none', meetings: 'none', people: 'none', pipelines: false, users: false, comment: true, logTime: true },
+    perms: { projects: { view: 'own', edit: 'none', create: false, delete: false }, tasks: { view: 'own', edit: 'own', create: true, delete: false }, financials: false, targets: 'none', meetings: 'none', people: 'none', pipelines: false, users: false, comment: true, logTime: true },
   },
 };
 
@@ -41,7 +41,8 @@ export function cleanPerms(raw) {
   };
   const lvl = v => (LEVELS.includes(v) ? v : 'none');
   return {
-    projects: coll(r.projects), tasks: coll(r.tasks), financials: r.financials === true,
+    projects: coll(r.projects), tasks: { ...coll(r.tasks), create: true },   // everybody — interns too — can create tasks (and put them on themselves); the scope settings still limit what else they can touch
+    financials: r.financials === true,
     targets: lvl(r.targets), meetings: lvl(r.meetings), people: lvl(r.people),
     pipelines: r.pipelines === true, users: r.users === true, comment: r.comment === true, logTime: r.logTime === true,
   };
@@ -203,6 +204,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
         n.timeLogs = mergeEntries([], it.timeLogs, p.logTime, stampLog(user, now));
         if (k === 'projects') { n.docs = str(it.docs, 60000); if (n.docs) { n.docsAt = now; n.docsBy = user.name || user.email; } }
+        if (k === 'tasks' && p.tasks.view !== 'all' && !names(n.assignees).length) n.assignees = [user.name || user.email];   // a scoped user's new task lands on themselves
         n = guardAssign(n, null, noun, user, ctx, now, ev, requested);
         out[k].push(n); byId.set(n.id, n);
         ev('created', noun, n, 'created ' + noun + ' “' + str(n.name || n.title, 80) + '”');

@@ -15,7 +15,8 @@ import { can } from '../lib/perms.js';
 
 // Add / edit a task. `follow` pre-fills a follow-up to a completed task or a meeting.
 export function TaskModal({ editId, follow }) {
-  const { doc, commit, notifyTask, me } = useLedger();
+  const { doc, commit, notifyTask, me, team } = useLedger();
+  const orgPeople = team || [];
   const deleteTask = useDeleteTask();
   const addTaskToCalendar = useTaskCalendar();
   const { closeModal } = useUI();
@@ -79,7 +80,7 @@ export function TaskModal({ editId, follow }) {
         </div>
         <div>
           <label className="field-label" htmlFor="tk_assignees">Assigned to</label>
-          <PeoplePicker id="tk_assignees" value={assignees} onChange={setAssignees} options={allPeople(doc)} placeholder="Type a name to search…" />
+          <PeoplePicker id="tk_assignees" value={assignees} onChange={setAssignees} options={orgPeople} strict={orgPeople.length > 0} placeholder={orgPeople.length ? 'Pick someone from your organisation…' : 'Type a name to search…'} />
         </div>
         <div className="field-row">
           <div>

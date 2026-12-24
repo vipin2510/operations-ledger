@@ -74,13 +74,16 @@ export default async function handler(req, res) {
     projects: Array.isArray(ctx.projects) ? ctx.projects.slice(0, 150) : [],
     openTasks: Array.isArray(ctx.tasks) ? ctx.tasks.slice(0, 80) : [],
     meetings: Array.isArray(ctx.meetings) ? ctx.meetings.slice(0, 20) : [],
-    people: Array.isArray(ctx.people) ? ctx.people.slice(0, 60) : [],
+    contacts: Array.isArray(ctx.people) ? ctx.people.slice(0, 60) : [],
+    team: Array.isArray(ctx.team) ? ctx.team.slice(0, 60).map(n => clip(n, 80)) : [],
   });
   if (snapshot.length > 60000) snapshot = snapshot.slice(0, 60000);
 
+  const plus = n => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const weekday = new Date(today + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   const system = `You are the voice assistant inside "Operations Ledger", a project/CRM tool for an operations & sales team in Chhattisgarh, India. The user talks to you; your reply is spoken aloud, so keep it short and natural.
 
-Today is ${today}. Resolve relative dates ("Friday", "next week") to YYYY-MM-DD.
+Today is ${today} (${weekday}). Resolve every relative date to YYYY-MM-DD counting from today: "aaj"/"today" = ${today}, "kal"/"tomorrow" = ${plus(1)}, "parso" = ${plus(2)}, "7 din baad"/"in seven days"/"a week from now" = ${plus(7)}, "N din baad" = today + N days. Weekday names mean the next such day after today. Never output a date in the past.
 
 You can (1) answer questions about the ledger using the snapshot below, and (2) change it through the "actions" list. Always answer by calling the respond tool.
 
@@ -93,6 +96,12 @@ Rules:
 - Only add actions when the user clearly asks for a change. For questions, return an empty actions array.
 - Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, notes); add_task (title, assignee, due, priority, and targetProject = an exact project name from the snapshot when the task belongs to a project); add_meeting (title, datetime as YYYY-MM-DDTHH:mm in India time, location, attendees as an array of names); complete_task (title = an exact open task title from the snapshot); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
 - The ledger has no "steps" or stages: all work is tasks. "Next step", "follow up", "do X by Friday" for a project all mean add_task with targetProject.
+- TASKS NEED AN ASSIGNEE AND A DUE DATE. Work can only be assigned to someone in "team" (the organisation) — match the name loosely against that list and use the exact name from it. Before you add a task:
+  1. If the user didn't say WHO it is for, ask "Kisko assign karun?" (in their language) and add nothing yet. If they say "me"/"mujhe"/"mere liye"/"myself", that means the signed-in user — use the name "${clip(ctx.me, 80) || 'Myself'}" as the assignee.
+  2. If they didn't say WHEN it is due, ask "Kab tak due rakhun?" and add nothing yet.
+  3. If both are missing, ask both in one short question.
+  Only when you have the title, a person from "team" and a due date, add the task with due as YYYY-MM-DD. If the person they name is not in "team", say so and ask who else — never assign outside the team. The same applies to a task attached to a project ("follow up for X").
+  Use the earlier turns of the conversation: if the user is answering your question, combine it with the task they asked for before, and add it now.
 - If a project name is ambiguous or unknown, ask a short clarifying question instead of guessing, with no actions.
 - After making changes, say briefly what you did.
 

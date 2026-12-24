@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 // Multi-select name picker: type to see matching people, click (or Enter) to add, repeat.
 // Selected names show as removable chips. Typing a name that isn't in the list offers to add it as new.
-export function PeoplePicker({ value, onChange, options, placeholder = 'Type a name…', id }) {
+// `strict`: only names from `options` can be added (no "add as new") — used where work is assigned to organisation members.
+export function PeoplePicker({ value, onChange, options, placeholder = 'Type a name…', id, strict = false }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
@@ -22,7 +23,7 @@ export function PeoplePicker({ value, onChange, options, placeholder = 'Type a n
     // names that start with what you typed first
     return list.sort((a, b) => Number(b.toLowerCase().startsWith(query)) - Number(a.toLowerCase().startsWith(query))).slice(0, 8);
   }, [options, chosen, query]);
-  const canAddNew = !!query && !chosen.has(query) && !options.some(n => n.toLowerCase() === query);
+  const canAddNew = !strict && !!query && !chosen.has(query) && !options.some(n => n.toLowerCase() === query);
   const rows = canAddNew ? [...matches, { fresh: q.trim() }] : matches;
 
   useEffect(() => { setHi(0); }, [query]);
@@ -45,7 +46,7 @@ export function PeoplePicker({ value, onChange, options, placeholder = 'Type a n
   const onKeyDown = e => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi(h => Math.min(h + 1, Math.max(rows.length - 1, 0))); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi(h => Math.max(h - 1, 0)); }
-    else if (e.key === 'Enter') { e.stopPropagation(); if (open && rows[hi]) { e.preventDefault(); const r = rows[hi]; add(typeof r === 'string' ? r : r.fresh); } else if (query) { e.preventDefault(); add(q); } }
+    else if (e.key === 'Enter') { e.stopPropagation(); if (open && rows[hi]) { e.preventDefault(); const r = rows[hi]; add(typeof r === 'string' ? r : r.fresh); } else if (query) { e.preventDefault(); if (!strict) add(q); } }
     else if (e.key === 'Escape') { if (open) { e.stopPropagation(); setOpen(false); } }
     else if (e.key === 'Backspace' && !q && value.length) remove(value[value.length - 1]);
   };
@@ -60,6 +61,7 @@ export function PeoplePicker({ value, onChange, options, placeholder = 'Type a n
           role="combobox" aria-expanded={open} aria-autocomplete="list"
           onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown} />
       </div>
+      {open && strict && query && !rows.length && <div className="pp-none">No one in your organisation matches “{q.trim()}”.</div>}
       {open && rows.length > 0 && (
         <ul className="pp-list" role="listbox">
           {rows.map((r, i) => (

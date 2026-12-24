@@ -9,6 +9,14 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default async function handler(req, res) {
   if (!(await requireGate(req, res))) return;
+  // Anyone signed in may see WHO is in the organisation (names only) — it feeds the "assign to" suggestions.
+  if (req.method === 'GET' && req.query && req.query.roster) {
+    try {
+      const a = await loadAccess();
+      const roster = (a.users || []).filter(u => u.active !== false).map(u => ({ name: u.name, role: u.role }));
+      return res.status(200).json({ roster });
+    } catch (e) { return res.status(500).json({ error: e.message }); }
+  }
   if (!req.user.perms.users) return res.status(403).json({ error: 'Only users with the “manage users” right can do this.' });
   try {
     if (req.method === 'GET') {
