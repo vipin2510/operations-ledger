@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -19,6 +19,23 @@ export function Sidebar() {
   const fileRef = useRef(null);
   const [pipesOpen, setPipesOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ops_sidebar_collapsed') === '1'; } catch { return false; } });
+  // Phones: the sidebar is an off-canvas drawer opened by the top-left menu button.
+  const [mobile, setMobile] = useState(() => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(max-width: 860px)').matches);
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+    const mq = window.matchMedia('(max-width: 860px)');
+    const on = () => { setMobile(mq.matches); if (!mq.matches) setDrawer(false); };
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  useEffect(() => { document.body.classList.toggle('drawer-on', drawer); return () => document.body.classList.remove('drawer-on'); }, [drawer]);
+  useEffect(() => {
+    if (!drawer) return undefined;
+    const k = e => { if (e.key === 'Escape') setDrawer(false); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [drawer]);
   const toggleCollapsed = () => setCollapsed(v => { const n = !v; try { localStorage.setItem('ops_sidebar_collapsed', n ? '1' : '0'); } catch { /* private mode */ } return n; });
   const c = can(me);
   const pipeKeys = visiblePipelineKeys(doc, me);
@@ -60,18 +77,27 @@ export function Sidebar() {
   const openTasks = doc.tasks.filter(t => t.status !== 'done').length;
 
   const pipeActive = pipeKeys.includes(view);
-  const go = key => { setView(key); setExpandedId(null); };
+  const go = key => { setView(key); setExpandedId(null); setDrawer(false); };
   const Tab = ({ k, icon, label, badge }) => (
-    <button className={'tab' + (view === k ? ' active' : '')} onClick={() => go(k)} title={collapsed ? label : undefined}>
+    <button className={'tab' + (view === k ? ' active' : '')} onClick={() => go(k)} title={isCollapsed ? label : undefined}>
       <span className="tab-ic"><Icon name={icon} /></span><span className="tab-label">{label}</span>
       {badge != null && <span className="badge">{badge}</span>}
     </button>
   );
 
+  const isCollapsed = collapsed && !mobile;
   return (
-    <nav className={'tabs' + (collapsed ? ' collapsed' : '')}>
+    <>
+    <button className="menu-btn" onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" /></svg>
+    </button>
+    {drawer && <div className="drawer-back" onClick={() => setDrawer(false)} />}
+    <nav className={'tabs' + (isCollapsed ? ' collapsed' : '') + (drawer ? ' drawer-open' : '')}>
       <div className="side-brand">
         <div className="side-brand-name"><img className="brand-logo" src="/logo.svg" alt="" width="26" height="26" />ledgeop</div>
+        <button className="drawer-close" onClick={() => setDrawer(false)} aria-label="Close menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="6" y1="6" x2="18" y2="18" /><line x1="18" y1="6" x2="6" y2="18" /></svg>
+        </button>
         <button className="side-toggle" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><line x1="9" y1="4" x2="9" y2="20" /></svg>
@@ -81,7 +107,7 @@ export function Sidebar() {
       <div className="tabs-row">
         <Tab k="dashboard" icon="grid" label="Dashboard" badge={doc.projects.length} />
         <button className={'tab tab-acc' + (pipeActive && !pipesOpen ? ' active' : '')} aria-expanded={pipesOpen} aria-controls="pipelines-list"
-          onClick={() => setPipesOpen(o => !o)} title={collapsed ? 'Pipelines' : undefined}>
+          onClick={() => setPipesOpen(o => !o)} title={isCollapsed ? 'Pipelines' : undefined}>
           <span className="tab-ic"><Icon name="layers" /></span><span className="tab-label">Pipelines</span>
           <span className="badge">{pipeKeys.length}</span>
         </button>
@@ -130,5 +156,6 @@ export function Sidebar() {
         </div>
       </div>}
     </nav>
+    </>
   );
 }
