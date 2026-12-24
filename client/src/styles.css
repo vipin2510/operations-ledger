@@ -2093,3 +2093,70 @@ nav.tabs.collapsed .side-switch .tab-label { display: none; }
   .menu-btn { z-index: 160; }
 }
 body.drawer-on .fab-menu, body.drawer-on .fab-stack { display: none !important; }
+
+/* ── Phones: readable stat badges, card-style pipeline rows, nothing wider than the screen ── */
+@media (max-width: 700px) {
+  /* Pipeline summary badges: 2-column tiles, bigger text, label above value, high contrast. */
+  .ss-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 8px; }
+  .ss-item { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; border-radius: 14px; padding: 10px 12px; min-height: 58px; background: var(--card); border: 1px solid var(--ink-5); }
+  .ss-item em { font-size: 11px; letter-spacing: 0.08em; color: var(--ink-2); font-weight: 600; }
+  .ss-item b { font-size: 20px; line-height: 1.15; color: var(--ink); }
+  .ss-item b small { font-size: 12px; color: var(--ink-3); }
+  .ss-item b.amber { color: #8a4b00; } .ss-item b.red { color: #a31515; } .ss-item b.green { color: #11623c; }
+  .section-bar { margin-top: 10px; }
+  .section-bar .btn-ghost { min-height: 40px; }
+
+  /* Pipeline table → one card per project. */
+  .matrix-wrap { overflow: visible; background: transparent; border: none; box-shadow: none; }
+  .matrix-table { min-width: 0 !important; }
+  .matrix-head { display: none; }
+  .matrix-row { display: flex !important; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; height: auto !important; padding: 12px 44px 12px 12px !important;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; position: relative; }
+  .matrix-row.expanded { border-color: var(--forest); }
+  .matrix-row .idx { display: none; }
+  .matrix-row .pm-cell { flex: 1 1 100%; min-width: 0; }
+  .matrix-row .pm-title { white-space: normal; overflow: visible; font-size: 15px; }
+  .matrix-row .pm-next { flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .matrix-row .pm-step { white-space: normal; }
+  .matrix-row .stage-cell { flex: 1 1 calc(33.33% - 8px); min-width: 84px; height: 36px; min-height: 36px; }
+  .matrix-row .proj-value { flex: 1 1 40%; text-align: left; font-size: 13px; }
+  .matrix-row .idle-cell { flex: none; margin-left: auto; font-size: 12px; }
+  .matrix-row .chev { position: absolute; top: 6px; right: 6px; width: 38px; height: 38px; }
+  .row-detail { grid-template-columns: 1fr; min-width: 0; margin-bottom: 10px; }
+  .row-detail input, .row-detail select, .row-detail textarea, .row-detail .team-pick, .row-detail .team-row { max-width: 100%; min-width: 0; width: 100%; box-sizing: border-box; }
+  .row-detail .team-row { flex-direction: column; align-items: stretch; }
+  .step-add-row { grid-template-columns: 1fr !important; }
+  .step-add-row > * { min-width: 0; width: 100%; box-sizing: border-box; }
+  .detail-actions { flex-wrap: wrap; }
+
+  /* Meetings */
+  .meeting-card { padding: 14px; min-width: 0; max-width: 100%; }
+  .meeting-head { flex-wrap: wrap; }
+  .meeting-head > * { min-width: 0; }
+  .meeting-card .btn-ghost, .meeting-card .btn-primary { max-width: 100%; }
+
+  /* Connectors */
+  .cn-head { flex-wrap: wrap; }
+  .cn-detail, .cn-actions { margin-left: 0; }
+  .cn-actions { flex-wrap: wrap; }
+  .cn-badge { white-space: normal; }
+
+  /* Board: columns snap, cards wrap their chips. */
+  .kb { scroll-snap-type: x mandatory; }
+  .kb-col { scroll-snap-align: start; max-width: 86vw; }
+  .kb-cards { min-width: 0; }
+  .kb-card, .kb-cards > * { min-width: 0; max-width: 100%; }
+  .kb-cards .ns-item-due, .kb-cards [class*="due"] { white-space: normal; }
+  .kb-cards [class*="foot"], .kb-cards [class*="meta"] { flex-wrap: wrap; }
+}
+@media (max-width: 860px) { .kb-col { width: min(270px, 80vw); } .kb { grid-template-columns: repeat(3, min(270px, 80vw)) !important; } }
+@media (max-width: 700px) {
+  .meeting-grid, .cn-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .meeting-card, .cn-card { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .meeting-card *, .cn-card * { max-width: 100%; overflow-wrap: anywhere; }
+}
+.stage-name { display: none; }
+@media (max-width: 700px) {
+  .matrix-row .stage-cell { flex-wrap: wrap; height: auto; min-height: 46px; padding: 4px 8px; align-content: center; }
+  .matrix-row .stage-name { display: block; flex: 1 1 100%; font-family: var(--mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+}

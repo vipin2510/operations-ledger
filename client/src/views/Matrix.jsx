@@ -307,7 +307,7 @@ export function Matrix({ pipelineKey }) {
                     else { icon = 'circle'; label = '—'; }
                     return (
                       <button key={stage.id} className={cls} title={stage.full + (canEdit ? ' — click to cycle' : '')} disabled={!canEdit} onClick={() => cycleStage(p.id, stage.id)}>
-                        <span className="icon-dot"><Icon name={icon} /></span><span>{label}</span>
+                        <span className="stage-name">{stage.label}</span><span className="icon-dot"><Icon name={icon} /></span><span>{label}</span>
                       </button>
                     );
                   })}
