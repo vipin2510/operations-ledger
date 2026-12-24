@@ -169,8 +169,8 @@ export function normalizeProject(raw, pipelines) {
 }
 
 /* ── other entities ── */
-export function sanitizePipelines(raw) {
-  const out = clonePipelines(DEFAULT_PIPELINES);
+export function sanitizePipelines(raw, exact = false) {
+  const out = exact ? {} : clonePipelines(DEFAULT_PIPELINES);
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     for (const [k, v] of Object.entries(raw)) {
       if (!k || !v || typeof v !== 'object') continue;
@@ -282,9 +282,10 @@ export function dedupePeople(arr) {
 }
 
 /* The whole ledger is one document. A bare array (v1) is read as { projects: [...] }. */
-export function normalizeDoc(raw) {
+// `exact`: the pipelines in `raw` are the complete list for this person (the server already hid the ones they may not see), so don't add the built-in ones back.
+export function normalizeDoc(raw, { exact = false } = {}) {
   const doc = Array.isArray(raw) ? { projects: raw } : (raw && typeof raw === 'object' ? raw : {});
-  const pipelines = sanitizePipelines(doc.pipelines);
+  const pipelines = sanitizePipelines(doc.pipelines, exact && !!doc.pipelines && typeof doc.pipelines === 'object' && !Array.isArray(doc.pipelines));
   const dedupe = (arr, fn) => {
     const seen = new Set();
     return (Array.isArray(arr) ? arr : []).map(fn).filter(x => x && !seen.has(x.id) && seen.add(x.id));

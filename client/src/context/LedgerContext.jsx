@@ -2,7 +2,7 @@
 // (/api/ledger → Supabase) is the shared source of truth. Components change data through
 // commit(fn): fn receives a deep copy of the document to mutate; the result is saved.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../lib/api.js';
+import { api, viewAs } from '../lib/api.js';
 import { today, newId, isValidISO } from '../lib/format.js';
 import { calendarError } from '../lib/calendarError.js';
 import {
@@ -14,6 +14,9 @@ import { useToast } from './ToastContext.jsx';
 import { useAuth } from './AuthContext.jsx';
 
 export const STORAGE_KEY = 'ops_ledger_v4';
+// The local copy is kept per way of viewing: while an admin works "as" another role, that role's (smaller) view has its own copy,
+// so switching back and forth never shows the other view's leftovers.
+const storageKey = () => STORAGE_KEY + (viewAs.get() ? ':as-' + viewAs.get() : '');
 const LedgerCtx = createContext(null);
 export const useLedger = () => useContext(LedgerCtx);
 
@@ -24,8 +27,8 @@ const hhmm = () => {
 
 function loadLocal() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return { doc: normalizeDoc(raw ? JSON.parse(raw) : {}), failed: false };
+    const raw = localStorage.getItem(storageKey());
+    return { doc: normalizeDoc(raw ? JSON.parse(raw) : {}, { exact: !!raw }), failed: false };
   } catch (e) {
     console.error('Load error:', e);
     return { doc: emptyDoc(), failed: true };
@@ -91,7 +94,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     if (!dirty.current) return;
     dirty.current = false;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
+      localStorage.setItem(storageKey(), JSON.stringify(doc));
       setSync('Saved ' + hhmm());
     } catch (e) {
       console.error('Save error:', e);
@@ -136,8 +139,8 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       refreshTeam();
       const data = r.data.data;
       if (data && typeof data === 'object' && Object.keys(data).length) {
-        const next = normalizeDoc(data);
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+        const next = normalizeDoc(data, { exact: true });
+        try { localStorage.setItem(storageKey(), JSON.stringify(next)); } catch { /* ignore */ }
         setDoc(next);
       }
       setSync('Synced ' + hhmm());
@@ -264,6 +267,18 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       if (!hit) { toast('Couldn’t find an open task matching “' + (action.title || '?') + '”.', 'error', 7000); return; }
       commit(x => { const t = x.tasks.find(q => q.id === hit.id); if (t) { t.status = 'done'; t.completedAt = today(); t.column = 'done'; } });
       toast('Task done: ' + hit.title, 'success', 5000);
+      return;
+    }
+
+    if (action.action === 'delete_task') {
+      const hit = nearestTask(d.tasks, action.title || action.name);
+      if (!hit) { toast('Couldn’t find an open task close to “' + (action.title || '?') + '”.', 'error', 7000); return; }
+      if (!can(me).deleteTask(hit)) { toast('Your role can’t delete “' + hit.title + '”.', 'error', 6000); return; }
+      commit(x => {
+        x.tasks = x.tasks.filter(t => t.id !== hit.id);
+        (x.meetings || []).forEach(m => { if (Array.isArray(m.taskIds)) m.taskIds = m.taskIds.filter(id => id !== hit.id); });
+      });
+      toast('Task deleted: ' + hit.title, 'success', 5000);
       return;
     }
 

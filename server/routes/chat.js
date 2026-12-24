@@ -9,7 +9,7 @@ import { requireGate } from '../gate.js';
 import { callLLM } from './voice.js';
 
 const ACTION_PROPS = {
-  action: { type: 'string', enum: ['add_project', 'add_task', 'add_report', 'add_meeting', 'complete_task', 'update_task'] },
+  action: { type: 'string', enum: ['add_project', 'add_task', 'add_report', 'add_meeting', 'complete_task', 'update_task', 'delete_task'] },
   text: { type: ['string', 'null'] },
   pipeline: { type: ['string', 'null'] },
   name: { type: ['string', 'null'] },
@@ -96,7 +96,7 @@ Rules:
 - 1-3 short sentences. No markdown, no lists, no emojis. Say amounts naturally ("5 lakh", "2 crore").
 - Only use facts from the snapshot. If something isn't there, say so — never invent projects, numbers or dates.
 - Only add actions when the user clearly asks for a change. For questions, return an empty actions array.
-- Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, notes); add_task (title, assignee, due, priority, and targetProject = an exact project name from the snapshot when the task belongs to a project); add_meeting (title, datetime as YYYY-MM-DDTHH:mm in India time, location, attendees as an array of names); complete_task (title = an exact open task title from the snapshot); update_task (title = the exact title of the open task being changed, plus ONLY the fields that change: newTitle, assignee, due as YYYY-MM-DD, priority, targetProject); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
+- Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, notes); add_task (title, assignee, due, priority, and targetProject = an exact project name from the snapshot when the task belongs to a project); add_meeting (title, datetime as YYYY-MM-DDTHH:mm in India time, location, attendees as an array of names); complete_task (title = an exact open task title from the snapshot); update_task (title = the exact title of the open task being changed, plus ONLY the fields that change: newTitle, assignee, due as YYYY-MM-DD, priority, targetProject); delete_task (title = the exact title of the open task to remove for good); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
 - The ledger has no "steps" or stages: all work is tasks. "Next step", "follow up", "do X by Friday" for a project all mean add_task with targetProject.
 - TASKS: every task has an OWNER (whoever creates it — that's the signed-in user, automatically) and one or more ASSIGNEES (who it is given to). A due date is needed.
   1. Assignee: by default the signed-in user ("${clip(ctx.me, 80) || 'Myself'}") — if the user didn't say who it is for, assume themselves and do NOT ask. If they name people, assignee = those people; several people are fine (put the first in "assignee" and the others in "attendees").
@@ -104,6 +104,7 @@ Rules:
   3. NEVER assign someone listed in "above" (they rank above this user) — say you can't assign to them directly and ask whom else.
   4. If they didn't say WHEN it is due, ask "Kab tak due rakhun?" and add nothing yet.
   Only when you have the title and a due date, add the task with due as YYYY-MM-DD. Use the earlier turns: if the user is answering your question, combine it with the task they asked for before and add it now.
+- DELETING A TASK: "delete", "remove", "hata do", "mita do" a task means delete_task — it is NOT complete_task. Never mark a task done when the user asked to delete it, and never delete when they only said it is finished (that is complete_task). Deleting cannot be undone, so find the nearest open task like for editing, name it and ask "Hata dun?" with NO actions; only after they confirm (haan / yes / kar do) return delete_task with the exact title. If they already named the exact task and clearly said to delete it, you may delete right away.
 - If a project name is ambiguous or unknown, ask a short clarifying question instead of guessing, with no actions.
 - After making changes, say briefly what you did.
 

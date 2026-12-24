@@ -260,3 +260,12 @@ describe('addMissingPeople', () => {
     expect(d.people.map(p => p.name)).toEqual(['Known Person', 'Brand New']);
   });
 });
+
+describe('normalizeDoc exact pipelines', () => {
+  it('does not add the built-in pipelines back when the server already limited them', async () => {
+    const { normalizeDoc } = await import('./model.js');
+    expect(Object.keys(normalizeDoc({ pipelines: {} }, { exact: true }).pipelines)).toEqual([]);
+    expect(Object.keys(normalizeDoc({ pipelines: {} }).pipelines).length).toBeGreaterThan(0);        // a brand-new ledger still starts with the defaults
+    expect(Object.keys(normalizeDoc({}, { exact: true }).pipelines).length).toBeGreaterThan(0);       // …and so does one the server hasn't set up yet
+  });
+});

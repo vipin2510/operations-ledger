@@ -253,3 +253,21 @@ describe('deleting projects', () => {
     expect(applyPatch(d, { remove: { projects: [id] } }, ceo).doc.projects.find(p => p.id === id)).toBeFalsy();
   });
 });
+
+describe('meetings are private to the people in them', () => {
+  const mk = () => ({ ...base(), meetings: [
+    { id: 'm1', title: 'With Meera', datetime: '2026-12-30T10:00', attendees: ['Meera'] },
+    { id: 'm2', title: 'Without her', datetime: '2026-12-30T11:00', attendees: ['Dev'] },
+    { id: 'm3', title: 'Hers by creator', datetime: '2026-12-30T12:00', attendees: [], createdBy: mgr.email },
+  ] });
+  it('a manager sees only the meetings they are in or set up; the admin sees all', () => {
+    expect(filterDoc(mk(), mgr).meetings.map(m => m.id)).toEqual(['m1', 'm3']);
+    expect(filterDoc(mk(), admin).meetings.map(m => m.id)).toEqual(['m1', 'm2', 'm3']);
+  });
+  it('and cannot change or remove one they cannot see; a new meeting is theirs', () => {
+    const r = applyPatch(mk(), { upsert: { meetings: [{ id: 'm2', title: 'Hijacked', attendees: ['Meera'] }, { id: 'mn', title: 'Mine', attendees: ['Dev'] }] }, remove: { meetings: ['m2'] } }, mgr);
+    expect(r.doc.meetings.find(m => m.id === 'm2').title).toBe('Without her');
+    expect(r.doc.meetings.find(m => m.id === 'mn').createdBy).toBe(mgr.email);
+    expect(filterDoc(r.doc, mgr).meetings.map(m => m.id)).toContain('mn');
+  });
+});

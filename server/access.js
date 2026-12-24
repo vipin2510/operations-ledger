@@ -72,6 +72,9 @@ export const canCreateProjects = user => !!user.perms.projects.create && roleRan
 const hasName = (list, user) => (list || []).some(n => lc(n) === lc(user.name) && lc(user.name));
 export const isMyProject = (p, u) => lc(p.assignee) === lc(u.name) && !!lc(u.name) || hasName(p.members, u) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(u.name) && !!lc(u.name)) || p.createdBy === u.email;
 export const isMyTask = (t, u) => hasName(t.assignees, u) || t.createdBy === u.email;
+// A meeting is private to the people in it (its attendees) and whoever set it up. Admin-like users (who manage the team) see them all.
+export const isMyMeeting = (m, u) => hasName(m.attendees, u) || m.createdBy === u.email;
+const meetingSees = (m, u) => !!u.perms.users || isMyMeeting(m, u);
 const inScope = (scope, item, mine, u) => scope === 'all' || (scope === 'own' && mine(item, u));
 
 /* ── what a user may read ── */
@@ -84,11 +87,11 @@ export function filterDoc(doc, user) {
     const used = new Set(out.projects.map(x => x.pipeline));
     out.pipelines = Object.fromEntries(Object.entries(doc.pipelines).filter(([k]) => used.has(k)));
   }
-  out.meetings = p.meetings === 'none' ? [] : (doc.meetings || []);
+  out.meetings = p.meetings === 'none' ? [] : (doc.meetings || []).filter(m => meetingSees(m, user));
   out.people = p.people === 'none' ? [] : (doc.people || []);
   if (p.targets === 'none' || !p.financials) out.targets = {};
   const visible = new Set([...out.projects.map(x => x.id), ...out.tasks.map(x => x.id)]);
-  out.activity = (doc.activity || []).filter(e => p.projects.view === 'all' && p.tasks.view === 'all' ? true : (e.by === user.email || visible.has(e.entityId))).slice(-300);
+  out.activity = (doc.activity || []).filter(e => p.projects.view === 'all' && p.tasks.view === 'all' ? true : ((e.by === user.email && !user.viewAs) || visible.has(e.entityId))).slice(-300);
   return out;
 }
 function hideMoney(project) {
@@ -189,8 +192,13 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
     if (k === 'meetings' || k === 'people') {                  // simple lists: all-or-nothing by level
       if (!ups.length && !rms.length) continue;
       if (p[k] !== 'edit') { denied.push(k); continue; }
-      for (const it of ups) if (it && it.id) { const i = out[k].findIndex(x => x.id === it.id); if (i >= 0) out[k][i] = it; else out[k].push(it); }
-      if (rms.length) out[k] = out[k].filter(x => !rms.includes(x.id));
+      const mt = k === 'meetings';
+      for (const it of ups) if (it && it.id) {
+        const i = out[k].findIndex(x => x.id === it.id);
+        if (i >= 0) { if (mt && !meetingSees(out[k][i], user)) { denied.push('meeting:' + it.id); continue; } out[k][i] = mt ? { ...it, createdBy: out[k][i].createdBy, createdByName: out[k][i].createdByName } : it; }
+        else out[k].push(mt ? { ...it, createdBy: user.email, createdByName: user.name || user.email } : it);
+      }
+      if (rms.length) out[k] = out[k].filter(x => !rms.includes(x.id) || (mt && !meetingSees(x, user)));      // you can't remove a meeting you can't see
       continue;
     }
 
