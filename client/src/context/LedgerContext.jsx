@@ -178,7 +178,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, []);
 
   const calendarAdd = useCallback(async events => {
-    if (!events.length) { toast('Nothing to add.'); return; }
+    if (!events.length) { toast('Nothing to add.'); return false; }
     toast('Adding to Google Calendar…', null, 2000);
     try {
       const r = await api('/api/calendar', { method: 'POST', body: { events } });
@@ -186,7 +186,8 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       const bad = r.data.failed || [];
       if (bad.length) toast((r.data.created ? 'Added ' + r.data.created + ', but ' : '') + bad.length + ' failed. ' + calendarError(bad[0].error), 'error', 9000);
       else toast('Added ' + (r.data.created || events.length) + ' to Google Calendar.', 'success', 5000);
-    } catch (e) { toast(e.message, 'error', 7000); }
+      return (r.data.created || 0) > 0;
+    } catch (e) { toast(e.message, 'error', 7000); return false; }
   }, [toast]);
 
   // Jump to a project's section with its row expanded.

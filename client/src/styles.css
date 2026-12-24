@@ -2251,3 +2251,13 @@ kbd { font-family: var(--mono); font-size: 12px; background: var(--card); border
 .kb-del-foot svg { width: 15px; height: 15px; }
 
 .pp-none { margin-top: 4px; padding: 8px 10px; font-size: 12.5px; color: var(--ink-3); background: var(--paper-2); border: 1px dashed var(--line); border-radius: 10px; }
+
+/* Todo card actions: calendar, edit, delete — always visible. */
+.kb-acts { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; flex: none; }
+.kb-act { width: 28px; height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-3); border-radius: 8px; }
+.kb-act svg { width: 15px; height: 15px; }
+.kb-act:hover, .kb-act:focus-visible { color: var(--forest); background: var(--paper-2); }
+.kb-act.kb-del:hover, .kb-act.kb-del:focus-visible { color: var(--red); background: var(--red-bg); }
+.cal-done, .cal-done:hover { color: var(--forest) !important; cursor: default; }
+.chev.cal-done svg, .kb-act.cal-done svg { width: 15px; height: 15px; }
+.btn-ghost.cal-done { opacity: .85; }

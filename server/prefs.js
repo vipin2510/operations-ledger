@@ -16,6 +16,10 @@ export function cleanPrefs(raw) {
     out.shortcuts = (Array.isArray(o.shortcuts) ? o.shortcuts : []).slice(0, 60).map(s => ({ id: str(s && s.id, 40), combo: str(s && s.combo, 40), action: str(s && s.action, 80) }))
       .filter(s => s.id && s.action && /^[A-Za-z0-9+]*$/.test(s.combo) && (!s.combo || !seen.has(s.combo)) && (seen.add(s.combo), true));
   }
+  if ('calendarTasks' in o) {       // tasks this person already put on their Google Calendar: { taskId: due date at the time }
+    const src = o.calendarTasks && typeof o.calendarTasks === 'object' && !Array.isArray(o.calendarTasks) ? Object.entries(o.calendarTasks) : [];
+    out.calendarTasks = Object.fromEntries(src.filter(([k, v]) => k && k.length <= 40 && /^\d{4}-\d{2}-\d{2}$/.test(String(v))).slice(-600).map(([k, v]) => [k, String(v)]));
+  }
   return out;
 }
 

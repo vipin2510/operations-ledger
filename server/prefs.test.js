@@ -30,3 +30,11 @@ describe('per-user preferences', () => {
     expect(cleanPrefs({ nothing: 1 })).toEqual({});
   });
 });
+
+describe('calendarTasks pref', () => {
+  it('keeps only valid { taskId: date } pairs', async () => {
+    const { cleanPrefs } = await import('./prefs.js');
+    expect(cleanPrefs({ calendarTasks: { a: '2026-12-25', b: 'soon', '': '2026-12-25' } }).calendarTasks).toEqual({ a: '2026-12-25' });
+    expect(cleanPrefs({ calendarTasks: ['x'] }).calendarTasks).toEqual({});
+  });
+});

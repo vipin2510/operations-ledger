@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useTaskCalendar } from '../lib/useTaskCalendar.js';
+import { CalendarButton } from '../components/CalendarButton.jsx';
 import { can } from '../lib/perms.js';
 
 // Add / edit a task. `follow` pre-fills a follow-up to a completed task or a meeting.
@@ -18,7 +19,6 @@ export function TaskModal({ editId, follow }) {
   const { doc, commit, notifyTask, me, team } = useLedger();
   const orgPeople = team || [];
   const deleteTask = useDeleteTask();
-  const addTaskToCalendar = useTaskCalendar();
   const { closeModal } = useUI();
   const toast = useToast();
   const t = editId ? doc.tasks.find(x => x.id === editId) : null;
@@ -101,7 +101,7 @@ export function TaskModal({ editId, follow }) {
       </div>
       <div className="modal-foot">
         {t && can(me).deleteTask(t) && <button className="btn-danger" style={{ marginRight: 'auto' }} onClick={async () => { if (await deleteTask(t)) closeModal(); }}><Icon name="trash" /> Delete</button>}
-        {t && <button className="btn-ghost" title="Add this task to Google Calendar" onClick={() => addTaskToCalendar({ ...t, title: title.trim() || t.title, assignees, due: isValidISO(due) ? due : '' })}><Icon name="calendar" /> Add to calendar</button>}
+        {t && <CalendarButton className="btn-ghost" label="Add to calendar" task={{ ...t, title: title.trim() || t.title, assignees, due: isValidISO(due) ? due : '' }} />}
         <button className="btn-ghost" onClick={closeModal}>Cancel</button>
         <button className="btn-primary" onClick={save}>{t ? 'Save' : 'Add'}</button>
       </div>

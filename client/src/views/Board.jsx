@@ -12,6 +12,7 @@ import { can } from '../lib/perms.js';
 import { TaskList } from './TaskList.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useTaskCalendar } from '../lib/useTaskCalendar.js';
+import { CalendarButton } from '../components/CalendarButton.jsx';
 
 const PRIO = { high: 'High', normal: 'Normal', low: 'Low' };
 const lc = s => String(s || '').trim().toLowerCase();
@@ -27,7 +28,6 @@ export function Board() {
   const [owner, setOwner] = useState('all');       // all | me | <name>
   const [dumpOpen, setDumpOpen] = useState(false);
   const deleteTask = useDeleteTask();
-  const addTaskToCalendar = useTaskCalendar();
   const { prefs, setPref } = usePrefs();            // saved per person on the server
   const mode = prefs.taskView === 'list' ? 'list' : 'board';
   const setMode = m => setPref({ taskView: m });
@@ -128,14 +128,16 @@ export function Board() {
                       </span>
                       <span className="kb-who">{who.length ? who[0] : 'Unassigned'}</span>
                       {d && <span className={'ns-item-due ' + d.status} title={d.full}>{d.text}</span>}
-                      {c.deleteTask(t) && <button className="chev kb-del kb-del-foot" title="Delete this task" aria-label={'Delete ' + t.title}
-                        onClick={e => { e.stopPropagation(); deleteTask(t); }}><Icon name="trash" /></button>}
+                      <span className="kb-acts" onClick={e => e.stopPropagation()}>
+                        <CalendarButton task={t} className="chev kb-act" stop />
+                        {canEdit && <button className="chev kb-act" title="Edit this task" aria-label={'Edit ' + t.title} onClick={() => openModal('task', { editId: t.id })}><Icon name="pencil" /></button>}
+                        {c.deleteTask(t) && <button className="chev kb-act kb-del" title="Delete this task" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
+                      </span>
                     </div>
                     {canEdit && (
                       <div className="kb-move" onClick={e => e.stopPropagation()}>
                         <button className="chev" title="Move left" disabled={i === 0} onClick={() => move(t, BOARD_COLUMNS[i - 1].id)}>‹</button>
                         <button className="chev" title="Move right" disabled={i === BOARD_COLUMNS.length - 1} onClick={() => move(t, BOARD_COLUMNS[i + 1].id)}>›</button>
-                        <button className="chev" title="Add to Google Calendar" aria-label="Add to calendar" onClick={() => addTaskToCalendar(t)}><Icon name="calendar" /></button>
                         <button className="chev kb-tick" title="Done — dump it" aria-label="Mark done" onClick={() => move(t, 'done')}>✓</button>
                       </div>
                     )}

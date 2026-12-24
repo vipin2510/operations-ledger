@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useTaskCalendar } from '../lib/useTaskCalendar.js';
+import { CalendarButton } from '../components/CalendarButton.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { can } from '../lib/perms.js';
 import { formatDueDate, today } from '../lib/format.js';
@@ -20,7 +21,7 @@ export function TaskList({ tasks }) {
   const toast = useToast();
   const dialog = useDialog();
   const deleteTask = useDeleteTask();
-  const addTaskToCalendar = useTaskCalendar();
+  const cal = useTaskCalendar();
   const [showDone, setShowDone] = useState(false);
   const [dragOver, setDragOver] = useState(null);
   const dragId = useRef(null);
@@ -108,7 +109,7 @@ export function TaskList({ tasks }) {
         </div>
         <div className={'ns-item-due ' + (t.due ? d.status : 'none')} title={t.due ? d.full : undefined}>{t.due ? d.text : 'No date'}</div>
         {canWa && <button className="chev" title="WhatsApp assignee about this" onClick={() => waTask(t)}><IconDot name="whatsapp" size={15} color="#25D366" /></button>}
-        <button className="chev" title="Add this task to Google Calendar" aria-label={'Add ' + t.title + ' to calendar'} onClick={() => addTaskToCalendar(t)}><Icon name="calendar" /></button>
+        <CalendarButton task={t} />
         {c.editTask(t) && <button className="chev" title="Edit" onClick={() => openModal('task', { editId: t.id })}><Icon name="pencil" /></button>}
         {c.deleteTask(t) && <button className="chev" title="Delete" onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
       </div>
@@ -122,9 +123,7 @@ export function TaskList({ tasks }) {
   ) : null;
 
   const addToCalendar = () => {
-    const due = tasks.filter(t => t.status !== 'done' && t.due);
-    if (!due.length) { toast('No open tasks with a due date to add.'); return; }
-    calendarAdd(due.map(t => ({ summary: 'Task: ' + t.title, description: (t.assignees || []).length ? ('Assigned: ' + t.assignees.join(', ')) : '', allDay: true, date: t.due, people: t.assignees || [] })));
+    cal.addMany(tasks.filter(t => t.status !== 'done' && t.due));
   };
 
   return (

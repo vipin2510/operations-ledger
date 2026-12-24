@@ -10,11 +10,11 @@ import { STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTask
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useTaskCalendar } from '../lib/useTaskCalendar.js';
+import { CalendarButton } from '../components/CalendarButton.jsx';
 
 function ProjectTasks({ project: p, canEdit }) {
   const { doc, commit, me } = useLedger();
   const deleteTask = useDeleteTask();
-  const addTaskToCalendar = useTaskCalendar();
   const toast = useToast();
   const [title, setTitle] = useState('');
   const [who, setWho] = useState('');
@@ -43,7 +43,7 @@ function ProjectTasks({ project: p, canEdit }) {
               <button className="task-check" title="Mark done" disabled={!canEdit} onClick={() => finish(t.id)} />
               <div className="step-main"><div className="step-text">{t.title}</div>
                 <div className="step-meta">{[(t.assignees || []).length ? '👤 ' + t.assignees.join(', ') : 'Unassigned', dd ? dd.text : ''].filter(Boolean).join(' · ')}</div></div>
-              <button className="chev" title="Add to Google Calendar" aria-label={'Add ' + t.title + ' to calendar'} onClick={() => addTaskToCalendar(t)}><Icon name="calendar" /></button>
+              <CalendarButton task={t} />
               {can(me).deleteTask(t) && <button className="chev" title="Delete task" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
             </div>
           );
