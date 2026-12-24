@@ -130,6 +130,27 @@ describe('calendar route', () => {
       const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 3 });
       expect(r.code).toBe(409); expect(deletes).toEqual([]);
     });
+    it('a big range is deleted in rounds: each call does what fits in the time budget and reports how many are left', async () => {
+      mockGoogle(60); process.env.CLEAR_BUDGET_MS = '0';
+      try {
+        const r = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, expect: 60 });
+        expect(r.code).toBe(200); expect(r.body.deleted).toBe(25); expect(r.body.remaining).toBe(35); expect(r.body.more).toBe(true);
+        const r2 = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, resume: true });      // no exact-count check when carrying on
+        expect(r2.code).toBe(200); expect(r2.body.deleted).toBe(25);
+        process.env.CLEAR_BUDGET_MS = '40000';
+        const r3 = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, resume: true });
+        expect(r3.body.remaining).toBe(0); expect(r3.body.more).toBe(false);
+      } finally { delete process.env.CLEAR_BUDGET_MS; }
+    });
+    it('retries when Google says slow down (429)', async () => {
+      deletes = []; let first = true; connected = new Set(['vipin@x.com']);
+      globalThis.fetch = vi.fn(async (url, opts) => {
+        if (opts && opts.method === 'DELETE') { if (first) { first = false; return { ok: false, status: 429, json: async () => ({ error: { message: 'Rate Limit Exceeded' } }) }; } deletes.push('x'); return { ok: true, status: 204, json: async () => ({}) }; }
+        return { ok: true, status: 200, json: async () => ({ items: items(1) }) };
+      });
+      const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 1 });
+      expect(r.body.deleted).toBe(1); expect(r.body.failed).toBe(0);
+    });
     it('lets an admin clear another person\u2019s calendar (their token), but nobody else, nor view-as, nor non-members', async () => {
       mockGoogle(2); connected = new Set(['vipin@x.com', 'aradhana@x.com']);
       const admin = { email: 'boss@x.com', perms: { users: true } };
@@ -148,9 +169,8 @@ describe('calendar route', () => {
       mockGoogle(1);
       expect((await run({ from: '', to: '2026-12-31' })).code).toBe(400);
       expect((await run({ from: '2026-12-31', to: '2026-12-01' })).code).toBe(400);
-      expect((await run({ from: '2025-01-01', to: '2026-12-31', confirm: true, expect: 1 })).code).toBe(400);
-      mockGoogle(501);
-      expect((await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 501 })).code).toBe(400);
+      expect((await run({ from: '2000-01-01', to: '2026-12-31', confirm: true, expect: 1 })).code).toBe(400);
+      mockGoogle(1);
       expect(deletes).toEqual([]);
       connected = new Set();
       const r = await run({ from: '2026-12-01', to: '2026-12-31' }, { email: 'aradhana@x.com', perms: {} });

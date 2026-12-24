@@ -40,17 +40,29 @@ function ClearCalendarModal({ account, connected, onClose }) {
     if (!r.ok) { setPrev(null); toast(r.data.error || 'Could not check your calendar.', 'error', 7000); return; }
     setPrev({ ...r.data, from, to, target });
   };
+  const [progress, setProgress] = useState(0);
   const run = async () => {
-    setBusy(true);
-    const r = await api('/api/calendar', { method: 'POST', body: { action: 'clear', from: prev.from, to: prev.to, target: prev.target, confirm: true, expect: prev.count } });
+    setBusy(true); setProgress(0);
+    // A big range is deleted in rounds: the server does what fits in ~40 s and says how many are left; we keep asking until none are.
+    let deleted = 0, failed = 0, firstErr = '', r = null, stuck = 0;
+    for (let round = 0; round < 500; round++) {
+      r = await api('/api/calendar', { method: 'POST', body: { action: 'clear', from: prev.from, to: prev.to, target: prev.target, confirm: true, ...(round === 0 ? { expect: prev.count } : { resume: true }) } });
+      if (!r.ok) break;
+      deleted += r.data.deleted; failed += r.data.failed; firstErr = firstErr || r.data.error || '';
+      setProgress(deleted);
+      if (!r.data.more) break;
+      stuck = r.data.deleted ? 0 : stuck + 1;
+      if (stuck >= 2) break;                       // nothing is going through (e.g. Google keeps refusing) — stop instead of looping
+    }
     setBusy(false);
-    if (!r.ok) { toast(r.data.error || 'Could not clear.', 'error', 8000); if (r.status === 409) reset(); return; }
+    if (!r.ok && !deleted) { toast(r.data.error || 'Could not clear.', 'error', 8000); if (r.status === 409) reset(); return; }
+    if (!r.ok) { failed = failed || 1; firstErr = firstErr || r.data.error || 'connection lost'; }
     // Tasks you had put there are gone, so they can be added again (only relevant for your own calendar).
     if (!prev.target) { const drop = m => Object.fromEntries(Object.entries(m || {}).filter(([, due]) => due < prev.from || due > prev.to));
     setPref({ calendarTasks: drop(prefs.calendarTasks), calendarAll: drop(prefs.calendarAll) }); }
-    toast('Deleted ' + r.data.deleted + ' event' + (r.data.deleted === 1 ? '' : 's') + (r.data.failed ? ' — ' + r.data.failed + ' could not be deleted (' + r.data.error + ')' : '') + '.', r.data.failed ? 'error' : 'success', 7000);
+    toast('Deleted ' + deleted + ' event' + (deleted === 1 ? '' : 's') + (failed ? ' — some could not be deleted (' + firstErr + '). Press Preview to see what is left.' : '') + '.', failed ? 'error' : 'success', 8000);
     reset();
-    if (!r.data.failed) onClose();
+    if (!failed) onClose();
   };
 
   return (
@@ -75,11 +87,11 @@ function ClearCalendarModal({ account, connected, onClose }) {
         <div className="cn-clear-prev">
           {prev.count === 0 ? <>Nothing on your calendar between <b>{prev.from}</b> and <b>{prev.to}</b>.</> : (
             <>
-              <div><b>{prev.count}</b> event{prev.count === 1 ? '' : 's'} between <b>{prev.from}</b> and <b>{prev.to}</b> will be deleted{prev.tooMany ? ' — that is too many at once; choose a shorter range' : ''}:</div>
+              <div><b>{prev.count}</b> event{prev.count === 1 ? '' : 's'} between <b>{prev.from}</b> and <b>{prev.to}</b> will be deleted{prev.capped ? ' (at least — a very large range is cleared in several rounds)' : ''}:</div>
               <ul>{prev.sample.map((e, i) => <li key={i}>{e.summary} <span>{String(e.start).slice(0, 16).replace('T', ' ')}</span></li>)}{prev.count > prev.sample.length && <li className="more">…and {prev.count - prev.sample.length} more</li>}</ul>
-              {!prev.tooMany && <>
+              {<>
                 <label className="cn-clear-sure"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> I understand these {prev.count} events will be permanently deleted from {who ? who.name + '’s' : 'my'} Google Calendar.</label>
-                <button className="btn-danger" disabled={!sure || busy} onClick={run}><Icon name="trash" /> {busy ? 'Deleting…' : 'Delete ' + prev.count + ' event' + (prev.count === 1 ? '' : 's')}</button>
+                <button className="btn-danger" disabled={!sure || busy} onClick={run}><Icon name="trash" /> {busy ? 'Deleting… ' + progress + ' / ' + prev.count : 'Delete ' + prev.count + ' event' + (prev.count === 1 ? '' : 's')}</button>
               </>}
             </>
           )}

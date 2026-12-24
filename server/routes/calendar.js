@@ -125,7 +125,10 @@ export const readServiceAccount = readSA;
 // only their own connected calendar, a required range of at most a year, a preview first, and the delete must name the
 // exact count it previewed (if the calendar changed in between, nothing is deleted).
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_CLEAR = 500;
+const LIST_CAP = 20000;                                               // most events looked at in one request (safety)
+const BATCH = 25;                                                      // deleted 25 at a time (5 in parallel), checking the clock between batches
+const budgetMs = () => Number(process.env.CLEAR_BUDGET_MS ?? 40000);   // stay well under the proxy's 60 s: the client simply asks again for the rest
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const dayAfter = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
 export async function clearCalendar(req, res, body) {
@@ -133,7 +136,7 @@ export async function clearCalendar(req, res, body) {
   const ok = d => DATE_RE.test(d) && !isNaN(new Date(d + 'T00:00:00Z').getTime()) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
   if (!ok(from) || !ok(to)) return res.status(400).json({ error: 'Choose a valid From and To date.' });
   if (from > to) return res.status(400).json({ error: '“From” must not be after “To”.' });
-  if ((new Date(to + 'T00:00:00Z') - new Date(from + 'T00:00:00Z')) / 864e5 > 366) return res.status(400).json({ error: 'That range is too long — clear at most one year at a time.' });
+  if ((new Date(to + 'T00:00:00Z') - new Date(from + 'T00:00:00Z')) / 864e5 > 3660) return res.status(400).json({ error: 'That range is too long (more than 10 years).' });
   // Admins (manage-users right, real admin not "view as") may clear someone else's calendar; everyone else only their own.
   let who = req.user.email;
   const target = String(body.target || '').trim().toLowerCase();
@@ -159,27 +162,43 @@ export async function clearCalendar(req, res, body) {
     if (!r.ok) return res.status(502).json({ error: (d.error && d.error.message) || ('Calendar API ' + r.status) });
     for (const it of d.items || []) if (it.id && it.status !== 'cancelled') events.push({ id: it.id, summary: it.summary || '(no title)', start: (it.start && (it.start.dateTime || it.start.date)) || '' });
     page = d.nextPageToken || '';
-  } while (page && events.length <= MAX_CLEAR);
+  } while (page && events.length < LIST_CAP);
 
   if (!body.confirm) {
-    return res.status(200).json({ ok: true, preview: true, count: events.length, tooMany: events.length > MAX_CLEAR, sample: events.slice(0, 8).map(e => ({ summary: e.summary, start: e.start })) });
+    return res.status(200).json({ ok: true, preview: true, count: events.length, capped: events.length >= LIST_CAP, sample: events.slice(0, 8).map(e => ({ summary: e.summary, start: e.start })) });
   }
-  if (events.length > MAX_CLEAR) return res.status(400).json({ error: 'More than ' + MAX_CLEAR + ' events — choose a shorter range.' });
-  if (Number(body.expect) !== events.length) return res.status(409).json({ error: 'Your calendar changed since the preview (' + events.length + ' events now). Preview again before deleting.', count: events.length });
+  // The first confirm must match the preview exactly; follow-up rounds (resume) just carry on with whatever is left.
+  if (!body.resume && Number(body.expect) !== events.length) return res.status(409).json({ error: 'Your calendar changed since the preview (' + events.length + ' events now). Preview again before deleting.', count: events.length });
 
+  // Large ranges are done in rounds: delete for up to ~40 s, then say how many are left; the client asks again (resume) until none are.
   let deleted = 0; const failed = [];
-  const queue = events.slice();
-  await Promise.all(Array.from({ length: 5 }, async () => {
-    for (let e = queue.shift(); e; e = queue.shift()) {
-      try {
-        const r = await fetch(base + '/' + encodeURIComponent(e.id) + '?sendUpdates=none', { method: 'DELETE', headers: auth });
-        if (r.ok || r.status === 404 || r.status === 410) deleted++;
-        else { const d = await r.json().catch(() => ({})); failed.push((d.error && d.error.message) || ('Calendar API ' + r.status)); }
-      } catch (err) { failed.push(err.message); }
+  const deadline = Date.now() + budgetMs();
+  const kill = async e => {
+    for (let tryNo = 0; tryNo < 4; tryNo++) {
+      const r = await fetch(base + '/' + encodeURIComponent(e.id) + '?sendUpdates=none', { method: 'DELETE', headers: auth });
+      if (r.ok || r.status === 404 || r.status === 410) return null;
+      const d = await r.json().catch(() => ({}));
+      const msg = (d.error && d.error.message) || ('Calendar API ' + r.status);
+      const slow = r.status === 429 || (r.status === 403 && /rate|quota/i.test(msg));
+      if (!slow || tryNo === 3) return msg;
+      await sleep(500 * 2 ** tryNo);                                   // Google asked us to slow down: back off and retry
     }
-  }));
+  };
+  const queue = events.slice();
+  let attempted = 0;
+  while (queue.length && (attempted === 0 || Date.now() < deadline)) {
+    const batch = queue.splice(0, BATCH);
+    attempted += batch.length;
+    const lane = batch.slice();
+    await Promise.all(Array.from({ length: 5 }, async () => {
+      for (let e = lane.shift(); e; e = lane.shift()) {
+        try { const err = await kill(e); if (err) failed.push(err); else deleted++; } catch (err) { failed.push(err.message); }
+      }
+    }));
+  }
+  const remaining = queue.length;
   if (who !== req.user.email) console.log('[calendar] ' + req.user.email + ' cleared ' + deleted + ' event(s) of ' + who + ' between ' + from + ' and ' + to);
-  return res.status(200).json({ ok: true, deleted, failed: failed.length, error: failed[0] || undefined });
+  return res.status(200).json({ ok: true, deleted, failed: failed.length, remaining, more: remaining > 0 || events.length >= LIST_CAP, error: failed[0] || undefined });
 }
 
 export default async function handler(req, res) {
