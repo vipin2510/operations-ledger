@@ -66,7 +66,8 @@ function buildContext(doc, team, me) {
 }
 
 export function ChatOverlay() {
-  const { doc, applyVoiceAction, team, me } = useLedger();
+  const { doc, applyVoiceAction, team, me, refreshTeam } = useLedger();
+  useEffect(() => { refreshTeam && refreshTeam(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { closeVoice } = useUI();
 
   const [msgs, setMsgs] = useState([]);

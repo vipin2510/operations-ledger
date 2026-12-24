@@ -167,7 +167,7 @@ describe('click through every screen', () => {
     root.unmount();
   });
 
-  it('Team & Roles is a nested accordion: role sections open to people, people open to details', async () => {
+  it('Team & Roles is one card with a compartment per role; admins can edit, everyone else only looks', async () => {
     const realFetch = globalThis.fetch;
     const rolesBody = { admin: { label: 'Admin', perms: { users: true, pipelines: true, financials: true, projects: { view: 'all', create: true }, meetings: 'edit', people: 'edit' } },
       manager: { label: 'Manager', perms: { users: false, pipelines: false, financials: true, projects: { view: 'all', create: true }, meetings: 'edit', people: 'edit' } },
@@ -178,17 +178,14 @@ describe('click through every screen', () => {
     const el = document.createElement('div'); document.body.appendChild(el);
     const root = createRoot(el);
     await act(async () => { root.render(<App />); }); await settle();
-    const heads = [...el.querySelectorAll('.tmx-role-name')].map(x => x.textContent);
-    expect(heads).toEqual(['Admin', 'Manager', 'Developer']);
-    expect(el.querySelector('.tmx-r-admin .tmx-body'), 'Admin starts open').toBeTruthy();
-    expect(el.querySelector('.tmx-r-developer .tmx-body'), 'Developer starts closed').toBeNull();
-    expect(el.querySelector('.tmx-r-manager').textContent).not.toContain('Manages team');   // Manager ≠ Admin
-    expect(el.querySelector('.tmx-r-admin').textContent).toContain('Manages team');
-    await click(el.querySelector('.tmx-r-developer .tmx-role-head')); await settle();
-    expect(el.querySelector('.tmx-r-developer .tmx-person-name').textContent).toContain('Dev');
-    expect(el.querySelector('.tmx-detail')).toBeNull();
-    await click(el.querySelector('.tmx-r-developer .tmx-person-toggle')); await settle();
-    expect(el.querySelector('.tmx-detail')).toBeTruthy();
+    expect(el.querySelectorAll('.tm-card').length, 'a single card').toBe(1);
+    expect([...el.querySelectorAll('.tm-sec-name')].map(x => x.textContent)).toEqual(['Admin', 'Manager', 'Developer']);
+    expect(el.querySelector('.tm-r-manager').textContent).not.toContain('Manages team');   // Manager ≠ Admin
+    expect(el.querySelector('.tm-r-admin').textContent).toContain('Manages team');
+    expect([...el.querySelectorAll('.tm-name')].map(x => x.textContent)).toEqual(['Boss', 'Mira', 'Dev']);
+    expect(el.querySelector('.tm-detail')).toBeNull();
+    await click(el.querySelector('.tm-r-developer .tm-row .chev')); await settle();       // the local admin can open a person's details
+    expect(el.querySelector('.tm-detail')).toBeTruthy();
     globalThis.fetch = realFetch; root.unmount();
   });
 

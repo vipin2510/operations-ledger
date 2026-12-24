@@ -71,7 +71,8 @@ describe('views render with data', () => {
   });
   it('a developer does not get admin controls or money', () => {
     const nav = asDev(<><Sidebar /><FloatingActions /></>);
-    for (const gone of ['Meetings', 'People', 'Team &amp; Roles', 'Add Project', 'Notes', 'Export', 'Pipeline</button>']) expect(nav).not.toContain(gone);
+    for (const gone of ['Meetings', 'People', 'Add Project', 'Notes', 'Export', 'Pipeline</button>']) expect(nav).not.toContain(gone);
+    expect(nav).toContain('Team &amp; Roles');   // everyone can see the team (read-only)
     expect(nav).toContain('Daily Report'); expect(nav).toContain('Chatbot');
     const sec = asDev(<><StatsStrip pipelineKey="ai" /><Matrix pipelineKey="ai" /></>);
     expect(sec).not.toContain('Pipeline value'); expect(sec).not.toContain('Edit section'); expect(sec).not.toContain('>Value<');

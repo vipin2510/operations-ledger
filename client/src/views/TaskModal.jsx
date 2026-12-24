@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -16,7 +16,8 @@ import { can } from '../lib/perms.js';
 
 // Add / edit a task. `follow` pre-fills a follow-up to a completed task or a meeting.
 export function TaskModal({ editId, follow }) {
-  const { doc, commit, notifyTask, me, team } = useLedger();
+  const { doc, commit, notifyTask, me, team, refreshTeam } = useLedger();
+  useEffect(() => { refreshTeam && refreshTeam(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const orgPeople = team || [];
   const deleteTask = useDeleteTask();
   const { closeModal } = useUI();

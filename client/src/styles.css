@@ -2261,3 +2261,43 @@ kbd { font-family: var(--mono); font-size: 12px; background: var(--card); border
 .cal-done, .cal-done:hover { color: var(--forest) !important; cursor: default; }
 .chev.cal-done svg, .kb-act.cal-done svg { width: 15px; height: 15px; }
 .btn-ghost.cal-done { opacity: .85; }
+
+/* ── Team & Roles: one card, one list, a compartment per role ── */
+.tm-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tm-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; max-width: 980px; }
+.tm-intro { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 18px; font-size: 13px; color: var(--ink-3); border-bottom: 1px solid var(--line); line-height: 1.5; }
+.tm-ro { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-4); }
+.tm-add { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 18px; background: var(--paper-2); border-bottom: 1px solid var(--line); }
+.tm-add .field-input { flex: 1 1 170px; min-width: 0; }
+.tm-sec { border-bottom: 1px solid var(--line); }
+.tm-sec:last-child { border-bottom: none; }
+.tm-sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 18px 8px; background: var(--paper-2); }
+.tm-sec-name { font-family: var(--serif); font-size: 17px; font-weight: 600; color: var(--ink); }
+.tm-count { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-family: var(--mono); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-3); }
+.tm-lvl { font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-4); }
+.tm-sum { font-size: 12px; color: var(--ink-4); flex: 1 1 240px; }
+.tm-r-admin .tm-sec-name { color: var(--forest); } .tm-r-manager .tm-sec-name { color: var(--amber); }
+.tm-list { list-style: none; margin: 0; padding: 0; }
+.tm-empty { padding: 12px 18px; font-size: 13px; color: var(--ink-4); }
+.tm-person { border-top: 1px solid var(--line-soft); }
+.tm-person.off { opacity: .6; }
+.tm-row { display: flex; align-items: center; gap: 12px; padding: 10px 18px; flex-wrap: wrap; }
+.tm-av { width: 34px; height: 34px; border-radius: 50%; background: var(--forest-soft); color: var(--forest); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.tm-who { display: flex; flex-direction: column; min-width: 0; flex: 1 1 200px; }
+.tm-name { font-size: 14.5px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.tm-off { font-weight: 400; color: var(--ink-4); font-size: 12.5px; }
+.tm-sub { font-size: 12.5px; color: var(--ink-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-sel { width: 140px; min-height: 34px; font-size: 13px; padding: 5px 10px; }
+.tm-active { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-3); }
+.tm-detail { padding: 4px 18px 16px 64px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.tm-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.tm-field > span { font-family: var(--mono); font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-4); }
+.tm-field em { font-style: normal; text-transform: none; letter-spacing: 0; font-family: inherit; font-weight: 400; }
+.tm-wide { grid-column: 1 / -1; }
+.tm-cal { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tm-cal .field-input { flex: 1 1 220px; min-width: 0; }
+.tm-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.tm-remove { color: var(--red); }
+.tm-foot { margin-top: 12px; font-size: 12.5px; color: var(--ink-4); max-width: 980px; }
+.tm-foot code { font-family: var(--mono); font-size: 12px; background: var(--paper-2); padding: 1px 6px; border-radius: 6px; }
+@media (max-width: 700px) { .tm-detail { grid-template-columns: 1fr; padding-left: 18px; } .tm-sel { width: 100%; } .tm-row { gap: 10px; } }

@@ -132,7 +132,7 @@ export function Sidebar() {
         <Tab k="report" icon="clock" label="Daily Report" badge={null} />
         <Tab k="connectors" icon="layers" label="Connectors" badge={null} />
         <Tab k="shortcuts" icon="target" label="My shortcuts" badge={null} />
-        {c.users && <Tab k="team" icon="gear" label="Team & Roles" badge={null} />}
+        <Tab k="team" icon="gear" label="Team & Roles" badge={null} />
         {c.users && <Tab k="settings" icon="spark" label="AI settings" badge={null} />}
       </div>
 

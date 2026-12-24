@@ -17,7 +17,18 @@ export default async function handler(req, res) {
       return res.status(200).json({ roster });
     } catch (e) { return res.status(500).json({ error: e.message }); }
   }
-  if (!req.user.perms.users) return res.status(403).json({ error: 'Only users with the “manage users” right can do this.' });
+  if (!req.user.perms.users) {
+    // Everyone signed in can LOOK at the team and what each role can do (so they know who they work with) — but not change it,
+    // and without private details (calendar IDs).
+    if (req.method === 'GET') {
+      try {
+        const a = await loadAccess();
+        const users = (a.users || []).map(u => ({ email: u.email, name: u.name, role: u.role, active: u.active !== false, reportsTo: u.reportsTo || '' }));
+        return res.status(200).json({ users, roles: a.roles, readOnly: true });
+      } catch (e) { return res.status(500).json({ error: e.message }); }
+    }
+    return res.status(403).json({ error: 'Only users with the “manage users” right can do this.' });
+  }
   try {
     if (req.method === 'GET') {
       const a = await loadAccess();

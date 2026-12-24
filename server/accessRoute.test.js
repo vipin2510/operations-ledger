@@ -1,0 +1,37 @@
+import { describe, it, expect, vi } from 'vitest';
+
+const users = [
+  { email: 'boss@x.com', name: 'Boss', role: 'admin', active: true, calendarId: 'secret-cal' },
+  { email: 'manish@x.com', name: 'Manish', role: 'intern', active: true, reportsTo: 'boss@x.com' },
+  { email: 'gone@x.com', name: 'Gone', role: 'intern', active: false },
+];
+const roles = { admin: { label: 'Admin', perms: {} }, intern: { label: 'Intern', perms: {} } };
+vi.mock('./gate.js', () => ({
+  requireGate: async () => true,
+  loadAccess: async () => ({ users, roles }),
+  saveAccess: async () => {},
+}));
+const { default: handler } = await import('./routes/access.js');
+const res = () => { const r = { code: 200, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; }, setHeader() {} }; return r; };
+const nonAdmin = { email: 'manish@x.com', perms: { users: false } };
+
+describe('access route', () => {
+  it('lets anyone signed in see the team, read-only and without calendar IDs', async () => {
+    const r = res(); await handler({ method: 'GET', query: {}, user: nonAdmin }, r);
+    expect(r.code).toBe(200); expect(r.body.readOnly).toBe(true);
+    expect(r.body.users.map(u => u.name)).toEqual(['Boss', 'Manish', 'Gone']);
+    expect(JSON.stringify(r.body)).not.toContain('secret-cal');
+  });
+  it('does not let a non-admin change the team', async () => {
+    const r = res(); await handler({ method: 'POST', body: { users }, user: nonAdmin }, r);
+    expect(r.code).toBe(403);
+  });
+  it('gives admins the full list', async () => {
+    const r = res(); await handler({ method: 'GET', query: {}, user: { email: 'boss@x.com', perms: { users: true } } }, r);
+    expect(r.body.users[0].calendarId).toBe('secret-cal');
+  });
+  it('gives everyone the active names for the assign-to suggestions (Manish the intern is in it)', async () => {
+    const r = res(); await handler({ method: 'GET', query: { roster: '1' }, user: nonAdmin }, r);
+    expect(r.body.roster).toEqual([{ name: 'Boss', role: 'admin' }, { name: 'Manish', role: 'intern' }]);
+  });
+});

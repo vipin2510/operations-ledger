@@ -123,13 +123,14 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, []);
 
   /* ── cloud load (on sign-in, and when the tab regains focus) ── */
+  const refreshTeam = useCallback(() => api('/api/access?roster=1').then(t => { if (t.ok && Array.isArray(t.data.roster)) setTeam(t.data.roster.filter(x => x && x.name)); }).catch(() => {}), []);
   const cloudLoad = useCallback(async () => {
     if (dirty.current || saveTimer.current) return; // never clobber unsaved edits
     try {
       const r = await api('/api/ledger');
       if (!r.ok) { setSync('offline (local only)'); return; }
       if (r.data.me) setMe(r.data.me);
-      api('/api/access?roster=1').then(t => { if (t.ok && Array.isArray(t.data.roster)) setTeam(t.data.roster.filter(x => x && x.name)); }).catch(() => {});
+      refreshTeam();
       const data = r.data.data;
       if (data && typeof data === 'object' && Object.keys(data).length) {
         const next = normalizeDoc(data);
@@ -312,9 +313,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, [commit, toast, view, me]);
 
   const value = useMemo(() => ({
-    doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me, team,
+    doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me, team, refreshTeam,
     whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction,
-  }), [doc, commit, view, docId, openDoc, expandedId, sync, me, team, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
+  }), [doc, commit, view, docId, openDoc, expandedId, sync, me, team, refreshTeam, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
 
   return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
 }
