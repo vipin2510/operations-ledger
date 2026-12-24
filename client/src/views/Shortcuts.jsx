@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { eventToCombo, comboProblem, loadShortcuts, saveShortcuts, shortcutActions } from '../lib/shortcuts.js';
+import { usePrefs } from '../context/PrefsContext.jsx';
+import { eventToCombo, comboProblem, shortcutActions } from '../lib/shortcuts.js';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
 const pretty = combo => combo.split('+').map(p => (isMac ? { Ctrl: '⌃', Alt: '⌥', Shift: '⇧', Meta: '⌘' }[p] : null) || p).join(isMac ? ' ' : ' + ');
@@ -37,12 +38,13 @@ function KeyBox({ combo, onChange, onProblem }) {
 export function Shortcuts() {
   const { doc, me } = useLedger();
   const toast = useToast();
-  const [list, setList] = useState(() => loadShortcuts(me));
+  const { prefs, setPref } = usePrefs();
+  const list = Array.isArray(prefs.shortcuts) ? prefs.shortcuts : [];
   const [problem, setProblem] = useState('');
   const actions = useMemo(() => shortcutActions(doc, me), [doc, me]);
   const groups = useMemo(() => [...new Set(actions.map(a => a.group))], [actions]);
 
-  const commit = next => { setList(next); saveShortcuts(me, next); };
+  const commit = next => setPref({ shortcuts: next });
   const add = () => commit([...list, { id: 's' + Date.now().toString(36), combo: '', action: actions[1] ? actions[1].id : actions[0].id }]);
   const patch = (id, p) => commit(list.map(s => (s.id === id ? { ...s, ...p } : s)));
   const setCombo = (id, combo) => {
@@ -57,7 +59,7 @@ export function Shortcuts() {
         <div className="dash-section-title">My shortcuts</div>
         <div className="dash-card-meta">only for you</div>
       </div>
-      <p className="set-note">Press a key combination to jump straight to a page or start something new — e.g. <kbd>Alt + T</kbd> for a new task. Shortcuts are saved in this browser for your account. Use Ctrl, Alt or ⌘ in the combination; browser-reserved keys such as Ctrl+T can’t be used.</p>
+      <p className="set-note">Press a key combination to jump straight to a page or start something new — e.g. <kbd>Alt + T</kbd> for a new task. Shortcuts are saved to your account, so they follow you to any device. Use Ctrl, Alt or ⌘ in the combination; browser-reserved keys such as Ctrl+T can’t be used.</p>
 
       {list.length === 0 && <div className="dl-empty">No shortcuts yet. Add your first one.</div>}
       <div className="sc-list">

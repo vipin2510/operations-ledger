@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
+import { usePrefs } from '../context/PrefsContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -23,8 +24,9 @@ export function Board() {
   const [project, setProject] = useState('all');   // all | general | <project id>
   const [owner, setOwner] = useState('all');       // all | me | <name>
   const [dumpOpen, setDumpOpen] = useState(false);
-  const [mode, setModeState] = useState(() => { try { return localStorage.getItem('ops_task_view') === 'list' ? 'list' : 'board'; } catch { return 'board'; } });
-  const setMode = m => { setModeState(m); try { localStorage.setItem('ops_task_view', m); } catch { /* ignore */ } };
+  const { prefs, setPref } = usePrefs();            // saved per person on the server
+  const mode = prefs.taskView === 'list' ? 'list' : 'board';
+  const setMode = m => setPref({ taskView: m });
   const [over, setOver] = useState(null);
   const dragId = useRef(null);
 

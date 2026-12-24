@@ -1,5 +1,5 @@
 // Personal keyboard shortcuts. Each shortcut is { id, combo: 'Alt+T', action: 'new_task' | 'go:board' | … }.
-// Stored in this browser, separately for each signed-in person.
+// Saved on the server per person (see PrefsContext).
 import { visiblePipelineKeys, can } from './perms.js';
 
 const MODS = ['Ctrl', 'Alt', 'Shift', 'Meta'];
@@ -27,15 +27,6 @@ export function comboProblem(combo) {
   if (RESERVED.has(combo)) return combo + ' is reserved by the browser. Try an Alt combination.';
   return '';
 }
-
-const keyFor = me => 'ops_shortcuts:' + ((me && me.email) || 'local').toLowerCase();
-export function loadShortcuts(me) {
-  try {
-    const raw = JSON.parse(localStorage.getItem(keyFor(me)) || '[]');
-    return Array.isArray(raw) ? raw.filter(s => s && typeof s.combo === 'string' && typeof s.action === 'string').map(s => ({ id: String(s.id || s.combo), combo: s.combo, action: s.action })) : [];
-  } catch { return []; }
-}
-export function saveShortcuts(me, list) { try { localStorage.setItem(keyFor(me), JSON.stringify(list)); } catch { /* private mode */ } }
 
 const PAGES = [['dashboard', 'Dashboard'], ['board', 'Board'], ['meetings', 'Meetings'], ['people', 'People'], ['docs', 'Docs'], ['report', 'Daily Report'], ['connectors', 'Connectors'], ['shortcuts', 'My shortcuts']];
 

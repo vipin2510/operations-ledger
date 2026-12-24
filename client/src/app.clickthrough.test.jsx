@@ -91,7 +91,7 @@ describe('click through every screen', () => {
   });
 
   it('the board can be switched to a list view and back, and remembers the choice', async () => {
-    localStorage.removeItem('ops_task_view');
+    localStorage.removeItem('ops_task_view'); localStorage.removeItem('ops_prefs:local');
     const el = document.createElement('div'); document.body.appendChild(el);
     const root = createRoot(el);
     await act(async () => { root.render(<App />); }); await settle();
@@ -100,7 +100,7 @@ describe('click through every screen', () => {
     await click([...el.querySelectorAll('.seg button')].find(b => b.textContent.trim() === 'List')); await settle();
     expect(el.querySelector('.kb')).toBeNull();
     expect(el.querySelector('.tl-scroll')).toBeTruthy();
-    expect(localStorage.getItem('ops_task_view')).toBe('list');
+    expect(JSON.parse(localStorage.getItem('ops_prefs:local')).taskView).toBe('list');      // saved per person (and sent to the server)
     await click([...el.querySelectorAll('.seg button')].find(b => b.textContent.trim() === 'Board')); await settle();
     expect(el.querySelector('.kb')).toBeTruthy();
     root.unmount();

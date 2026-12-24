@@ -1,0 +1,33 @@
+// Per-person preferences kept on the server, so they follow the person to any browser or device:
+// keyboard shortcuts, the dashboard layout (grid | list) and the task view (board | list).
+// One row per person ('prefs_<email>'). Everything is validated and size-capped.
+import { readRow, writeRow, withLock } from './store.js';
+
+const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+export const rowId = email => 'prefs_' + String(email || 'local').trim().toLowerCase().replace(/[^a-z0-9@._+-]/g, '_').slice(0, 120);
+
+export function cleanPrefs(raw) {
+  const o = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  if ('dashView' in o) out.dashView = o.dashView === 'list' ? 'list' : 'grid';
+  if ('taskView' in o) out.taskView = o.taskView === 'list' ? 'list' : 'board';
+  if ('shortcuts' in o) {
+    const seen = new Set();
+    out.shortcuts = (Array.isArray(o.shortcuts) ? o.shortcuts : []).slice(0, 60).map(s => ({ id: str(s && s.id, 40), combo: str(s && s.combo, 40), action: str(s && s.action, 80) }))
+      .filter(s => s.id && s.action && /^[A-Za-z0-9+]*$/.test(s.combo) && (!s.combo || !seen.has(s.combo)) && (seen.add(s.combo), true));
+  }
+  return out;
+}
+
+export async function loadPrefs(email) {
+  try { return cleanPrefs(await readRow(rowId(email), {})); } catch { return {}; }
+}
+
+export function savePrefs(email, patch) {
+  return withLock(rowId(email), async () => {
+    const cur = cleanPrefs(await readRow(rowId(email), {}));
+    const next = { ...cur, ...cleanPrefs(patch) };
+    await writeRow(rowId(email), next);
+    return next;
+  });
+}

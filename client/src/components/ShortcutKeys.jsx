@@ -2,14 +2,16 @@
 import { useEffect, useRef } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
-import { eventToCombo, loadShortcuts, shortcutActions } from '../lib/shortcuts.js';
+import { usePrefs } from '../context/PrefsContext.jsx';
+import { eventToCombo, shortcutActions } from '../lib/shortcuts.js';
 import { isPipeline } from '../lib/model.js';
 
 export function ShortcutKeys() {
   const { doc, view, setView, setExpandedId, me } = useLedger();
   const { openModal, setNotesOpen, openVoice } = useUI();
+  const { prefs } = usePrefs();
   const ref = useRef({});
-  ref.current = { doc, view, setView, setExpandedId, me, openModal, setNotesOpen, openVoice };
+  ref.current = { doc, view, setView, setExpandedId, me, openModal, setNotesOpen, openVoice, shortcuts: prefs.shortcuts || [] };
 
   useEffect(() => {
     const onKey = e => {
@@ -17,7 +19,7 @@ export function ShortcutKeys() {
       const combo = eventToCombo(e);
       if (!combo) return;
       const x = ref.current;
-      const hit = loadShortcuts(x.me).find(s => s.combo === combo);
+      const hit = x.shortcuts.find(s => s.combo === combo);
       if (!hit) return;
       const allowed = shortcutActions(x.doc, x.me).some(a => a.id === hit.action);
       if (!allowed) return;

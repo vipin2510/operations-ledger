@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { usePrefs } from '../context/PrefsContext.jsx';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, formatDueDate, today } from '../lib/format.js';
@@ -13,15 +13,14 @@ const activate = fn => ({
   onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } },
 });
 
-const loadView = () => { try { return localStorage.getItem('ops_dash_view') === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } };
-
 export function Dashboard() {
   const { doc, commit, setView, setExpandedId, openProject, me } = useLedger();
   const money = canSeeMoney(me);
   const toast = useToast();
   const { pipelines, projects } = doc;
-  const [layout, setLayoutState] = useState(loadView);
-  const setLayout = v => { setLayoutState(v); try { localStorage.setItem('ops_dash_view', v); } catch { /* private mode */ } };
+  const { prefs, setPref } = usePrefs();            // saved per person on the server
+  const layout = prefs.dashView === 'list' ? 'list' : 'grid';
+  const setLayout = v => setPref({ dashView: v });
 
   const byId = new Map(projects.map(p => [p.id, p]));
 

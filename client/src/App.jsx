@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext.jsx';
 import { LedgerProvider, useLedger } from './context/LedgerContext.jsx';
 import { UIProvider, useUI } from './context/UIContext.jsx';
 import { DialogProvider } from './context/DialogContext.jsx';
+import { PrefsProvider } from './context/PrefsContext.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
 import { FloatingActions } from './components/FloatingActions.jsx';
 import { StatsStrip } from './views/StatsStrip.jsx';
@@ -83,9 +84,11 @@ export function App() {
       <DialogProvider>
       <AuthProvider>
         <LedgerProvider>
+          <PrefsProvider>
           <UIProvider>
             <Shell />
           </UIProvider>
+          </PrefsProvider>
         </LedgerProvider>
       </AuthProvider>
       </DialogProvider>
