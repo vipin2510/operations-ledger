@@ -13,6 +13,8 @@ vi.mock('./gate.js', () => ({
   requireGate: async (req) => { req.user = req.user || { perms: { users: true } }; return true; },
   loadAccess: async () => ({ users }),
 }));
+const logRows = {};
+vi.mock('./store.js', () => ({ readRow: async (id, d) => logRows[id] ?? d, writeRow: async (id, v) => { logRows[id] = v; }, withLock: (id, fn) => fn() }));
 const { default: handler, resolveTargets } = await import('./routes/calendar.js');
 
 const res = () => { const r = { code: 200, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
@@ -130,13 +132,25 @@ describe('calendar route', () => {
       const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 3 });
       expect(r.code).toBe(409); expect(deletes).toEqual([]);
     });
+    it('records every round in the audit log (who, whose calendar, counts, titles) and only an admin can read it', async () => {
+      mockGoogle(2); delete logRows.calendar_clear_log;
+      await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 2 });
+      const row = logRows.calendar_clear_log.runs[0];
+      expect(row).toMatchObject({ by: 'vipin@x.com', calendar: 'vipin@x.com', from: '2026-12-01', to: '2026-12-31', deleted: 2, failed: 0, left: 0 });
+      expect(row.items.map(i => i.summary).sort()).toEqual(['Event 0', 'Event 1']);
+      const g = async (user, q) => { const r = res(); await handler({ method: 'GET', user, query: q }, r); return r; };
+      const ok = await g({ email: 'boss@x.com', perms: { users: true } }, { clearlog: '1' });
+      expect(ok.body.deleted).toBe(2); expect(ok.body.rounds).toBe(1); expect(ok.body.runs[0].items).toHaveLength(2);
+      expect((await g({ email: 'boss@x.com', perms: { users: true } }, { clearlog: 'someone@else.com' })).body.rounds).toBe(0);
+      expect((await g({ email: 'vipin@x.com', perms: {} }, { clearlog: '1' })).code).toBe(403);
+    });
     it('a big range is deleted in rounds: each call does what fits in the time budget and reports how many are left', async () => {
       mockGoogle(60); process.env.CLEAR_BUDGET_MS = '0';
       try {
         const r = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, expect: 60 });
-        expect(r.code).toBe(200); expect(r.body.deleted).toBe(10); expect(r.body.remaining).toBe(50); expect(r.body.more).toBe(true);
+        expect(r.code).toBe(200); expect(r.body.deleted).toBe(3); expect(r.body.remaining).toBe(57); expect(r.body.more).toBe(true);
         const r2 = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, resume: true });      // no exact-count check when carrying on
-        expect(r2.code).toBe(200); expect(r2.body.deleted).toBe(10);
+        expect(r2.code).toBe(200); expect(r2.body.deleted).toBe(3);
         process.env.CLEAR_BUDGET_MS = '60000';
         const r3 = await run({ from: '2026-01-01', to: '2026-12-31', confirm: true, resume: true });
         expect(r3.body.remaining).toBe(0); expect(r3.body.more).toBe(false);

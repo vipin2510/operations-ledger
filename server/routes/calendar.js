@@ -18,6 +18,7 @@ import crypto from 'crypto';
 import { requireGate, loadAccess } from '../gate.js';
 import { roleRank } from '../access.js';
 import { connectedEmails, googleAccessToken } from '../connectors.js';
+import { readRow, writeRow, withLock } from '../store.js';
 
 
 const TZ = 'Asia/Kolkata';
@@ -126,8 +127,23 @@ export const readServiceAccount = readSA;
 // exact count it previewed (if the calendar changed in between, nothing is deleted).
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LIST_CAP = 20000;                                               // most events looked at in one request (safety)
-const BATCH = 10;                                                      // deleted 10 at a time (5 in parallel), checking the clock between batches
-const budgetMs = () => Number(process.env.CLEAR_BUDGET_MS ?? 15000);   // a round must end well inside the proxy's 60 s even when Google is slow: the client simply asks again
+const WORKERS = 3;
+
+// Every clear round is written to a durable audit log (who, whose calendar, which dates, how many gone/failed/left, and the title + start of
+// each deleted event) so an admin can later ask "what was deleted, how much is left". A logging problem never stops the deleting.
+const LOG_ID = 'calendar_clear_log';
+const LOG_KEEP = 400;
+async function auditClear(entry) {
+  try {
+    await withLock(LOG_ID, async () => {
+      const row = (await readRow(LOG_ID, null)) || {};
+      const runs = Array.isArray(row.runs) ? row.runs : [];
+      runs.push(entry);
+      await writeRow(LOG_ID, { runs: runs.slice(-LOG_KEEP) });
+    });
+  } catch (e) { console.log('[calendar] could not write the clear log: ' + e.message); }
+}
+const budgetMs = () => Number(process.env.CLEAR_BUDGET_MS ?? 20000);   // a round must end well inside the proxy's 60 s even when Google is slow: the client simply asks again
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const dayAfter = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
 
@@ -176,7 +192,7 @@ export async function clearCalendar(req, res, body) {
   const deadline = started + budgetMs();
   const kill = async e => {
     for (let tryNo = 0; tryNo < 4; tryNo++) {
-      const r = await fetch(base + '/' + encodeURIComponent(e.id) + '?sendUpdates=none', { method: 'DELETE', headers: auth, signal: AbortSignal.timeout(15000) });
+      const r = await fetch(base + '/' + encodeURIComponent(e.id) + '?sendUpdates=none', { method: 'DELETE', headers: auth, signal: AbortSignal.timeout(12000) });
       if (r.ok || r.status === 404 || r.status === 410) return null;
       const d = await r.json().catch(() => ({}));
       const msg = (d.error && d.error.message) || ('Calendar API ' + r.status);
@@ -185,19 +201,18 @@ export async function clearCalendar(req, res, body) {
       await sleep(500 * 2 ** tryNo);                                   // Google asked us to slow down: back off and retry
     }
   };
+  // Google deletes are slow (about 1–1.5 s each) and it throttles hard when hit in parallel, so: 3 workers, each stops taking new
+  // events once the time is up (but always does at least one, so every round makes progress).
   const queue = events.slice();
-  let attempted = 0;
-  while (queue.length && (attempted === 0 || Date.now() < deadline)) {
-    const batch = queue.splice(0, BATCH);
-    attempted += batch.length;
-    const lane = batch.slice();
-    await Promise.all(Array.from({ length: 5 }, async () => {
-      for (let e = lane.shift(); e; e = lane.shift()) {
-        try { const err = await kill(e); if (err) failed.push(err); else deleted++; } catch (err) { failed.push(err.message); }
-      }
-    }));
-  }
+  const gone = [];
+  await Promise.all(Array.from({ length: WORKERS }, async () => {
+    for (let n = 0; queue.length && (n === 0 || Date.now() < deadline); n++) {
+      const e = queue.shift();
+      try { const err = await kill(e); if (err) failed.push(err); else { deleted++; gone.push({ summary: e.summary, start: e.start }); } } catch (err) { failed.push(err.message); }
+    }
+  }));
   const remaining = queue.length;
+  await auditClear({ at: new Date().toISOString(), by: req.user.email, calendar: who, from, to, deleted, failed: failed.length, left: remaining, firstError: failed[0] || '', ms: Date.now() - started, items: gone });
   console.log('[calendar] ' + req.user.email + ' cleared ' + deleted + ' event(s) of ' + who + ' between ' + from + ' and ' + to + ' — failed ' + failed.length + ', left ' + remaining + ', ' + (Date.now() - started) + ' ms' + (failed[0] ? ', first error: ' + failed[0] : ''));
   return res.status(200).json({ ok: true, deleted, failed: failed.length, remaining, more: remaining > 0 || events.length >= LIST_CAP, error: failed[0] || undefined });
 }
@@ -221,6 +236,14 @@ export default async function handler(req, res) {
         if (!r.ok) return res.status(200).json({ ok: false, error: r.status === 404 ? 'Not found — check the ID, and share that calendar with the service account.' : ((d.error && d.error.message) || ('Calendar API ' + r.status)) });
         return res.status(200).json({ ok: true, calendar: d.summary || String(q.test) });
       } catch (e) { return res.status(200).json({ ok: false, error: e.message }); }
+    }
+    if (q.clearlog) {
+      if (!admin) return res.status(403).json({ error: 'Only an admin can see the clear log.' });
+      const runs = ((await readRow(LOG_ID, null)) || {}).runs || [];
+      const want = String(q.clearlog).toLowerCase();
+      const mine = want === '1' ? runs : runs.filter(x => String(x.calendar).toLowerCase() === want);
+      const total = mine.reduce((a, x) => ({ deleted: a.deleted + x.deleted, failed: a.failed + x.failed }), { deleted: 0, failed: 0 });
+      return res.status(200).json({ rounds: mine.length, ...total, lastLeft: mine.length ? mine[mine.length - 1].left : null, runs: mine.slice(-100) });
     }
     return res.status(200).json({ configured: !!sa, sharedCalendar: !!defaultId, serviceAccountEmail: admin && sa ? sa.client_email : undefined });
   }
