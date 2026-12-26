@@ -7,7 +7,7 @@ import { today, newId, isValidISO } from '../lib/format.js';
 import { calendarError } from '../lib/calendarError.js';
 import {
   emptyDoc, normalizeDoc, normalizeProject, isPipeline,
-  personByName, nearestTask, addMissingPeople, normalizeTask, nextTaskOrder, normalizeMeeting,
+  personByName, nearestTask, addMissingPeople, normalizeTask, nextTaskOrder, normalizeMeeting, markDone,
 } from '../lib/model.js';
 import { visiblePipelineKeys, can, rankOf } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
@@ -265,7 +265,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       const open = d.tasks.filter(t => t.status !== 'done');
       const hit = n && (open.find(t => t.title.toLowerCase() === n) || open.find(t => t.title.toLowerCase().includes(n) || n.includes(t.title.toLowerCase())));
       if (!hit) { toast('Couldn’t find an open task matching “' + (action.title || '?') + '”.', 'error', 7000); return; }
-      commit(x => { const t = x.tasks.find(q => q.id === hit.id); if (t) { t.status = 'done'; t.completedAt = today(); t.column = 'done'; } });
+      commit(x => { const t = x.tasks.find(q => q.id === hit.id); if (t) markDone(t, me); });
       toast('Task done: ' + hit.title, 'success', 5000);
       return;
     }

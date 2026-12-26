@@ -22,7 +22,7 @@ function ProjectTasks({ project: p, canEdit }) {
   const [due, setDue] = useState('');
   const list = projectTasks(doc, p.id);
   const done = (doc.tasks || []).filter(t => t.projectId === p.id && t.status === 'done').length;
-  const finish = id => commit(d => { const t = d.tasks.find(x => x.id === id); if (t) { t.status = 'done'; t.completedAt = today(); t.column = 'done'; } });
+  const finish = id => commit(d => { const t = d.tasks.find(x => x.id === id); if (t) markDone(t, me); });
   const add = () => {
     if (!title.trim()) { toast('Type the task first.'); return; }
     commit(d => {
@@ -198,7 +198,7 @@ export function Matrix({ pipelineKey }) {
     p.status = STATUSES[(STATUSES.indexOf(p.status) + 1) % STATUSES.length];
     p.updatedAt = today();
   });
-  const finishTask = id => commit(d => { const t = d.tasks.find(x => x.id === id); if (t) { t.status = 'done'; t.completedAt = today(); t.column = 'done'; } });
+  const finishTask = id => commit(d => { const t = d.tasks.find(x => x.id === id); if (t) markDone(t, me); });
 
   return (
     <div className="matrix-wrap">

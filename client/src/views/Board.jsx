@@ -6,8 +6,8 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
-import { formatDueDate, today } from '../lib/format.js';
-import { BOARD_COLUMNS, taskColumn, nextTaskOrder } from '../lib/model.js';
+import { formatDueDate, fmtWhen } from '../lib/format.js';
+import { BOARD_COLUMNS, taskColumn, nextTaskOrder, markDone, markOpen, seenOf } from '../lib/model.js';
 import { can } from '../lib/perms.js';
 import { TaskList } from './TaskList.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
@@ -62,8 +62,8 @@ export function Board() {
       const x = d.tasks.find(q => q.id === t.id);
       if (!x) return;
       x.column = col; x.order = nextTaskOrder(d.tasks);
-      if (col === 'done') { x.status = 'done'; x.completedAt = today(); if (reason) x.delayReason = reason.trim().slice(0, 300); }
-      else { x.status = 'open'; x.completedAt = null; x.delayReason = null; }
+      if (col === 'done') { markDone(x, me); if (reason) x.delayReason = reason.trim().slice(0, 300); }
+      else markOpen(x);
     });
   };
 
@@ -126,7 +126,7 @@ export function Board() {
                         {who.length > 3 && <span className="kb-av more">+{who.length - 3}</span>}
                         {!who.length && <span className="kb-av none">?</span>}
                       </span>
-                      <span className="kb-who" title={(t.createdByName ? 'Owner: ' + t.createdByName + ' · ' : '') + 'Assigned to: ' + (who.join(', ') || 'nobody')}>{who.length ? who[0] : 'Unassigned'}</span>
+                      <span className="kb-who" title={(t.createdByName ? 'Owner: ' + t.createdByName + ' · ' : '') + 'Assigned to: ' + (who.join(', ') || 'nobody') + (who.length ? ' · ' + who.map(a => { const s = seenOf(t, a); return a + (s ? ' saw it ' + fmtWhen(s.at) : ' has not opened it'); }).join('; ') : '')}>{who.length ? who[0] : 'Unassigned'}</span>
                       {d && <span className={'ns-item-due ' + d.status} title={d.full}>{d.text}</span>}
                       <span className="kb-acts" onClick={e => e.stopPropagation()}>
                         <CalendarButton task={t} className="chev kb-act" stop />
@@ -163,7 +163,7 @@ export function Board() {
                 return (
                   <div className="kb-dump-row" role="listitem" key={t.id}>
                     <span className="kb-dump-title" title={t.delayReason ? 'Delayed: ' + t.delayReason : undefined}>{t.title}</span>
-                    <span className="kb-dump-meta">{p ? p.name : 'General'}{t.completedAt ? ' · ' + t.completedAt : ''}</span>
+                    <span className="kb-dump-meta">{p ? p.name : 'General'}{t.doneAt ? ' · ' + fmtWhen(t.doneAt) : t.completedAt ? ' · ' + t.completedAt : ''}{t.doneBy ? ' · by ' + t.doneBy : ''}</span>
                     {c.editTask(t) && <button className="btn-ghost kb-dump-undo" title="Put it back in To do" onClick={() => move(t, 'todo')}>↺ Reopen</button>}
                     {c.deleteTask(t) && <button className="chev kb-del" title="Delete this task" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
                   </div>

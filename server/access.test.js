@@ -271,3 +271,40 @@ describe('meetings are private to the people in them', () => {
     expect(filterDoc(r.doc, mgr).meetings.map(m => m.id)).toContain('mn');
   });
 });
+
+describe('task seen / done trail (stamped by the server)', () => {
+  const T0 = '2026-12-26T10:00:00.000Z', T1 = '2026-12-26T11:30:00.000Z', T2 = '2026-12-26T12:00:00.000Z';
+  it('records when an assignee opens the task — real person, real time — and only once', () => {
+    const d = base();
+    const r = applyPatch(d, edit(d, c => { c.tasks[0].seen = [{ email: 'dev@x.com', name: 'FAKE', at: '2000-01-01T00:00:00Z' }]; }), dev, T0);
+    expect(r.doc.tasks[0].seen).toEqual([{ email: 'dev@x.com', name: 'Dev', at: T0 }]);      // name and time come from the server
+    const r2 = applyPatch(r.doc, edit(r.doc, c => { c.tasks[0].seen = [{ email: 'dev@x.com', name: 'Dev', at: T1 }]; c.tasks[0].priority = 'high'; }), dev, T1);
+    expect(r2.doc.tasks[0].seen).toEqual([{ email: 'dev@x.com', name: 'Dev', at: T0 }]);     // the first time stays
+  });
+  it('does not let someone else, or a non-assignee, mark it seen for another person', () => {
+    const d = base();
+    const forged = applyPatch(d, edit(d, c => { c.tasks[0].seen = [{ email: 'meera@x.com', name: 'Meera', at: T0 }]; c.tasks[0].priority = 'high'; }), mgr, T0);
+    expect(forged.doc.tasks[0].seen).toEqual([]);                                            // Meera is not on the task, so opening it is not "seen"
+    const onBehalf = applyPatch(d, edit(d, c => { c.tasks[0].seen = [{ email: 'dev@x.com', name: 'Dev', at: T0 }]; c.tasks[0].priority = 'high'; }), mgr, T0);
+    expect(onBehalf.doc.tasks[0].seen).toEqual([]);                                          // an admin/manager cannot mark it seen for Dev
+    const viewAs = applyPatch(d, edit(d, c => { c.tasks[0].seen = [{ email: 'dev@x.com', name: 'Dev', at: T0 }]; }), { ...dev, viewAs: 'intern' }, T0);
+    expect(viewAs.doc.tasks[0].seen).toEqual([]);
+  });
+  it('stamps who finished a task and exactly when, and keeps a done / reopened trail', () => {
+    const d = base();
+    const done = applyPatch(d, edit(d, c => { c.tasks[0].status = 'done'; c.tasks[0].doneBy = 'FAKE'; c.tasks[0].doneAt = '2000-01-01T00:00:00Z'; }), dev, T1);
+    expect(done.doc.tasks[0]).toMatchObject({ status: 'done', doneAt: T1, doneBy: 'Dev', doneByEmail: 'dev@x.com' });
+    const same = applyPatch(done.doc, edit(done.doc, c => { c.tasks[0].priority = 'high'; c.tasks[0].doneBy = 'FAKE'; }), dev, T2);
+    expect(same.doc.tasks[0]).toMatchObject({ doneAt: T1, doneBy: 'Dev' });                  // later edits cannot rewrite it
+    const re = applyPatch(same.doc, edit(same.doc, c => { c.tasks[0].status = 'open'; }), dev, T2);
+    expect(re.doc.tasks[0]).toMatchObject({ doneAt: null, doneBy: null });
+    expect(re.doc.tasks[0].history.map(h => h.action)).toEqual(['done', 'reopened']);
+  });
+  it('lets a person who can only read the task still record that they opened it', () => {
+    const d = base(); d.tasks.push({ id: 't3', title: 'Read only', assignees: ['Inti'], status: 'open' });
+    const ro = { ...intern, perms: { ...intern.perms, tasks: { ...intern.perms.tasks, edit: 'none' } } };
+    const r = applyPatch(d, edit(d, c => { c.tasks[2].seen = [{ email: 'inti@x.com', name: 'Inti', at: T0 }]; }), ro, T0);
+    expect(r.denied).toEqual([]);
+    expect(r.doc.tasks[2].seen).toEqual([{ email: 'inti@x.com', name: 'Inti', at: T0 }]);
+  });
+});

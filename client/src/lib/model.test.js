@@ -269,3 +269,21 @@ describe('normalizeDoc exact pipelines', () => {
     expect(Object.keys(normalizeDoc({}, { exact: true }).pipelines).length).toBeGreaterThan(0);       // …and so does one the server hasn't set up yet
   });
 });
+
+import { markDone, markOpen, isAssignee, seenOf, normalizeTask as nTask } from './model.js';
+describe('task done / seen helpers', () => {
+  it('markDone records who and when; markOpen clears it', () => {
+    const t = { status: 'open', column: 'doing' };
+    markDone(t, { name: 'Dev', email: 'dev@x.com' });
+    expect(t).toMatchObject({ status: 'done', column: 'done', doneBy: 'Dev', doneByEmail: 'dev@x.com' });
+    expect(new Date(t.doneAt).getTime()).toBeGreaterThan(0);
+    markOpen(t);
+    expect(t).toMatchObject({ status: 'open', doneAt: null, doneBy: null, completedAt: null });
+  });
+  it('knows who is on a task and when they opened it; keeps the trail through normalizeTask', () => {
+    const t = nTask({ title: 'x', assignees: ['Dev'], seen: [{ email: 'dev@x.com', name: 'Dev', at: '2026-12-26T10:00:00Z' }, { bad: 1 }], doneBy: 'Dev', history: [{ action: 'done' }] });
+    expect(isAssignee(t, { name: ' dev ' })).toBe(true); expect(isAssignee(t, { name: 'Other' })).toBe(false);
+    expect(seenOf(t, 'DEV').at).toBe('2026-12-26T10:00:00Z'); expect(seenOf(t, 'Other')).toBeNull();
+    expect(t.seen).toHaveLength(1); expect(t.doneBy).toBe('Dev'); expect(t.history).toHaveLength(1);
+  });
+});

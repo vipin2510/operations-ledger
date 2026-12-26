@@ -8,11 +8,20 @@ import { useTaskCalendar } from '../lib/useTaskCalendar.js';
 import { CalendarButton } from '../components/CalendarButton.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { can } from '../lib/perms.js';
-import { formatDueDate, today } from '../lib/format.js';
-import { personByName } from '../lib/model.js';
+import { formatDueDate, fmtWhen } from '../lib/format.js';
+import { personByName, markDone, markOpen, seenOf } from '../lib/model.js';
 
 const PRIO_LABEL = { high: 'High', normal: 'Normal', low: 'Low' };
 const NEXT_PRIO = { low: 'normal', normal: 'high', high: 'low' };
+
+// "✓ done by X · 26 Dec, 3:45 pm", or who has / hasn't opened it yet.
+const trail = t => {
+  if (t.status === 'done') return t.doneBy ? '✓ done by ' + t.doneBy + (t.doneAt ? ' · ' + fmtWhen(t.doneAt) : '') : '';
+  const who = t.assignees || [];
+  if (!who.length) return '';
+  const unseen = who.filter(a => !seenOf(t, a));
+  return unseen.length ? '○ not opened by ' + unseen.join(', ') : '👁 seen';
+};
 
 export function TaskList({ tasks }) {
   const { doc, commit, whatsappTo, calendarAdd, me } = useLedger();
@@ -41,7 +50,7 @@ export function TaskList({ tasks }) {
 
   const toggleTask = async t => {
     if (t.status === 'done') {
-      commit(d => { const x = d.tasks.find(q => q.id === t.id); x.status = 'open'; x.completedAt = null; x.delayReason = null; });
+      commit(d => { const x = d.tasks.find(q => q.id === t.id); markOpen(x); });
       return;
     }
     let reason = null;
@@ -53,7 +62,7 @@ export function TaskList({ tasks }) {
     commit(d => {
       const x = d.tasks.find(q => q.id === t.id);
       if (reason) x.delayReason = reason.trim().slice(0, 300);
-      x.status = 'done'; x.completedAt = today();
+      markDone(x, me);
     });
     if (await dialog.confirm({ title: 'Task completed ✓', message: 'Add a follow-up task?', confirmLabel: 'Add follow-up', cancelLabel: 'Not now' })) openModal('task', { follow: { ...t, status: 'done' } });
     else toast('Task completed.', 'success');
@@ -84,7 +93,7 @@ export function TaskList({ tasks }) {
     const d = t.due ? formatDueDate(t.due) : null;
     const isDone = t.status === 'done';
     const who = (t.assignees || []).length ? '👤 ' + t.assignees.join(', ') : '';
-    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, p && p.name, t.source === 'meeting' && 'from meeting'].filter(Boolean).join(' · ');
+    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, p && p.name, t.source === 'meeting' && 'from meeting', trail(t)].filter(Boolean).join(' · ');
     const canWa = (t.assignees || []).some(a => personByName(doc.people, a)?.phone);
     return (
       <div key={t.id} className={'task-row ' + (isDone ? 'done ' : '') + (dragOver === t.id ? 'drag-over' : '')} draggable={!isDone}

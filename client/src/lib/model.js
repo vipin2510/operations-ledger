@@ -229,7 +229,26 @@ export function normalizeTask(raw, pipelines = DEFAULT_PIPELINES) {
     completedAt: isValidISO(raw.completedAt) ? raw.completedAt : null,
     delayReason: str(raw.delayReason) || null,
     notifiedAt: raw.notifiedAt ? str(raw.notifiedAt) : null,
+    // Stamped by the server (it can't be forged from the browser): who opened the task and when, who finished it and when, and the done/reopen trail.
+    seen: Array.isArray(raw.seen) ? raw.seen.filter(s => s && s.email && s.at).slice(0, 50) : [],
+    doneAt: raw.doneAt ? str(raw.doneAt) : null,
+    doneBy: raw.doneBy ? str(raw.doneBy).slice(0, 120) : null,
+    doneByEmail: raw.doneByEmail ? str(raw.doneByEmail) : null,
+    history: Array.isArray(raw.history) ? raw.history.slice(-30) : [],
   };
+}
+const lcn = s => String(s || '').trim().toLowerCase();
+// Finish / reopen a task the same way everywhere (board, list, dashboard, matrix, chatbot). The server re-stamps who + exactly when.
+export function markDone(t, me) {
+  t.status = 'done'; t.column = 'done'; t.completedAt = today();
+  t.doneAt = new Date().toISOString(); t.doneBy = (me && me.name) || null; t.doneByEmail = (me && me.email) || null;
+}
+export function markOpen(t) { t.status = 'open'; t.completedAt = null; t.delayReason = null; t.doneAt = null; t.doneBy = null; t.doneByEmail = null; }
+export const isAssignee = (t, me) => !!me && !!lcn(me.name) && (t.assignees || []).some(a => lcn(a) === lcn(me.name));
+// The assignee's name -> the entry saying when they opened the task (matched on the team list by name or e-mail).
+export function seenOf(t, name, team) {
+  const who = (team || []).find(x => lcn(x.name) === lcn(name));
+  return (t.seen || []).find(s => lcn(s.name) === lcn(name) || (who && who.email && lcn(s.email) === lcn(who.email))) || null;
 }
 // Board lanes: To do, Doing, On hold. Finished tasks aren't a lane — they go to the small "Done" dump under the board.
 // A finished task is always 'done'; otherwise its saved lane (default To do). The old 'review' lane is now 'hold'.

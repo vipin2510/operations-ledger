@@ -2,7 +2,7 @@ import { usePrefs } from '../context/PrefsContext.jsx';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, formatDueDate, today } from '../lib/format.js';
-import { STATUS_LABEL, nextTask } from '../lib/model.js';
+import { STATUS_LABEL, nextTask, markDone } from '../lib/model.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { DashboardInsights } from './DashboardInsights.jsx';
 import { canSeeMoney } from '../lib/insights.js';
@@ -32,7 +32,7 @@ export function Dashboard() {
   const dueTodayCount = openTasks.filter(x => x.due && x.due.status === 'today').length;
 
   const finish = id => {
-    commit(d => { const t = d.tasks.find(x => x.id === id); if (t) { t.status = 'done'; t.completedAt = today(); t.column = 'done'; } });
+    commit(d => { const t = d.tasks.find(x => x.id === id); if (t) markDone(t, me); });
     toast('Task done.', 'success', 3000);
   };
   const jump = key => { setView(key); setExpandedId(null); window.scrollTo({ top: 0, behavior: 'smooth' }); };

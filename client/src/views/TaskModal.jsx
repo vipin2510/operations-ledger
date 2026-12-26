@@ -5,8 +5,8 @@ import { useToast } from '../context/ToastContext.jsx';
 import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal.jsx';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { MicButton } from '../components/MicButton.jsx';
-import { isValidISO, newId, today } from '../lib/format.js';
-import { normalizeTask, nextTaskOrder, allPeople, addMissingPeople } from '../lib/model.js';
+import { isValidISO, newId, today, fmtWhen } from '../lib/format.js';
+import { normalizeTask, nextTaskOrder, allPeople, addMissingPeople, isAssignee, seenOf } from '../lib/model.js';
 import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
@@ -24,6 +24,12 @@ export function TaskModal({ editId, follow }) {
   const t = editId ? doc.tasks.find(x => x.id === editId) : null;
   const pre = t || follow || null;
   const titleRef = useAutoFocus();
+
+  // Opening a task you are assigned to marks it "seen" (the server stamps the real person and time; this is only the request).
+  useEffect(() => {
+    if (!t || !me || me.viewAs || !isAssignee(t, me) || seenOf(t, me.name)) return;
+    commit(d => { const x = d.tasks.find(q => q.id === t.id); if (x) x.seen = [...(x.seen || []), { email: me.email, name: me.name, at: new Date().toISOString() }]; });
+  }, [editId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Suggestions: your team (that you may assign to) first, then everyone in People and anyone already named on work. Each is tagged.
   const options = useMemo(() => {
@@ -110,6 +116,13 @@ export function TaskModal({ editId, follow }) {
             {doc.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>
         </div>
+        {t && (
+          <div className="tk-trail">
+            {(t.assignees || []).map(a => { const s = seenOf(t, a); return <div key={a} className={s ? 'seen' : 'unseen'}>{s ? '👁 ' + a + ' saw it · ' + fmtWhen(s.at) : '○ ' + a + ' has not opened it yet'}</div>; })}
+            {t.status === 'done' && <div className="done">✓ Completed{t.doneBy ? ' by ' + t.doneBy : ''}{t.doneAt ? ' · ' + fmtWhen(t.doneAt) : t.completedAt ? ' · ' + t.completedAt : ''}{t.delayReason ? ' · delayed: ' + t.delayReason : ''}</div>}
+            {(t.history || []).length > 1 && <div className="hist">{t.history.slice(-6).map((h, i) => <span key={i}>{h.action === 'done' ? 'done' : 'reopened'} by {h.byName} · {fmtWhen(h.at)}</span>)}</div>}
+          </div>
+        )}
       </div>
       <div className="modal-foot">
         {t && can(me).deleteTask(t) && <button className="btn-danger" style={{ marginRight: 'auto' }} onClick={async () => { if (await deleteTask(t)) closeModal(); }}><Icon name="trash" /> Delete</button>}

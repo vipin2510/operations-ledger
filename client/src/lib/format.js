@@ -63,3 +63,10 @@ export function formatDueDate(dateStr) {
   return { status, text, diff, dateLabel, full };
 }
 export const slugify = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
+
+// "26 Dec, 3:45 pm" — for the exact moment something was opened or finished (stored as an ISO time).
+export function fmtWhen(iso) {
+  const d = new Date(iso);
+  if (!iso || isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+}

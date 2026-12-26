@@ -127,6 +127,28 @@ const stampLog = (u, now) => l => {
   return { id: str(l.id, 40), hours: Math.round(hours * 100) / 100, date, note: str(l.note, 200), by: u.email, byName: u.name || u.email };
 };
 
+/* ── task "seen" and "done" trail: always stamped here (real person, real time), never trusted from the browser ── */
+// Only a person who is on the task (by name) can mark it seen, and only for themselves; "view as" never counts.
+function stampSeen(n, old, user, now) {
+  let seen = (Array.isArray(old && old.seen) ? old.seen : []).filter(s => s && s.email && s.at).slice(0, 50);
+  const claims = Array.isArray(n.seen) && n.seen.some(s => s && lc(s.email) === lc(user.email));
+  const onIt = !user.viewAs && lc(user.name) && names(n.assignees).some(a => lc(a) === lc(user.name));
+  if (claims && onIt && !seen.some(s => lc(s.email) === lc(user.email))) seen = [...seen, { email: user.email, name: user.name || user.email, at: now }];
+  n.seen = seen;
+  return n;
+}
+function stampDone(n, old, user, now) {
+  const o = old || {};
+  const history = (Array.isArray(o.history) ? o.history : []).slice(-29);
+  const wasDone = o.status === 'done', isDone = n.status === 'done';
+  const who = { by: user.email, byName: user.name || user.email };
+  if (isDone && !wasDone) { n.doneAt = now; n.doneBy = who.byName; n.doneByEmail = who.by; history.push({ at: now, ...who, action: 'done' }); }
+  else if (!isDone && wasDone) { n.doneAt = null; n.doneBy = null; n.doneByEmail = null; history.push({ at: now, ...who, action: 'reopened' }); }
+  else { n.doneAt = o.doneAt || null; n.doneBy = o.doneBy || null; n.doneByEmail = o.doneByEmail || null; }
+  n.history = history;
+  return n;
+}
+
 /* ── apply a patch ── */
 const names = list => (Array.isArray(list) ? list : []).map(x => String(x || '').trim()).filter(Boolean);
 
@@ -217,6 +239,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         if (k === 'projects') { n.docs = str(it.docs, 60000); if (n.docs) { n.docsAt = now; n.docsBy = user.name || user.email; } }
         if (k === 'tasks' && !names(n.assignees).length) n.assignees = [user.name || user.email];   // a new task with nobody on it lands on whoever created it
         n = guardAssign(n, null, noun, user, ctx, now, ev, requested);
+        if (k === 'tasks') n = stampDone(stampSeen(n, null, user, now), null, user, now);
         out[k].push(n); byId.set(n.id, n);
         if (k === 'tasks') for (const a of names(n.assignees)) assigned.add(a);
         ev('created', noun, n, 'created ' + noun + ' “' + str(n.name || n.title, 80) + '”');
@@ -230,6 +253,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
           if (n.docs !== str(old.docs, 60000)) { n.docsAt = now; n.docsBy = user.name || user.email; } else { n.docsAt = old.docsAt; n.docsBy = old.docsBy; }
         }
         n = guardAssign(n, old, noun, user, ctx, now, ev, requested);
+        if (k === 'tasks') n = stampDone(stampSeen(n, old, user, now), old, user, now);
         out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
         if (k === 'tasks') for (const a of names(n.assignees)) assigned.add(a);
         describeChange(old, n, noun, ev);
@@ -237,7 +261,8 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         const n = { ...old };
         n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), false);
         n.timeLogs = mergeEntries(old.timeLogs, it.timeLogs, p.logTime, stampLog(user, now), false);
-        const grew = (n.comments || []).length > (old.comments || []).length || (n.timeLogs || []).length > (old.timeLogs || []).length;
+        if (k === 'tasks') n.seen = stampSeen({ assignees: old.assignees, seen: it.seen }, old, user, now).seen;      // a task you can only read still records that you opened it
+        const grew = (n.comments || []).length > (old.comments || []).length || (n.timeLogs || []).length > (old.timeLogs || []).length || (n.seen || []).length > (old.seen || []).length;
         if (!grew) { denied.push(noun + ':' + it.id); continue; }
         out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
         describeChange(old, n, noun, ev);
