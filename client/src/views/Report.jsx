@@ -78,7 +78,7 @@ export function Report() {
 
       {data && data.people.map(p => {
         const mine = p.email === data.me.email;
-        const idle = !p.events.length && !p.timeLogs.length && !p.entries.length;
+        const idle = !p.events.length && !p.timeLogs.length && !p.entries.length && !(p.doneTasks || []).length;
         return (
           <section key={p.email} className="dash-card rp-person" style={{ marginLeft: Math.min(p.depth, 4) * 22 }}>
             <div className="dash-card-head">
@@ -96,6 +96,9 @@ export function Report() {
                   <div className="dl-main rp-wrap"><span className="dl-name">{en.text}</span></div>
                   {mine && <button className="chev" title="Remove this line" onClick={() => removeEntry(en.id)}>✕</button>}
                 </div>
+              ))}
+              {(p.doneTasks || []).map(t => (
+                <div className="dl-row rp-row" key={'d' + t.id}><span className="rp-time">{t.at ? hhmm(t.at) : '✓'}</span><div className="dl-main"><span className="dl-name">✓ {t.title}</span><span className="dl-sub">completed{t.delayReason ? ' · delayed: ' + t.delayReason : ''}</span></div></div>
               ))}
               {p.timeLogs.map((l, i) => (
                 <div className="dl-row rp-row" key={'l' + i}><span className="rp-time">{l.hours}h</span><div className="dl-main"><span className="dl-name">{l.entityName || 'Time logged'}</span>{l.note && <span className="dl-sub">{l.note}</span>}</div></div>

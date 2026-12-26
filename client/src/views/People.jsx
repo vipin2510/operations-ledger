@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { can } from '../lib/perms.js';
-import { fmtWhen } from '../lib/format.js';
+import { fmtWhen, today, toLocalISO } from '../lib/format.js';
 import { seenOf } from '../lib/model.js';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
@@ -13,6 +13,10 @@ export function People() {
   const { openModal } = useUI();
   const dialog = useDialog();
   const [showDone, setShowDone] = useState(null);   // person id whose finished tasks are listed
+  const [range, setRange] = useState('all');         // all | today | 7 | 30  — which days of finished tasks to list
+  const dayOf = t => (t.doneAt ? toLocalISO(new Date(t.doneAt)) : t.completedAt || '');
+  const since = range === 'all' ? '' : range === 'today' ? today() : toLocalISO(new Date(Date.now() - (Number(range) - 1) * 864e5));
+  const niceDay = d => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   const people = [...doc.people].sort((a, b) => a.name.localeCompare(b.name));
 
   const del = async p => {
@@ -48,13 +52,28 @@ export function People() {
                     {doneList.length > 0 && <button className="btn-ghost pp-done-btn" onClick={() => setShowDone(showDone === p.id ? null : p.id)}>{showDone === p.id ? 'Hide completed tasks' : 'Completed tasks (' + doneList.length + ')'}</button>}
                     {showDone === p.id && (
                       <div className="pp-done">
-                        {doneList.slice(0, 50).map(t => (
-                          <div key={t.id} className="pp-done-row">
-                            <span className="pp-done-title">{t.title}</span>
-                            <span className="pp-done-meta">{t.doneAt ? fmtWhen(t.doneAt) : t.completedAt || ''}{t.delayReason ? ' · delayed: ' + t.delayReason : ''}</span>
-                          </div>
-                        ))}
-                        {doneList.length > 50 && <div className="pp-done-meta">…and {doneList.length - 50} older</div>}
+                        <div className="pp-range">
+                          {[['today', 'Today'], ['7', '7 days'], ['30', '30 days'], ['all', 'All']].map(([v, l]) => <button key={v} className={'pp-chip' + (range === v ? ' on' : '')} onClick={() => setRange(v)}>{l}</button>)}
+                        </div>
+                        {(() => {
+                          const shown = doneList.filter(t => !since || dayOf(t) >= since);
+                          if (!shown.length) return <div className="pp-done-meta" style={{ padding: '6px 0' }}>No finished tasks in this period.</div>;
+                          const days = [...new Set(shown.map(dayOf))];
+                          return days.slice(0, 40).map(d => {
+                            const rows = shown.filter(t => dayOf(t) === d);
+                            return (
+                              <div key={d || 'none'}>
+                                <div className="pp-day">{d ? niceDay(d) : 'Date unknown'} · {rows.length} done</div>
+                                {rows.map(t => (
+                                  <div key={t.id} className="pp-done-row">
+                                    <span className="pp-done-title">{t.title}</span>
+                                    <span className="pp-done-meta">{t.doneAt ? fmtWhen(t.doneAt).replace(/^\d+ \w+, /, '') : ''}{t.delayReason ? ' · delayed: ' + t.delayReason : ''}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          });
+                        })()}
                       </div>
                     )}
                   </div>

@@ -44,16 +44,23 @@ export function buildReport({ users, doc, notes }, me, date, tz, seeAll) {
   for (const [kind, list] of [['project', doc.projects || []], ['task', doc.tasks || []]]) {
     for (const item of list) for (const l of item.timeLogs || []) if (l.date === date) logs.push({ ...l, entity: kind, entityName: item.name || item.title || '' });
   }
+  // Tasks finished on this day, from the tasks themselves (so it is right for any past day, not only the last few hundred log lines).
+  // Older tasks with no "finished by" fall back to whoever they were assigned to, by their finish date.
+  const doneOn = t => (t.doneAt ? localDate(t.doneAt, tz) : t.completedAt || '') === date;
+  const finished = (doc.tasks || []).filter(t => t.status === 'done' && doneOn(t));
   const people = rows.map(({ user, depth }) => {
     const email = lc(user.email);
-    const mine = events.filter(e => lc(e.by) === email).map(e => ({ at: e.at, kind: e.kind, entity: e.entity, entityName: e.entityName, text: e.text }));
+    const doneTasks = finished.filter(t => (t.doneByEmail ? lc(t.doneByEmail) === email : t.doneBy ? lc(t.doneBy) === lc(user.name) : (t.assignees || []).some(a => lc(a) === lc(user.name))))
+      .map(t => ({ id: t.id, title: t.title, at: t.doneAt || '', delayReason: t.delayReason || '' }))
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    const mine = events.filter(e => lc(e.by) === email && !(e.kind === 'done' && doneTasks.length)).map(e => ({ at: e.at, kind: e.kind, entity: e.entity, entityName: e.entityName, text: e.text }));
     const myLogs = logs.filter(l => lc(l.by) === email).map(l => ({ hours: l.hours, note: l.note || '', entityName: l.entityName, entity: l.entity }));
     const entries = (notes || []).filter(n => lc(n.email) === email && n.date === date).sort((a, b) => String(a.at).localeCompare(String(b.at)))
       .map(n => ({ id: n.id || n.at, at: n.at, text: n.text }));
     return {
       email: user.email, name: user.name || user.email, role: user.role || '', reportsTo: user.reportsTo || '', depth,
       events: mine, timeLogs: myLogs, hours: Math.round(myLogs.reduce((s, l) => s + l.hours, 0) * 100) / 100,
-      done: mine.filter(e => e.kind === 'done').length, entries,
+      doneTasks, done: doneTasks.length || mine.filter(e => e.kind === 'done').length, entries,
     };
   });
   // Roll each person's totals up to everyone above them (a manager's line includes their team).

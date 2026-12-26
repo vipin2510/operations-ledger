@@ -64,3 +64,23 @@ describe('report', () => {
     expect(r.people[0].entries.map(e => e.text)).toEqual(['first', 'second']);
   });
 });
+
+describe('tasks finished that day, per person (from the tasks, not the capped activity log)', () => {
+  const tdoc = { ...doc, tasks: [
+    { id: 'a', title: 'Call DRM', status: 'done', assignees: ['Dev'], doneAt: '2026-12-20T09:00:00Z', doneBy: 'Dev', doneByEmail: 'dev@x.com', delayReason: 'tender slipped' },
+    { id: 'b', title: 'Old task', status: 'done', assignees: ['Int'], completedAt: '2026-12-20' },        // finished before the server recorded who/when
+    { id: 'c', title: 'Other day', status: 'done', assignees: ['Dev'], doneAt: '2026-12-19T09:00:00Z', doneBy: 'Dev', doneByEmail: 'dev@x.com' },
+    { id: 'd', title: 'Still open', status: 'open', assignees: ['Dev'] },
+  ] };
+  const rep = buildReport({ users, doc: tdoc, notes: [] }, { email: 'ceo@x.com' }, '2026-12-20', 0, true);
+  const get = e => rep.people.find(p => p.email === e);
+  it('lists each finished task under the person who finished it, with the exact time and delay reason', () => {
+    expect(get('dev@x.com').doneTasks).toEqual([{ id: 'a', title: 'Call DRM', at: '2026-12-20T09:00:00Z', delayReason: 'tender slipped' }]);
+    expect(get('dev@x.com').done).toBe(1);
+  });
+  it('falls back to the assignee for older tasks, and ignores other days and open tasks', () => {
+    expect(get('int@x.com').doneTasks.map(t => t.title)).toEqual(['Old task']);
+    expect(get('mgr@x.com').doneTasks).toEqual([]);
+    expect(get('int@x.com').events.filter(e => e.kind === 'done')).toEqual([]);      // not listed twice (once as a task, once as a log line)
+  });
+});
