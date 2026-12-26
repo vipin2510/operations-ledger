@@ -176,7 +176,8 @@ export async function clearCalendar(req, res, body) {
     const r = await fetch(base + '?' + q.toString(), { headers: auth });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) return res.status(502).json({ error: (d.error && d.error.message) || ('Calendar API ' + r.status) });
-    for (const it of d.items || []) if (it.id && it.status !== 'cancelled') events.push({ id: it.id, summary: it.summary || '(no title)', start: (it.start && (it.start.dateTime || it.start.date)) || '' });
+    // Google's own "birthday" events cannot be deleted (the API refuses every time) — leaving them in would make the count never reach 0.
+    for (const it of d.items || []) if (it.id && it.status !== 'cancelled' && it.eventType !== 'birthday') events.push({ id: it.id, summary: it.summary || '(no title)', start: (it.start && (it.start.dateTime || it.start.date)) || '' });
     page = d.nextPageToken || '';
   } while (page && events.length < LIST_CAP);
 

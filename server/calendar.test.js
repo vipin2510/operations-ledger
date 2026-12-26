@@ -127,6 +127,19 @@ describe('calendar route', () => {
       const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 3 });
       expect(r.code).toBe(200); expect(r.body.deleted).toBe(3); expect(r.body.failed).toBe(0); expect(deletes.sort()).toEqual(['ev0', 'ev1', 'ev2']);
     });
+    it('ignores Google birthday events (they cannot be deleted) so the count can reach zero', async () => {
+      mockGoogle(2);
+      const inner = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (url, opts) => {
+        if (opts && opts.method === 'DELETE') return inner(url, opts);
+        const r = await inner(url, opts); const d = await r.json();
+        return { ok: true, status: 200, json: async () => ({ items: [...d.items, { id: 'bd1', summary: 'Happy birthday!', status: 'confirmed', eventType: 'birthday', start: { date: '2026-12-05' } }] }) };
+      });
+      const p = await run({ from: '2026-12-01', to: '2026-12-31' });
+      expect(p.body.count).toBe(2);
+      const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 2 });
+      expect(r.body.deleted).toBe(2); expect(r.body.remaining).toBe(0); expect(deletes).not.toContain('bd1');
+    });
     it('deletes nothing if the calendar changed since the preview', async () => {
       mockGoogle(4);
       const r = await run({ from: '2026-12-01', to: '2026-12-31', confirm: true, expect: 3 });
