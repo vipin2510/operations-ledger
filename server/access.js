@@ -89,8 +89,9 @@ export function filterDoc(doc, user) {
   }
   out.meetings = p.meetings === 'none' ? [] : (doc.meetings || []).filter(m => meetingSees(m, user));
   out.people = p.people === 'none' ? [] : (doc.people || []);
+  out.approvals = (doc.approvals || []).filter(a => canManageApprovals(user) || isMyApproval(a, user));
   if (p.targets === 'none' || !p.financials) out.targets = {};
-  const visible = new Set([...out.projects.map(x => x.id), ...out.tasks.map(x => x.id)]);
+  const visible = new Set([...out.projects.map(x => x.id), ...out.tasks.map(x => x.id), ...out.approvals.map(x => x.id)]);
   out.activity = (doc.activity || []).filter(e => p.projects.view === 'all' && p.tasks.view === 'all' ? true : ((e.by === user.email && !user.viewAs) || visible.has(e.entityId))).slice(-300);
   return out;
 }
@@ -147,6 +148,56 @@ function stampDone(n, old, user, now) {
   else { n.doneAt = o.doneAt || null; n.doneBy = o.doneBy || null; n.doneByEmail = o.doneByEmail || null; }
   n.history = history;
   return n;
+}
+
+/* ── approvals & certificates (GeM verification, STQC, copyright…): a separate follow-up tracker ── */
+export const APPROVAL_STAGES = ['prep', 'submitted', 'review', 'query', 'done', 'dropped'];
+const APPROVAL_KINDS = ['gem', 'stqc', 'copyright', 'other'];
+const PAPER_STATES = ['needed', 'have', 'submitted'];
+// Managers (and above — whoever may edit People) see and run every approval; everyone else only the ones they are responsible for.
+export const canManageApprovals = user => user.perms.people === 'edit';
+export const isMyApproval = (a, u) => (!!lc(u.name) && lc(a.owner) === lc(u.name)) || hasName(a.helpers, u) || a.createdBy === u.email;
+const isoDay = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
+const rows = (v, n) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, n) : []);
+const rid = (v, pre) => str(v, 40).trim() || pre + Math.random().toString(36).slice(2, 9);
+// Coerce whatever the browser sent into a well-formed approval (caps every text and list; drops empty rows).
+export function cleanApproval(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  return {
+    id: str(r.id, 60), title: str(r.title, 200).trim(),
+    kind: APPROVAL_KINDS.includes(r.kind) ? r.kind : 'other', kindLabel: str(r.kindLabel, 60).trim(),
+    authority: str(r.authority, 120).trim(), refNo: str(r.refNo, 80).trim(), projectId: str(r.projectId, 60),
+    owner: str(r.owner, 120).trim(), helpers: names(r.helpers).slice(0, 10).map(x => str(x, 120)),
+    stage: APPROVAL_STAGES.includes(r.stage) ? r.stage : 'prep',
+    target: isoDay(r.target), nextDate: isoDay(r.nextDate), nextAction: str(r.nextAction, 300).trim(), lastFollowUp: isoDay(r.lastFollowUp),
+    createdAt: isoDay(r.createdAt),
+    papers: rows(r.papers, 80).map(p => ({ id: rid(p.id, 'pp'), name: str(p.name, 160).trim(), state: PAPER_STATES.includes(p.state) ? p.state : 'needed', who: str(p.who, 120).trim(), due: isoDay(p.due), note: str(p.note, 300).trim() })).filter(p => p.name),
+    blockers: rows(r.blockers, 40).map(b => ({ id: rid(b.id, 'bk'), text: str(b.text, 400).trim(), with: str(b.with, 160).trim(), owner: str(b.owner, 120).trim(), since: isoDay(b.since), resolvedAt: isoDay(b.resolvedAt) || null })).filter(b => b.text),
+  };
+}
+// When the stage changed, who moved it and the trail — stamped here so "how long has it been stuck" can be trusted.
+function stampStage(n, old, user, now) {
+  const o = old || {};
+  const history = (Array.isArray(o.history) ? o.history : []).slice(-29);
+  if (!old) { n.stageAt = now; n.stageBy = user.name || user.email; }
+  else if (o.stage !== n.stage) { n.stageAt = now; n.stageBy = user.name || user.email; history.push({ at: now, by: user.email, byName: user.name || user.email, from: o.stage, to: n.stage }); }
+  else { n.stageAt = o.stageAt || now; n.stageBy = o.stageBy || ''; }
+  n.history = history;
+  n.doneAt = n.stage === 'done' ? ((old && o.stage === 'done' && o.doneAt) || now) : null;
+  return n;
+}
+function describeApproval(old, n, ev) {
+  if (old.stage !== n.stage) ev('status', 'approval', n, 'moved to ' + n.stage);
+  const had = new Map((old.blockers || []).map(b => [b.id, b]));
+  for (const b of n.blockers || []) {
+    const was = had.get(b.id);
+    if (!was) { if (!b.resolvedAt) ev('blocker', 'approval', n, 'stuck: ' + str(b.text, 100) + (b.with ? ' (with ' + b.with + ')' : '')); }
+    else if (!was.resolvedAt && b.resolvedAt) ev('unblocked', 'approval', n, 'cleared: ' + str(b.text, 100));
+  }
+  const gotPapers = (n.papers || []).filter(x => x.state !== 'needed' && (old.papers || []).some(o => o.id === x.id && o.state === 'needed'));
+  gotPapers.forEach(x => ev('paper', 'approval', n, 'paper ready: ' + str(x.name, 80)));
+  if ((old.nextDate || '') !== (n.nextDate || '') && n.nextDate) ev('next', 'approval', n, 'next follow-up ' + n.nextDate + (n.nextAction ? ': ' + str(n.nextAction, 80) : ''));
+  (n.comments || []).filter(c => !(old.comments || []).some(o => o.id === c.id)).forEach(c => ev('comment', 'approval', n, 'follow-up: ' + str(c.text, 120)));
 }
 
 /* ── apply a patch ── */
@@ -210,6 +261,37 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
     const ups = (patch && patch.upsert && patch.upsert[k]) || [];
     const rms = (patch && patch.remove && patch.remove[k]) || [];
     const byId = new Map(out[k].map(x => [x.id, x]));
+
+    if (k === 'approvals') {
+      const manage = canManageApprovals(user);
+      for (const it of ups) if (it && typeof it === 'object' && it.id) {
+        const old = byId.get(it.id);
+        let n = cleanApproval(it);
+        if (!n.title) { denied.push('approval:' + it.id); continue; }
+        if (!old) {
+          if (!manage) { denied.push('approval:' + it.id); continue; }
+          n = { ...n, createdBy: user.email, createdByName: user.name || user.email, createdAt: n.createdAt || now.slice(0, 10) };
+          n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
+          n = stampStage(n, null, user, now);
+          out[k].push(n); byId.set(n.id, n);
+          ev('created', 'approval', n, 'started tracking “' + str(n.title, 80) + '”');
+        } else if (manage || isMyApproval(old, user)) {
+          n = { ...n, createdBy: old.createdBy, createdByName: old.createdByName, createdAt: old.createdAt || n.createdAt };
+          if (!manage) n = { ...n, title: old.title, kind: old.kind, kindLabel: old.kindLabel, projectId: old.projectId, owner: old.owner, helpers: old.helpers || [] };   // the person chasing it can't hand it to someone else
+          n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
+          n = stampStage(n, old, user, now);
+          out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
+          describeApproval(old, n, ev);
+        } else denied.push('approval:' + it.id);
+      }
+      for (const id of rms) {
+        const old = byId.get(id);
+        if (!old) continue;
+        if (manage) { out[k] = out[k].filter(x => x.id !== id); ev('deleted', 'approval', old, 'stopped tracking “' + str(old.title, 80) + '”'); }
+        else denied.push('approval:' + id);
+      }
+      continue;
+    }
 
     if (k === 'meetings' || k === 'people') {                  // simple lists: all-or-nothing by level
       if (!ups.length && !rms.length) continue;

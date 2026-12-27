@@ -21,6 +21,8 @@ import { NotesModal } from './views/NotesModal.jsx';
 import { VoiceModal } from './views/VoiceModal.jsx';
 import { Report } from './views/Report.jsx';
 import { Board } from './views/Board.jsx';
+import { Approvals } from './views/Approvals.jsx';
+import { ApprovalModal } from './views/ApprovalModal.jsx';
 import { Team } from './views/Team.jsx';
 import { Settings } from './views/Settings.jsx';
 import { Shortcuts } from './views/Shortcuts.jsx';
@@ -41,6 +43,7 @@ function Shell() {
   else if (view === 'board') body = <Board />;
   else if (view === 'meetings') body = <Meetings />;
   else if (view === 'people') body = <People />;
+  else if (view === 'approvals') body = <Approvals />;
   else if (view === 'report') body = <Report />;
   else if (view === 'team') body = <Team />;
   else if (view === 'settings') body = <Settings />;
@@ -72,6 +75,7 @@ function Shell() {
       {modal?.type === 'meeting' && <MeetingModal {...modal} />}
       {modal?.type === 'process' && <MeetingProcessModal {...modal} />}
       {modal?.type === 'person' && <PersonModal {...modal} />}
+      {modal?.type === 'approval' && <ApprovalModal {...modal} />}
       {notesOpen && <NotesModal />}
       {voice && <VoiceModal {...voice} />}
     </>

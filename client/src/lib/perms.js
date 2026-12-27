@@ -5,6 +5,8 @@ const lc = s => String(s || '').trim().toLowerCase();
 
 const mineProject = (p, me) => (!!lc(me.name) && (lc(p.assignee) === lc(me.name) || (p.members || []).some(m => lc(m) === lc(me.name)) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(me.name)))) || p.createdBy === me.email;
 const mineTask = (t, me) => (!!lc(me.name) && (t.assignees || []).some(a => lc(a) === lc(me.name))) || t.createdBy === me.email;
+// Approvals & certificates: managers and above run all of them; anyone else only sees (and updates) the ones they are responsible for.
+const mineApproval = (a, me) => (!!lc(me.name) && (lc(a.owner) === lc(me.name) || (a.helpers || []).some(h => lc(h) === lc(me.name)))) || a.createdBy === me.email;
 const scoped = (scope, item, mine, me) => scope === 'all' || (scope === 'own' && mine(item, me));
 
 // Pipelines a person gets to see: everyone with "all projects" sees every pipeline; someone who only sees their own
@@ -24,7 +26,8 @@ export function can(me) {
   if (!me) {
     const yes = () => true;
     return { money: true, createProject: true, editProject: yes, deleteProject: yes, createTask: true, editTask: yes, deleteTask: yes,
-      targets: 'edit', meetings: 'edit', people: 'edit', pipelines: true, users: true, comment: true, logTime: true };
+      targets: 'edit', meetings: 'edit', people: 'edit', pipelines: true, users: true, comment: true, logTime: true,
+      manageApprovals: true, editApproval: yes };
   }
   const p = me.perms;
   return {
@@ -38,6 +41,8 @@ export function can(me) {
     targets: p.financials ? p.targets : 'none',
     meetings: p.meetings, people: p.people,
     pipelines: p.pipelines, users: p.users, comment: p.comment, logTime: p.logTime,
+    manageApprovals: p.people === 'edit',
+    editApproval: a => p.people === 'edit' || mineApproval(a, me),
   };
 }
 

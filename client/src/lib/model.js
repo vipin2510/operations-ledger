@@ -1,5 +1,5 @@
 // Data model: pipelines, normalizers, health. Pure functions — no DOM, no globals.
-import { today, isValidISO, newId, daysSince, slugify } from './format.js';
+import { today, isValidISO, newId, daysSince, slugify, toLocalISO } from './format.js';
 
 export const STALE_DAYS = 14;
 export const STATUSES = ['pipeline', 'sanctioned', 'completed'];
@@ -277,6 +277,73 @@ export function normalizeMeeting(raw) {
     processedAt: raw.processedAt ? str(raw.processedAt) : null,
   };
 }
+/* ── approvals & certificates: GeM verification, STQC certificate, copyright… a separate follow-up tracker ── */
+export const APPROVAL_KINDS = [
+  { id: 'gem', label: 'GeM verification' }, { id: 'stqc', label: 'STQC certificate' },
+  { id: 'copyright', label: 'Copyright' }, { id: 'other', label: 'Other' },
+];
+// Where the file is right now. "query" = the department came back with an objection / asked for something more.
+export const APPROVAL_STAGES = [
+  { id: 'prep', label: 'Preparing papers' }, { id: 'submitted', label: 'Submitted' }, { id: 'review', label: 'Under review' },
+  { id: 'query', label: 'Query raised' }, { id: 'done', label: 'Granted' }, { id: 'dropped', label: 'Dropped' },
+];
+export const PAPER_STATES = [{ id: 'needed', label: 'Needed' }, { id: 'have', label: 'Have it' }, { id: 'submitted', label: 'Submitted' }];
+export const kindLabel = a => (a.kind === 'other' && a.kindLabel ? a.kindLabel : (APPROVAL_KINDS.find(k => k.id === a.kind) || APPROVAL_KINDS[3]).label);
+export const stageLabel = id => (APPROVAL_STAGES.find(x => x.id === id) || APPROVAL_STAGES[0]).label;
+// A starting checklist to edit — every office asks slightly different papers, so these are suggestions, not the official list.
+export const PAPER_TEMPLATES = {
+  gem: ['Company registration / incorporation certificate', 'PAN card', 'GST registration', 'Udyam (MSME) certificate', 'Product catalogue / datasheet', 'OEM authorisation or self-declaration', 'Test report / compliance certificate', 'Cancelled cheque / bank details'],
+  stqc: ['Application form', 'Product / software description document', 'Architecture & design document', 'User manual', 'Source code or build for testing', 'Test cases & results', 'Company registration proof', 'Authorised signatory letter', 'Fee payment proof'],
+  copyright: ['Application form (Form XIV)', 'Copies of the work / source code extract', 'Author details and ID proof', 'No-objection from the author(s) / employer', 'Statement of originality', 'Fee payment proof', 'Power of attorney / authorisation'],
+  other: [],
+};
+const isoOnly = v => (isValidISO(v) ? v : '');
+export function normalizeApproval(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = str(raw.title).trim();
+  if (!title) return null;
+  const list = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
+  return {
+    id: str(raw.id).trim() || newId(),
+    title: title.slice(0, 200),
+    kind: APPROVAL_KINDS.some(k => k.id === raw.kind) ? raw.kind : 'other',
+    kindLabel: str(raw.kindLabel).trim().slice(0, 60),
+    authority: str(raw.authority).trim().slice(0, 120),     // who has to grant it: STQC, GeM, Copyright Office…
+    refNo: str(raw.refNo).trim().slice(0, 80),              // application / diary / file number
+    projectId: str(raw.projectId),                          // the project or product it is for (optional)
+    owner: str(raw.owner).trim().slice(0, 120),             // who has been given the responsibility
+    helpers: Array.isArray(raw.helpers) ? raw.helpers.map(x => str(x).trim()).filter(Boolean).slice(0, 10) : [],
+    stage: APPROVAL_STAGES.some(x => x.id === raw.stage) ? raw.stage : 'prep',
+    target: isoOnly(raw.target),                            // when it should be in hand
+    nextDate: isoOnly(raw.nextDate), nextAction: str(raw.nextAction).trim().slice(0, 300),   // the next follow-up
+    lastFollowUp: isoOnly(raw.lastFollowUp),
+    papers: list(raw.papers).map(p => ({ id: str(p.id) || newId(), name: str(p.name).trim().slice(0, 160), state: PAPER_STATES.some(x => x.id === p.state) ? p.state : 'needed', who: str(p.who).trim().slice(0, 120), due: isoOnly(p.due), note: str(p.note).trim().slice(0, 300) })).filter(p => p.name),
+    blockers: list(raw.blockers).map(b => ({ id: str(b.id) || newId(), text: str(b.text).trim().slice(0, 400), with: str(b.with).trim().slice(0, 160), owner: str(b.owner).trim().slice(0, 120), since: isoOnly(b.since), resolvedAt: isoOnly(b.resolvedAt) || null })).filter(b => b.text),
+    comments: Array.isArray(raw.comments) ? raw.comments : [],       // the follow-up log (the server stamps who + when)
+    // Stamped by the server:
+    stageAt: raw.stageAt ? str(raw.stageAt) : null, stageBy: str(raw.stageBy),
+    history: Array.isArray(raw.history) ? raw.history.slice(-30) : [],
+    doneAt: raw.doneAt ? str(raw.doneAt) : null,
+    createdBy: raw.createdBy ? str(raw.createdBy) : undefined, createdByName: raw.createdByName ? str(raw.createdByName) : undefined,
+    createdAt: isoOnly(raw.createdAt) || today(),
+  };
+}
+const approvalOpen = a => a.stage !== 'done' && a.stage !== 'dropped';
+export const isActiveApproval = approvalOpen;
+// What needs attention on one approval: open impediments, papers still missing, follow-up overdue, days in this stage.
+export function approvalHealth(a, now = new Date()) {
+  const day = toLocalISO(now);
+  const openBlockers = (a.blockers || []).filter(b => !b.resolvedAt);
+  const missing = (a.papers || []).filter(p => p.state === 'needed');
+  const active = approvalOpen(a);
+  const followOverdue = active && !!a.nextDate && a.nextDate < day;
+  const followToday = active && a.nextDate === day;
+  const noFollowUp = active && !a.nextDate;
+  const targetLate = active && !!a.target && a.target < day;
+  const stageDays = a.stageAt ? Math.max(0, Math.floor((now - new Date(a.stageAt)) / 86400000)) : null;
+  return { active, openBlockers, missing, paperTotal: (a.papers || []).length, followOverdue, followToday, noFollowUp, targetLate, stageDays,
+    attention: active && (openBlockers.length > 0 || followOverdue || targetLate) };
+}
 export function normalizePerson(raw) {
   if (typeof raw === 'string') raw = { name: raw };
   raw = raw || {};
@@ -316,6 +383,7 @@ export function normalizeDoc(raw, { exact = false } = {}) {
     targets: normalizeTargets(doc.targets),
     tasks: dedupe(doc.tasks, t => normalizeTask(t, pipelines)),
     meetings: dedupe(doc.meetings, normalizeMeeting),
+    approvals: dedupe(doc.approvals, normalizeApproval),
     people: dedupePeople(Array.isArray(doc.people) ? doc.people : []),
   };
 }
@@ -365,6 +433,7 @@ export function allPeople(doc) {
   doc.projects.forEach(p => p.assignee && set.add(p.assignee));
   doc.tasks.forEach(t => (t.assignees || []).forEach(a => a && set.add(a)));
   doc.meetings.forEach(m => (m.attendees || []).forEach(a => a && set.add(a)));
+  (doc.approvals || []).forEach(a => { if (a.owner) set.add(a.owner); (a.helpers || []).forEach(h => h && set.add(h)); });
   return [...set];
 }
 // Best open task for a loosely worded title: exact, then contains, then the one sharing the most words. null if nothing is close.

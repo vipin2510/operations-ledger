@@ -1,8 +1,8 @@
 // Change patches: the client sends only what changed, so two people editing different items never
 // overwrite each other, and the server can check each change against the sender's role.
-//   { replace: { pipelines?, targets? }, upsert: { projects?, tasks?, meetings?, people? }, remove: { <list>: [id…] } }
+//   { replace: { pipelines?, targets? }, upsert: { projects?, tasks?, meetings?, people?, approvals? }, remove: { <list>: [id…] } }
 
-export const LISTS = ['projects', 'tasks', 'meetings', 'people'];
+export const LISTS = ['projects', 'tasks', 'meetings', 'people', 'approvals'];
 export const SINGLES = ['pipelines', 'targets'];
 
 const j = x => JSON.stringify(x);

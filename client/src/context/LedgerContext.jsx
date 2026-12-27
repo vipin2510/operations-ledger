@@ -35,7 +35,7 @@ function loadLocal() {
   }
 }
 
-const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'report', 'team', 'connectors', 'docs', 'settings', 'shortcuts'];
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'approvals', 'report', 'team', 'connectors', 'docs', 'settings', 'shortcuts'];
 const pathToDoc = p => { const m = String(p || '').replace(/\/+$/, '').match(/^\/docs\/([^/]+)$/); if (!m) return null; try { return decodeURIComponent(m[1]); } catch { return m[1]; } };
 const pathToView = p => {
   const clean = String(p || '/').replace(/\/+$/, '');

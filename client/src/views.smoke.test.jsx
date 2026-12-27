@@ -18,6 +18,8 @@ import { InfoTip } from './components/InfoTip.jsx';
 import { PeoplePicker } from './components/PeoplePicker.jsx';
 import { Select } from './components/Select.jsx';
 import { TaskModal } from './views/TaskModal.jsx';
+import { Approvals } from './views/Approvals.jsx';
+import { ApprovalModal } from './views/ApprovalModal.jsx';
 import { today } from './lib/format.js';
 
 const seed = {
@@ -31,6 +33,7 @@ const seed = {
   tasks: [{ id: 't3', title: 'Call DRM', projectId: 'a', due: '2020-01-01', assignees: ['Someone else'] }, { id: 't1', title: 'Call Railtel', due: '2020-01-01', assignees: ['Aman ji'], priority: 'high' }, { id: 't2', title: 'Done', status: 'done', completedAt: today() }],
   meetings: [{ id: 'm1', title: 'Demo', datetime: '2026-12-01T10:00', attendees: ['Aman ji'], agenda: 'x', summary: 's', taskIds: ['t1'], done: true, completedAt: '2026-12-02' }],
   people: [{ id: 'p1', name: 'Aman ji', phone: '+919876543210', role: 'Ops' }],
+  approvals: [{ id: 'ap1', title: 'GeM verification <b>X</b>', kind: 'gem', owner: 'Aman ji', stage: 'query', nextDate: '2020-01-01', nextAction: 'Call GeM helpdesk', papers: [{ id: 'q1', name: 'PAN card', state: 'have' }, { id: 'q2', name: 'GST certificate', state: 'needed', who: 'Aman ji' }], blockers: [{ id: 'b1', text: 'Test report pending', with: 'STQC lab', owner: 'Aman ji', since: '2020-01-01' }], comments: [{ id: 'c1', text: 'Called', byName: 'Aman ji', at: '2026-12-01T10:00:00Z' }] }],
 };
 
 beforeAll(() => {
@@ -52,6 +55,15 @@ const asDev = node => strip(renderToString(
 ));
 
 describe('views render with data', () => {
+  it('approvals tracker shows owner, impediment, missing paper and overdue follow-up (and escapes HTML)', () => {
+    const html = wrap(<Approvals />);
+    expect(html).toContain('GeM verification &lt;b&gt;X&lt;/b&gt;');
+    expect(html).toContain('Test report pending'); expect(html).toContain('STQC lab'); expect(html).toContain('GST certificate');
+    expect(html).toMatch(/days late/); expect(html).toContain('Query raised');
+    const modal = wrap(<ApprovalModal editId="ap1" />);
+    expect(modal).toContain('Impediments'); expect(modal).toContain('Papers required'); expect(modal).toContain('Follow-up log'); expect(modal).toContain('Called');
+    expect(wrap(<ApprovalModal kind="stqc" />)).toContain('Application form');
+  });
   it('chrome', () => {
     expect(wrap(<><Sidebar /><FloatingActions /></>)).toMatch(/Dashboard[\s\S]*Chatbot[\s\S]*Add Project[\s\S]*Add Task[\s\S]*Add Meeting[\s\S]*Notes/);
   });

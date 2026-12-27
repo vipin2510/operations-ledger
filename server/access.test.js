@@ -308,3 +308,62 @@ describe('task seen / done trail (stamped by the server)', () => {
     expect(r.doc.tasks[2].seen).toEqual([{ email: 'inti@x.com', name: 'Inti', at: T0 }]);
   });
 });
+
+describe('approvals & certificates (GeM / STQC / copyright follow-up tracker)', () => {
+  const NOW = '2026-12-27T10:00:00.000Z';
+  const gem = (over = {}) => ({ id: 'a1', title: 'GeM verification', kind: 'gem', owner: 'Dev', stage: 'prep', papers: [{ id: 'pp1', name: 'PAN', state: 'needed' }], blockers: [], ...over });
+  const withOne = () => ({ ...base(), approvals: [applyPatch(base(), { upsert: { approvals: [gem()] } }, mgr, NOW).doc.approvals[0]] });
+
+  it('a manager creates one; the server cleans it and stamps stage + creator', () => {
+    const r = applyPatch(base(), { upsert: { approvals: [gem({ kind: 'weird', stage: 'nonsense', papers: [{ name: '  ' }, { name: 'GST', state: 'bad' }] })] } }, mgr, NOW);
+    const a = r.doc.approvals[0];
+    expect(a.createdBy).toBe(mgr.email);
+    expect(a.kind).toBe('other'); expect(a.stage).toBe('prep');
+    expect(a.papers.map(p => [p.name, p.state])).toEqual([['GST', 'needed']]);
+    expect(a.stageAt).toBe(NOW);
+    expect(r.events.some(e => e.entity === 'approval' && e.kind === 'created')).toBe(true);
+  });
+
+  it('developers and interns cannot create or delete them', () => {
+    expect(applyPatch(base(), { upsert: { approvals: [gem()] } }, dev, NOW).doc.approvals).toEqual([]);
+    const d = withOne();
+    const r = applyPatch(d, { remove: { approvals: ['a1'] } }, dev, NOW);
+    expect(r.doc.approvals).toHaveLength(1); expect(r.denied.length).toBe(1);
+    expect(applyPatch(d, { remove: { approvals: ['a1'] } }, mgr, NOW).doc.approvals).toEqual([]);
+  });
+
+  it('a person only sees the approvals they are responsible for', () => {
+    const d = withOne();
+    expect(filterDoc(d, dev).approvals.map(x => x.id)).toEqual(['a1']);          // owner = Dev
+    expect(filterDoc(d, intern).approvals).toEqual([]);
+    expect(filterDoc(d, mgr).approvals).toHaveLength(1);
+  });
+
+  it('the owner can update stage, papers and impediments, but cannot hand it to someone else', () => {
+    const d = withOne();
+    const patch = edit(filterDoc(d, dev), c => { c.approvals[0].stage = 'submitted'; c.approvals[0].owner = 'Inti'; c.approvals[0].title = 'Hacked'; c.approvals[0].blockers.push({ id: 'b1', text: 'Test report pending', with: 'STQC lab', owner: 'Dev', since: '2026-12-20' }); });
+    const r = applyPatch(d, patch, dev, NOW);
+    const a = r.doc.approvals[0];
+    expect(a.stage).toBe('submitted'); expect(a.owner).toBe('Dev'); expect(a.title).toBe('GeM verification');
+    expect(a.blockers).toHaveLength(1);
+    expect(a.history[0]).toMatchObject({ from: 'prep', to: 'submitted', by: dev.email });
+    expect(r.events.map(e => e.kind)).toEqual(expect.arrayContaining(['status', 'blocker']));
+  });
+
+  it('somebody else’s approval is untouchable, and the stage trail cannot be forged', () => {
+    const d = withOne();
+    const forged = edit(d, c => { c.approvals[0].stage = 'done'; c.approvals[0].history = [{ at: 'x', from: 'prep', to: 'done' }]; c.approvals[0].stageAt = '2000-01-01T00:00:00Z'; });
+    expect(applyPatch(d, forged, intern, NOW).denied.length).toBe(1);
+    const a = applyPatch(d, forged, mgr, NOW).doc.approvals[0];
+    expect(a.stageAt).toBe(NOW); expect(a.history).toHaveLength(1); expect(a.history[0].byName).toBe('Meera'); expect(a.doneAt).toBe(NOW);
+  });
+
+  it('follow-up log entries are stamped by the server and are never lost on a later edit', () => {
+    const d = withOne();
+    const r1 = applyPatch(d, edit(d, c => { c.approvals[0].comments = [{ id: 'c1', text: 'Called the office, file is with the section officer', by: 'fake@x.com' }]; }), mgr, NOW);
+    const c = r1.doc.approvals[0].comments[0];
+    expect(c.by).toBe(mgr.email); expect(c.at).toBe(NOW);
+    const r2 = applyPatch(r1.doc, edit(r1.doc, x => { x.approvals[0].comments = []; x.approvals[0].nextDate = '2026-12-30'; }), mgr, NOW);
+    expect(r2.doc.approvals[0].comments).toHaveLength(1);
+  });
+});

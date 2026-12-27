@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from './Icon.jsx';
 import { today } from '../lib/format.js';
-import { normalizeProject } from '../lib/model.js';
+import { normalizeProject, approvalHealth } from '../lib/model.js';
 import { can, visiblePipelineKeys } from '../lib/perms.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { viewAs } from '../lib/api.js';
@@ -75,6 +75,7 @@ export function Sidebar() {
   const counts = {};
   for (const p of doc.projects) counts[p.pipeline] = (counts[p.pipeline] || 0) + 1;
   const openTasks = doc.tasks.filter(t => t.status !== 'done').length;
+  const approvalsAttention = (doc.approvals || []).filter(a => approvalHealth(a).attention).length;
 
   const pipeActive = pipeKeys.includes(view) || view === 'all';
   const go = key => { setView(key); setExpandedId(null); setDrawer(false); };
@@ -128,6 +129,7 @@ export function Sidebar() {
         <Tab k="board" icon="board" label="Todo" badge={openTasks || null} />
         {c.meetings !== 'none' && <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} />}
         {c.people !== 'none' && <Tab k="people" icon="user" label="People" badge={doc.people.length || null} />}
+        {(c.manageApprovals || (doc.approvals || []).length > 0) && <Tab k="approvals" icon="check" label="Approvals" badge={approvalsAttention || null} />}
         <Tab k="docs" icon="doc" label="Docs" badge={null} />
         <Tab k="report" icon="clock" label="Daily Report" badge={null} />
         <Tab k="connectors" icon="layers" label="Connectors" badge={null} />

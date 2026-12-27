@@ -287,3 +287,28 @@ describe('task done / seen helpers', () => {
     expect(t.seen).toHaveLength(1); expect(t.doneBy).toBe('Dev'); expect(t.history).toHaveLength(1);
   });
 });
+
+describe('approvals (GeM / STQC / copyright tracker)', () => {
+  it('normalizes loosely and keeps the doc list', async () => {
+    const { normalizeApproval, normalizeDoc, approvalHealth, PAPER_TEMPLATES } = await import('./model.js');
+    expect(normalizeApproval({ title: ' ' })).toBeNull();
+    const a = normalizeApproval({ title: 'STQC', kind: 'nope', stage: 'zzz', papers: [{ name: 'Form', state: 'x' }, { name: '' }], blockers: [{ text: 'Lab slot', with: 'STQC' }] });
+    expect(a.kind).toBe('other'); expect(a.stage).toBe('prep');
+    expect(a.papers).toHaveLength(1); expect(a.papers[0].state).toBe('needed'); expect(a.blockers[0].resolvedAt).toBeNull();
+    expect(normalizeDoc({ approvals: [{ title: 'A' }, { title: 'A', id: 'x' }, null] }).approvals).toHaveLength(2);
+    expect(normalizeDoc({}).approvals).toEqual([]);
+    expect(PAPER_TEMPLATES.gem.length).toBeGreaterThan(3);
+  });
+  it('flags what needs attention', async () => {
+    const { normalizeApproval, approvalHealth } = await import('./model.js');
+    const now = new Date('2026-12-27T09:00:00');
+    const ok = approvalHealth(normalizeApproval({ title: 'x', nextDate: '2026-12-30', papers: [{ name: 'p', state: 'have' }] }), now);
+    expect(ok.attention).toBe(false); expect(ok.missing).toHaveLength(0);
+    const late = approvalHealth(normalizeApproval({ title: 'x', nextDate: '2026-12-20' }), now);
+    expect(late.followOverdue).toBe(true); expect(late.attention).toBe(true);
+    const stuck = approvalHealth(normalizeApproval({ title: 'x', nextDate: '2027-01-05', blockers: [{ text: 'b' }, { text: 'c', resolvedAt: '2026-12-01' }] }), now);
+    expect(stuck.openBlockers).toHaveLength(1); expect(stuck.attention).toBe(true);
+    const finished = approvalHealth(normalizeApproval({ title: 'x', stage: 'done', nextDate: '2020-01-01', blockers: [{ text: 'b' }] }), now);
+    expect(finished.active).toBe(false); expect(finished.attention).toBe(false);
+  });
+});
