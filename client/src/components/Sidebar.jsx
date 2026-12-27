@@ -129,7 +129,7 @@ export function Sidebar() {
         <Tab k="board" icon="board" label="Todo" badge={openTasks || null} />
         {c.meetings !== 'none' && <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} />}
         {c.people !== 'none' && <Tab k="people" icon="user" label="People" badge={doc.people.length || null} />}
-        {(c.manageApprovals || (doc.approvals || []).length > 0) && <Tab k="approvals" icon="check" label="Follow-ups" badge={approvalsAttention || null} />}
+        {(c.manageApprovals || (doc.approvals || []).length > 0) && <Tab k="followups" icon="check" label="Follow-ups" badge={approvalsAttention || null} />}
         <Tab k="report" icon="clock" label="Daily Report" badge={null} />
         <Tab k="connectors" icon="layers" label="Connectors" badge={null} />
         <Tab k="shortcuts" icon="target" label="My shortcuts" badge={null} />

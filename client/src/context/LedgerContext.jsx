@@ -35,12 +35,13 @@ function loadLocal() {
   }
 }
 
-const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'approvals', 'report', 'team', 'connectors', 'settings', 'shortcuts'];
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'followups', 'report', 'team', 'connectors', 'settings', 'shortcuts'];
 const pathToView = p => {
   const clean = String(p || '/').replace(/\/+$/, '');
   const m = clean.match(/^\/pipelines\/([^/]+)$/);
   if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
-  return clean.slice(1) || 'dashboard';
+  const v = clean.slice(1) || 'dashboard';
+  return v === 'approvals' ? 'followups' : v;        // the page used to live at /approvals
 };
 const viewToPath = v => (FIXED_VIEWS.includes(v) ? '/' + v : '/pipelines/' + encodeURIComponent(v));   // 'all' → /pipelines/all
 
@@ -55,6 +56,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     setViewState(v);
     const path = viewToPath(v);
     if (window.location.pathname !== path) window.history[opts && opts.replace ? 'replaceState' : 'pushState'](null, '', path);
+  }, []);
+  useEffect(() => {
+    if (window.location.pathname.replace(/\/+$/, '') === '/approvals') window.history.replaceState(null, '', '/followups');   // old bookmarks
   }, []);
   useEffect(() => {
     const onPop = () => setViewState(pathToView(window.location.pathname));

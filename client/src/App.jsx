@@ -42,7 +42,7 @@ function Shell() {
   else if (view === 'board') body = <Board />;
   else if (view === 'meetings') body = <Meetings />;
   else if (view === 'people') body = <People />;
-  else if (view === 'approvals') body = <Approvals />;
+  else if (view === 'followups') body = <Approvals />;
   else if (view === 'report') body = <Report />;
   else if (view === 'team') body = <Team />;
   else if (view === 'settings') body = <Settings />;
