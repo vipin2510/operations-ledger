@@ -58,10 +58,10 @@ describe('views render with data', () => {
   it('approvals tracker shows owner, impediment, missing paper and overdue follow-up (and escapes HTML)', () => {
     const html = wrap(<Approvals />);
     expect(html).toContain('GeM verification &lt;b&gt;X&lt;/b&gt;');
-    expect(html).toContain('Test report pending'); expect(html).toContain('STQC lab'); expect(html).toContain('GST certificate');
-    expect(html).toMatch(/days late/); expect(html).not.toContain('Query raised');
+    expect(html).toContain('Test report pending'); expect(html).toContain('STQC lab'); expect(html).toContain('GST certificate'); expect(html).toContain('Call GeM helpdesk');
+    expect(html).toMatch(/days late/); expect(html).toContain('Add another follow-up'); expect(html).not.toContain('Query raised');
     const modal = wrap(<ApprovalModal editId="ap1" />);
-    expect(modal).toContain('Impediments'); expect(modal).toContain('Papers required'); expect(modal).toContain('Follow-up log'); expect(modal).toContain('Called');
+    expect(modal).toContain('Follow-ups'); expect(modal).toContain('Documents required'); expect(modal).toContain('what was done'); expect(modal).toContain('Called'); expect(modal).not.toContain('Impediments');
     expect(wrap(<ApprovalModal kind="stqc" />)).toContain('Application form');
   });
   it('chrome', () => {

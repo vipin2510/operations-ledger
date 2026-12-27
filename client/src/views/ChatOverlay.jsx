@@ -61,9 +61,9 @@ function buildContext(doc, team, me, above) {
     }),
     tasks: doc.tasks.filter(t => t.status !== 'done').slice(0, 80).map(t => ({ title: t.title, assignees: t.assignees, due: t.due, priority: t.priority, project: (doc.projects.find(p => p.id === t.projectId) || {}).name || null })),
     approvals: (doc.approvals || []).filter(a => a.stage !== 'done' && a.stage !== 'dropped').slice(0, 40).map(a => ({
-      title: a.title, kind: a.kindLabel || a.kind, owner: a.owner, authority: a.authority, nextDate: a.nextDate, nextAction: a.nextAction,
-      stuck: (a.blockers || []).filter(b => !b.resolvedAt).map(b => ({ what: b.text, with: b.with, toClear: b.owner })),
-      papersNeeded: (a.papers || []).filter(p => p.state === 'needed').map(p => p.name),
+      title: a.title, kind: a.kindLabel || a.kind, owner: a.owner, authority: a.authority,
+      followUps: (a.followups || []).filter(f => !f.done).slice(0, 12).map(f => ({ text: f.text, date: f.date, with: f.owner || a.owner || '' })),
+      documentsNeeded: (a.papers || []).filter(p => p.state === 'needed').map(p => p.name),
     })),
     meetings: doc.meetings.filter(m => !m.done).slice(0, 20).map(m => ({ title: m.title, datetime: m.datetime, location: m.location })),
     people: doc.people.map(p => ({ name: p.name, role: p.role })),

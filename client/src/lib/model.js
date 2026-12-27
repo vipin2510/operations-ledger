@@ -298,6 +298,24 @@ export const PAPER_TEMPLATES = {
   other: [],
 };
 const isoOnly = v => (isValidISO(v) ? v : '');
+// The follow-ups of a chain, each with its own date and (optionally) its own person. Older items had one "next follow-up"
+// (nextDate / nextAction) and impediments: they read as follow-ups with the same ids the server gives them.
+export function normalizeFollowups(raw) {
+  const list = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
+  if (Array.isArray(raw.followups)) {
+    return list(raw.followups).map(f => {
+      const date = isoOnly(f.date);
+      return { id: str(f.id).trim() || newId(), text: str(f.text).trim().slice(0, 300) || (date ? 'Follow up' : ''), date, owner: str(f.owner).trim().slice(0, 120), done: !!f.done, doneAt: str(f.doneAt), doneBy: str(f.doneBy) };
+    }).filter(f => f.text).slice(0, 60);
+  }
+  const out = [];
+  if (isoOnly(raw.nextDate) || str(raw.nextAction).trim()) out.push({ id: 'fu_' + str(raw.id).trim() + '_n', text: str(raw.nextAction).trim().slice(0, 300) || 'Follow up', date: isoOnly(raw.nextDate), owner: '', done: false, doneAt: '', doneBy: '' });
+  for (const b of list(raw.blockers)) {
+    const text = str(b.text).trim();
+    if (text) out.push({ id: 'fu_' + str(b.id).trim(), text: (text + (str(b.with).trim() ? ' — with ' + str(b.with).trim() : '')).slice(0, 300), date: '', owner: str(b.owner).trim().slice(0, 120), done: !!b.resolvedAt, doneAt: isoOnly(b.resolvedAt), doneBy: '' });
+  }
+  return out.slice(0, 60);
+}
 export function normalizeApproval(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const title = str(raw.title).trim();
@@ -314,11 +332,9 @@ export function normalizeApproval(raw) {
     owner: str(raw.owner).trim().slice(0, 120),             // who has been given the responsibility
     helpers: Array.isArray(raw.helpers) ? raw.helpers.map(x => str(x).trim()).filter(Boolean).slice(0, 10) : [],
     stage: APPROVAL_STAGES.some(x => x.id === raw.stage) ? raw.stage : 'prep',
-    target: isoOnly(raw.target),                            // when it should be in hand
-    nextDate: isoOnly(raw.nextDate), nextAction: str(raw.nextAction).trim().slice(0, 300),   // the next follow-up
+    followups: normalizeFollowups(raw),                     // the chain: parallel follow-ups, each with its own date and person
     lastFollowUp: isoOnly(raw.lastFollowUp),
     papers: list(raw.papers).map(p => ({ id: str(p.id) || newId(), name: str(p.name).trim().slice(0, 160), state: PAPER_STATES.some(x => x.id === p.state) ? p.state : 'needed', who: str(p.who).trim().slice(0, 120), due: isoOnly(p.due), note: str(p.note).trim().slice(0, 300) })).filter(p => p.name),
-    blockers: list(raw.blockers).map(b => ({ id: str(b.id) || newId(), text: str(b.text).trim().slice(0, 400), with: str(b.with).trim().slice(0, 160), owner: str(b.owner).trim().slice(0, 120), since: isoOnly(b.since), resolvedAt: isoOnly(b.resolvedAt) || null })).filter(b => b.text),
     comments: Array.isArray(raw.comments) ? raw.comments : [],       // the follow-up log (the server stamps who + when)
     // Stamped by the server:
     stageAt: raw.stageAt ? str(raw.stageAt) : null, stageBy: str(raw.stageBy),
@@ -330,19 +346,19 @@ export function normalizeApproval(raw) {
 }
 const approvalOpen = a => a.stage !== 'done' && a.stage !== 'dropped';
 export const isActiveApproval = approvalOpen;
-// What needs attention on one approval: open impediments, papers still missing, follow-up overdue, days in this stage.
+// What needs attention on one chain: follow-ups that are late, papers still missing. "next" is the nearest open follow-up that has a date.
 export function approvalHealth(a, now = new Date()) {
   const day = toLocalISO(now);
-  const openBlockers = (a.blockers || []).filter(b => !b.resolvedAt);
-  const missing = (a.papers || []).filter(p => p.state === 'needed');
   const active = approvalOpen(a);
-  const followOverdue = active && !!a.nextDate && a.nextDate < day;
-  const followToday = active && a.nextDate === day;
-  const noFollowUp = active && !a.nextDate;
-  const targetLate = active && !!a.target && a.target < day;
-  const stageDays = a.stageAt ? Math.max(0, Math.floor((now - new Date(a.stageAt)) / 86400000)) : null;
-  return { active, openBlockers, missing, paperTotal: (a.papers || []).length, followOverdue, followToday, noFollowUp, targetLate, stageDays,
-    attention: active && (openBlockers.length > 0 || followOverdue || targetLate) };
+  const open = (a.followups || []).filter(f => !f.done);
+  const overdue = active ? open.filter(f => f.date && f.date < day) : [];
+  const dueToday = active ? open.filter(f => f.date === day) : [];
+  const next = open.filter(f => f.date).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))[0] || null;
+  const missing = (a.papers || []).filter(p => p.state === 'needed');
+  return { active, open, overdue, dueToday, next, missing, paperTotal: (a.papers || []).length,
+    followOverdue: overdue.length > 0, followToday: dueToday.length > 0,
+    noFollowUp: active && open.length === 0, allDone: active && (a.followups || []).length > 0 && open.length === 0,
+    attention: overdue.length > 0 };
 }
 export function normalizePerson(raw) {
   if (typeof raw === 'string') raw = { name: raw };

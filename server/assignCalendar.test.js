@@ -32,21 +32,34 @@ describe('allotting work puts it on the junior’s calendar', () => {
   });
 });
 
-describe('approvals follow-up reminders', () => {
-  const ap = (over = {}) => ({ id: 'a1', title: 'STQC certificate', owner: 'Dev', helpers: ['Eve'], stage: 'prep', nextDate: '2026-12-30', nextAction: 'Call lab', authority: 'STQC', ...over });
-  it('puts the follow-up on the calendar of a newly responsible owner and helper, not on the sender’s', () => {
-    const ev = newAssignments({ approvals: [] }, { approvals: [ap({ helpers: ['Eve', 'Boss'] })] }, 'Boss', NOW);
-    expect(ev.map(e => e.people[0]).sort()).toEqual(['Dev', 'Eve']);
-    expect(ev[0]).toMatchObject({ summary: 'Follow-up: STQC certificate', date: '2026-12-30', allDay: true });
-    expect(ev[0].description).toContain('Call lab');
+describe('follow-up chain reminders', () => {
+  const fu = (over = {}) => ({ id: 'f1', text: 'Call lab', date: '2026-12-30', owner: '', done: false, ...over });
+  const ap = (over = {}) => ({ id: 'a1', title: 'STQC certificate', owner: 'Dev', stage: 'prep', authority: 'STQC', followups: [fu()], ...over });
+  it('each dated follow-up goes to its own person (else the chain owner), never to the sender', () => {
+    const ev = newAssignments({ approvals: [] }, { approvals: [ap({ followups: [fu(), fu({ id: 'f2', text: 'Chase GST', owner: 'Eve', date: '2027-01-02' }), fu({ id: 'f3', owner: 'Boss' })] })] }, 'Boss', NOW);
+    expect(ev.map(e => [e.people[0], e.date])).toEqual([['Dev', '2026-12-30'], ['Eve', '2027-01-02']]);
+    expect(ev[0]).toMatchObject({ summary: 'Follow-up: Call lab — STQC certificate', allDay: true });
+    expect(ev[0].description).toContain('STQC certificate');
   });
-  it('an unchanged approval adds nothing, a moved follow-up date reminds everybody again, finished ones never', () => {
+  it('a chain without any owner still reminds the person a follow-up is with; one with nobody reminds nobody', () => {
+    expect(newAssignments({ approvals: [] }, { approvals: [ap({ owner: '', followups: [fu({ owner: 'Eve' })] })] }, 'Boss', NOW).map(e => e.people[0])).toEqual(['Eve']);
+    expect(newAssignments({ approvals: [] }, { approvals: [ap({ owner: '' })] }, 'Boss', NOW)).toEqual([]);
+  });
+  it('unchanged adds nothing; a new follow-up, a moved date or a new person reminds again; done, undated and finished never', () => {
     const a = ap();
     expect(newAssignments({ approvals: [a] }, { approvals: [{ ...a, stage: 'submitted' }] }, 'Boss', NOW)).toEqual([]);
-    expect(newAssignments({ approvals: [a] }, { approvals: [{ ...a, nextDate: '2027-01-05' }] }, 'Boss', NOW).map(e => e.date)).toEqual(['2027-01-05', '2027-01-05']);
+    expect(newAssignments({ approvals: [a] }, { approvals: [{ ...a, followups: [fu({ date: '2027-01-05' })] }] }, 'Boss', NOW).map(e => e.date)).toEqual(['2027-01-05']);
+    expect(newAssignments({ approvals: [a] }, { approvals: [{ ...a, followups: [fu({ owner: 'Eve' })] }] }, 'Boss', NOW).map(e => e.people[0])).toEqual(['Eve']);
+    expect(newAssignments({ approvals: [a] }, { approvals: [{ ...a, followups: [fu(), fu({ id: 'f2', date: '2027-01-09' })] }] }, 'Boss', NOW).map(e => e.date)).toEqual(['2027-01-09']);
+    expect(newAssignments({ approvals: [] }, { approvals: [ap({ followups: [fu({ done: true }), fu({ id: 'f2', date: '' })] })] }, 'Boss', NOW)).toEqual([]);
     expect(newAssignments({ approvals: [] }, { approvals: [ap({ stage: 'done' })] }, 'Boss', NOW)).toEqual([]);
   });
-  it('a follow-up date that is already past lands on today', () => {
-    expect(newAssignments({ approvals: [] }, { approvals: [ap({ nextDate: '2020-01-01', helpers: [] })] }, 'Boss', NOW)[0].date).toBe(todayIST(NOW));
+  it('a date that is already past lands on today', () => {
+    expect(newAssignments({ approvals: [] }, { approvals: [ap({ followups: [fu({ date: '2020-01-01' })] })] }, 'Boss', NOW)[0].date).toBe(todayIST(NOW));
+  });
+  it('an old item saved again as follow-ups does not remind anyone twice', () => {
+    const legacy = { id: 'a1', title: 'STQC certificate', owner: 'Dev', stage: 'prep', nextDate: '2026-12-30', nextAction: 'Call lab' };
+    const migrated = { ...legacy, nextDate: undefined, nextAction: undefined, followups: [{ id: 'fu_a1_n', text: 'Call lab', date: '2026-12-30', owner: '', done: false }] };
+    expect(newAssignments({ approvals: [legacy] }, { approvals: [migrated] }, 'Boss', NOW)).toEqual([]);
   });
 });

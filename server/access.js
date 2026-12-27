@@ -156,10 +156,28 @@ const APPROVAL_KINDS = ['gem', 'stqc', 'copyright', 'other'];
 const PAPER_STATES = ['needed', 'have', 'submitted'];
 // Managers (and above — whoever may edit People) see and run every approval; everyone else only the ones they are responsible for.
 export const canManageApprovals = user => user.perms.people === 'edit';
-export const isMyApproval = (a, u) => (!!lc(u.name) && lc(a.owner) === lc(u.name)) || hasName(a.helpers, u) || a.createdBy === u.email;
+export const isMyApproval = (a, u) => (!!lc(u.name) && (lc(a.owner) === lc(u.name) || followupsOf(a).some(f => lc(f.owner) === lc(u.name)))) || hasName(a.helpers, u) || a.createdBy === u.email;
 const isoDay = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
 const rows = (v, n) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, n) : []);
 const rid = (v, pre) => str(v, 40).trim() || pre + Math.random().toString(36).slice(2, 9);
+// The follow-ups of one chain: each has its own date and (optionally) its own person. Older items carried a single "next follow-up"
+// (nextDate / nextAction) plus impediments — those read as follow-ups, with stable ids so saving them again is not mistaken for new work.
+export function followupsOf(a) {
+  if (!a || typeof a !== 'object') return [];
+  if (Array.isArray(a.followups)) {
+    return rows(a.followups, 60).map(f => {
+      const date = isoDay(f.date);
+      return { id: rid(f.id, 'fu'), text: str(f.text, 300).trim() || (date ? 'Follow up' : ''), date, owner: str(f.owner, 120).trim(), done: !!f.done, doneAt: str(f.doneAt, 40), doneBy: str(f.doneBy, 120) };
+    }).filter(f => f.text);
+  }
+  const out = [];
+  if (isoDay(a.nextDate) || str(a.nextAction, 300).trim()) out.push({ id: 'fu_' + str(a.id, 60) + '_n', text: str(a.nextAction, 300).trim() || 'Follow up', date: isoDay(a.nextDate), owner: '', done: false, doneAt: '', doneBy: '' });
+  for (const b of rows(a.blockers, 40)) {
+    const text = str(b.text, 400).trim();
+    if (text) out.push({ id: 'fu_' + str(b.id, 40), text: text + (str(b.with, 160).trim() ? ' — with ' + str(b.with, 160).trim() : ''), date: '', owner: str(b.owner, 120).trim(), done: !!b.resolvedAt, doneAt: isoDay(b.resolvedAt), doneBy: '' });
+  }
+  return out.slice(0, 60);
+}
 // Coerce whatever the browser sent into a well-formed approval (caps every text and list; drops empty rows).
 export function cleanApproval(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -169,10 +187,9 @@ export function cleanApproval(raw) {
     authority: str(r.authority, 120).trim(), refNo: str(r.refNo, 80).trim(), projectId: str(r.projectId, 60),
     owner: str(r.owner, 120).trim(), helpers: names(r.helpers).slice(0, 10).map(x => str(x, 120)),
     stage: APPROVAL_STAGES.includes(r.stage) ? r.stage : 'prep',
-    target: isoDay(r.target), nextDate: isoDay(r.nextDate), nextAction: str(r.nextAction, 300).trim(), lastFollowUp: isoDay(r.lastFollowUp),
+    lastFollowUp: isoDay(r.lastFollowUp), followups: followupsOf(r),
     createdAt: isoDay(r.createdAt),
     papers: rows(r.papers, 80).map(p => ({ id: rid(p.id, 'pp'), name: str(p.name, 160).trim(), state: PAPER_STATES.includes(p.state) ? p.state : 'needed', who: str(p.who, 120).trim(), due: isoDay(p.due), note: str(p.note, 300).trim() })).filter(p => p.name),
-    blockers: rows(r.blockers, 40).map(b => ({ id: rid(b.id, 'bk'), text: str(b.text, 400).trim(), with: str(b.with, 160).trim(), owner: str(b.owner, 120).trim(), since: isoDay(b.since), resolvedAt: isoDay(b.resolvedAt) || null })).filter(b => b.text),
   };
 }
 // When the stage changed, who moved it and the trail — stamped here so "how long has it been stuck" can be trusted.
@@ -186,17 +203,26 @@ function stampStage(n, old, user, now) {
   n.doneAt = n.stage === 'done' ? ((old && o.stage === 'done' && o.doneAt) || now) : null;
   return n;
 }
+// Who ticked a follow-up done, and when — stamped here, not trusted from the browser.
+function stampFollowups(n, old, user, now) {
+  const was = new Map(followupsOf(old).map(f => [f.id, f]));
+  n.followups = (n.followups || []).map(f => {
+    if (!f.done) return { ...f, doneAt: '', doneBy: '' };
+    const o = was.get(f.id);
+    return o && o.done ? { ...f, doneAt: o.doneAt || now, doneBy: o.doneBy || '' } : { ...f, doneAt: now, doneBy: user.name || user.email };
+  });
+  return n;
+}
 function describeApproval(old, n, ev) {
   if (old.stage !== n.stage) ev('status', 'approval', n, 'moved to ' + n.stage);
-  const had = new Map((old.blockers || []).map(b => [b.id, b]));
-  for (const b of n.blockers || []) {
-    const was = had.get(b.id);
-    if (!was) { if (!b.resolvedAt) ev('blocker', 'approval', n, 'stuck: ' + str(b.text, 100) + (b.with ? ' (with ' + b.with + ')' : '')); }
-    else if (!was.resolvedAt && b.resolvedAt) ev('unblocked', 'approval', n, 'cleared: ' + str(b.text, 100));
+  const had = new Map(followupsOf(old).map(f => [f.id, f]));
+  for (const f of n.followups || []) {
+    const was = had.get(f.id);
+    if (!was) { if (!f.done) ev('next', 'approval', n, 'new follow-up: ' + str(f.text, 100) + (f.date ? ' (' + f.date + ')' : '') + (f.owner ? ' → ' + f.owner : '')); }
+    else if (!was.done && f.done) ev('next', 'approval', n, 'follow-up done: ' + str(f.text, 100));
   }
   const gotPapers = (n.papers || []).filter(x => x.state !== 'needed' && (old.papers || []).some(o => o.id === x.id && o.state === 'needed'));
   gotPapers.forEach(x => ev('paper', 'approval', n, 'paper ready: ' + str(x.name, 80)));
-  if ((old.nextDate || '') !== (n.nextDate || '') && n.nextDate) ev('next', 'approval', n, 'next follow-up ' + n.nextDate + (n.nextAction ? ': ' + str(n.nextAction, 80) : ''));
   (n.comments || []).filter(c => !(old.comments || []).some(o => o.id === c.id)).forEach(c => ev('comment', 'approval', n, 'follow-up: ' + str(c.text, 120)));
 }
 
@@ -272,14 +298,14 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
           if (!manage) { denied.push('approval:' + it.id); continue; }
           n = { ...n, createdBy: user.email, createdByName: user.name || user.email, createdAt: n.createdAt || now.slice(0, 10) };
           n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
-          n = stampStage(n, null, user, now);
+          n = stampFollowups(stampStage(n, null, user, now), null, user, now);
           out[k].push(n); byId.set(n.id, n);
           ev('created', 'approval', n, 'started tracking “' + str(n.title, 80) + '”');
         } else if (manage || isMyApproval(old, user)) {
           n = { ...n, createdBy: old.createdBy, createdByName: old.createdByName, createdAt: old.createdAt || n.createdAt };
           if (!manage) n = { ...n, title: old.title, kind: old.kind, kindLabel: old.kindLabel, projectId: old.projectId, owner: old.owner, helpers: old.helpers || [] };   // the person chasing it can't hand it to someone else
           n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
-          n = stampStage(n, old, user, now);
+          n = stampFollowups(stampStage(n, old, user, now), old, user, now);
           out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
           describeApproval(old, n, ev);
         } else denied.push('approval:' + it.id);

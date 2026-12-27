@@ -2380,3 +2380,26 @@ nav.tabs.collapsed .side-viewas { display: none; }
   .ap-blk, .ap-paper { grid-template-columns: 1fr 1fr; }
   .ap-blk > :first-child, .ap-paper > :first-child { grid-column: 1 / -1; }
 }
+
+.ap-meta svg, .ap-next svg, .ap-actions .chev svg, .ap-hist svg { width: 14px; height: 14px; flex: none; vertical-align: -2px; }
+.ap-meta > span, .ap-next { align-items: center; }
+/* follow-up chains */
+.ap-fus { display: flex; flex-direction: column; gap: 4px; }
+.ap-fu { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; padding: 5px 8px; border-radius: 8px; background: var(--paper-3); color: var(--ink-2); }
+.ap-fu input[type=checkbox] { flex: none; }
+.ap-fu-date { font-family: var(--mono, monospace); font-size: 12px; min-width: 52px; font-weight: 600; color: var(--ink-1, #222); }
+.ap-fu-text { flex: 1 1 200px; min-width: 0; color: var(--ink-1, #222); }
+.ap-fu-due { font-size: 11.5px; color: var(--ink-3); }
+.ap-fu-who { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--forest-soft); color: var(--forest); }
+.ap-fu.late { background: var(--red-bg); } .ap-fu.late .ap-fu-date, .ap-fu.late .ap-fu-due { color: var(--red); font-weight: 600; }
+.ap-fu.today { background: var(--amber-bg); } .ap-fu.today .ap-fu-date, .ap-fu.today .ap-fu-due { color: var(--amber); font-weight: 600; }
+.ap-fu.done { background: transparent; } .ap-fu.done .ap-fu-text, .ap-fu.done .ap-fu-date { text-decoration: line-through; color: var(--ink-4); font-weight: 400; }
+.ap-fu.none { color: var(--amber); }
+.ap-fu-note { font-size: 11.5px; color: var(--ink-4); padding-left: 8px; }
+.ap-quick { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 6px; align-items: center; }
+.ap-hint { font-size: 12px; color: var(--ink-3); }
+.ap-opt { font-weight: 400; color: var(--ink-4); text-transform: none; letter-spacing: 0; }
+.ap-fu-edit { grid-template-columns: auto minmax(0, 2fr) 150px minmax(0, 1fr) auto; }
+.ap-fu-edit.resolved input.field-input { text-decoration: line-through; color: var(--ink-4); }
+.ap-paper { grid-template-columns: minmax(0, 1fr) 130px auto; }
+@media (max-width: 720px) { .ap-fu-edit { grid-template-columns: 1fr 1fr; } .ap-quick { grid-template-columns: 1fr; } }

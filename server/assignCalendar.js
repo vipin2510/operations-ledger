@@ -2,6 +2,7 @@
 // automatically, right after the save. Only people newly added by someone else get an event, so edits don't repeat it.
 import { addEvents, readServiceAccount } from './routes/calendar.js';
 import { loadAccess } from './gate.js';
+import { followupsOf } from './access.js';
 
 const lc = s => String(s || '').trim().toLowerCase();
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -43,19 +44,21 @@ export function newAssignments(before, after, byName, now = new Date()) {
     }
   }
 
-  // Approvals & certificates: whoever is newly made responsible (owner / helper), or everybody on it when the next follow-up date is set or moved,
-  // gets a reminder on that follow-up day (today, if the date is already gone).
+  // Follow-up chains: every follow-up that has a date puts a reminder on its person's calendar (its own person, else the chain's owner) —
+  // when it is added, or its date or person changes. A date that has already gone lands on today.
   const oldAp = new Map((before.approvals || []).map(a => [a.id, a]));
   const t0 = todayIST(now);
   for (const a of after.approvals || []) {
     if (a.stage === 'done' || a.stage === 'dropped') continue;
     const o = oldAp.get(a.id) || {};
-    const had = new Set([o.owner, ...list(o.helpers)].map(lc));
-    const moved = ISO.test(a.nextDate || '') && o.nextDate !== a.nextDate;
-    const date = ISO.test(a.nextDate || '') && a.nextDate >= t0 ? a.nextDate : t0;
-    for (const n of [a.owner, ...list(a.helpers)]) {
-      if (!n || (!moved && had.has(lc(n)))) continue;
-      push(n, { summary: 'Follow-up: ' + a.title, description: [by, a.nextAction ? 'Next: ' + a.nextAction : '', a.authority ? 'Office: ' + a.authority : '', 'Open ledgeop → Approvals to update it.'].filter(Boolean).join('\n'), allDay: true, date });
+    const was = new Map(followupsOf(o).map(f => [f.id, f]));
+    for (const f of followupsOf(a)) {
+      if (f.done || !ISO.test(f.date || '')) continue;
+      const who = f.owner || a.owner;
+      if (!who) continue;
+      const w = was.get(f.id);
+      if (w && !w.done && w.date === f.date && lc(w.owner || o.owner) === lc(who)) continue;
+      push(who, { summary: 'Follow-up: ' + f.text + ' — ' + a.title, description: [by, 'For: ' + a.title, a.authority ? 'Office: ' + a.authority : '', 'Open ledgeop → Follow-ups to update it.'].filter(Boolean).join('\n'), allDay: true, date: f.date >= t0 ? f.date : t0 });
     }
   }
   return out;

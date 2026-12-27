@@ -311,7 +311,7 @@ describe('task seen / done trail (stamped by the server)', () => {
 
 describe('approvals & certificates (GeM / STQC / copyright follow-up tracker)', () => {
   const NOW = '2026-12-27T10:00:00.000Z';
-  const gem = (over = {}) => ({ id: 'a1', title: 'GeM verification', kind: 'gem', owner: 'Dev', stage: 'prep', papers: [{ id: 'pp1', name: 'PAN', state: 'needed' }], blockers: [], ...over });
+  const gem = (over = {}) => ({ id: 'a1', title: 'GeM verification', kind: 'gem', owner: 'Dev', stage: 'prep', papers: [{ id: 'pp1', name: 'PAN', state: 'needed' }], followups: [], ...over });
   const withOne = () => ({ ...base(), approvals: [applyPatch(base(), { upsert: { approvals: [gem()] } }, mgr, NOW).doc.approvals[0]] });
 
   it('a manager creates one; the server cleans it and stamps stage + creator', () => {
@@ -339,15 +339,43 @@ describe('approvals & certificates (GeM / STQC / copyright follow-up tracker)', 
     expect(filterDoc(d, mgr).approvals).toHaveLength(1);
   });
 
-  it('the owner can update stage, papers and impediments, but cannot hand it to someone else', () => {
+  it('the owner can update stage, papers and follow-ups, but cannot hand the chain to someone else', () => {
     const d = withOne();
-    const patch = edit(filterDoc(d, dev), c => { c.approvals[0].stage = 'submitted'; c.approvals[0].owner = 'Inti'; c.approvals[0].title = 'Hacked'; c.approvals[0].blockers.push({ id: 'b1', text: 'Test report pending', with: 'STQC lab', owner: 'Dev', since: '2026-12-20' }); });
+    const patch = edit(filterDoc(d, dev), c => { c.approvals[0].stage = 'submitted'; c.approvals[0].owner = 'Inti'; c.approvals[0].title = 'Hacked'; c.approvals[0].followups.push({ id: 'f1', text: 'Call the STQC lab', date: '2026-12-30', owner: 'Inti' }); });
     const r = applyPatch(d, patch, dev, NOW);
     const a = r.doc.approvals[0];
     expect(a.stage).toBe('submitted'); expect(a.owner).toBe('Dev'); expect(a.title).toBe('GeM verification');
-    expect(a.blockers).toHaveLength(1);
+    expect(a.followups).toHaveLength(1); expect(a.followups[0]).toMatchObject({ text: 'Call the STQC lab', owner: 'Inti', done: false });
     expect(a.history[0]).toMatchObject({ from: 'prep', to: 'submitted', by: dev.email });
-    expect(r.events.map(e => e.kind)).toEqual(expect.arrayContaining(['status', 'blocker']));
+    expect(r.events.map(e => e.kind)).toEqual(expect.arrayContaining(['status', 'next']));
+  });
+
+  it('follow-ups run in parallel, each with its own person; who ticked one done is stamped by the server', () => {
+    const d = withOne();
+    const r1 = applyPatch(d, edit(d, c => { c.approvals[0].followups.push({ id: 'f1', text: 'Call lab', date: '2026-12-30', owner: 'Inti' }, { id: 'f2', text: 'Chase GST', date: '2027-01-02', owner: '' }); }), mgr, NOW);
+    expect(r1.doc.approvals[0].followups.map(f => f.owner)).toEqual(['Inti', '']);
+    const r2 = applyPatch(r1.doc, edit(r1.doc, c => { c.approvals[0].followups[0].done = true; c.approvals[0].followups[0].doneBy = 'forged'; c.approvals[0].followups[0].doneAt = '2000-01-01'; }), mgr, '2026-12-28T10:00:00.000Z');
+    const f = r2.doc.approvals[0].followups[0];
+    expect(f.done).toBe(true); expect(f.doneAt).toBe('2026-12-28T10:00:00.000Z'); expect(f.doneBy).not.toBe('forged');
+    expect(r2.events.some(e => e.entity === 'approval' && /follow-up done/.test(e.text || e.summary || JSON.stringify(e)))).toBe(true);
+    const r3 = applyPatch(r2.doc, edit(r2.doc, c => { c.approvals[0].followups[0].done = false; }), mgr, NOW);
+    expect(r3.doc.approvals[0].followups[0]).toMatchObject({ done: false, doneAt: '' });
+  });
+
+  it('someone who only has a follow-up in the chain sees (and can update) it; an unrelated person does not', () => {
+    const d = { ...base(), approvals: [applyPatch(base(), { upsert: { approvals: [gem({ owner: '', followups: [{ id: 'f1', text: 'Call lab', owner: 'Inti', date: '2026-12-30' }] })] } }, mgr, NOW).doc.approvals[0]] };
+    expect(filterDoc(d, intern).approvals.map(x => x.id)).toEqual(['a1']);
+    expect(filterDoc(d, dev).approvals).toEqual([]);
+  });
+
+  it('an old item (one next follow-up + impediments) reads as follow-ups, and saving it keeps their ids', () => {
+    const legacy = { id: 'a1', title: 'Old', kind: 'gem', owner: 'Dev', nextDate: '2026-12-30', nextAction: 'Call', blockers: [{ id: 'b1', text: 'Report', with: 'Lab', owner: 'Inti' }, { id: 'b2', text: 'Form', resolvedAt: '2026-12-01' }] };
+    const d = { ...base(), approvals: [legacy] };
+    const r = applyPatch(d, { upsert: { approvals: [{ ...legacy, stage: 'submitted' }] } }, mgr, NOW);
+    const a = r.doc.approvals[0];
+    expect(a.followups.map(f => f.id)).toEqual(['fu_a1_n', 'fu_b1', 'fu_b2']);
+    expect(a.followups[1]).toMatchObject({ text: 'Report — with Lab', owner: 'Inti', done: false }); expect(a.followups[2].done).toBe(true);
+    expect(a.nextDate).toBeUndefined(); expect(a.blockers).toBeUndefined();
   });
 
   it('somebody else’s approval is untouchable, and the stage trail cannot be forged', () => {

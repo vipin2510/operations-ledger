@@ -292,9 +292,10 @@ describe('approvals (GeM / STQC / copyright tracker)', () => {
   it('normalizes loosely and keeps the doc list', async () => {
     const { normalizeApproval, normalizeDoc, approvalHealth, PAPER_TEMPLATES } = await import('./model.js');
     expect(normalizeApproval({ title: ' ' })).toBeNull();
-    const a = normalizeApproval({ title: 'STQC', kind: 'nope', stage: 'zzz', papers: [{ name: 'Form', state: 'x' }, { name: '' }], blockers: [{ text: 'Lab slot', with: 'STQC' }] });
+    const a = normalizeApproval({ title: 'STQC', kind: 'nope', stage: 'zzz', papers: [{ name: 'Form', state: 'x' }, { name: '' }], followups: [{ text: 'Call lab', date: '2026-12-30', owner: 'Aman' }, { text: '' }, { date: '2027-01-02' }] });
     expect(a.kind).toBe('other'); expect(a.stage).toBe('prep');
-    expect(a.papers).toHaveLength(1); expect(a.papers[0].state).toBe('needed'); expect(a.blockers[0].resolvedAt).toBeNull();
+    expect(a.papers).toHaveLength(1); expect(a.papers[0].state).toBe('needed');
+    expect(a.followups).toHaveLength(2); expect(a.followups[0]).toMatchObject({ text: 'Call lab', owner: 'Aman', done: false }); expect(a.followups[1].text).toBe('Follow up');
     expect(normalizeDoc({ approvals: [{ title: 'A' }, { title: 'A', id: 'x' }, null] }).approvals).toHaveLength(2);
     expect(normalizeDoc({}).approvals).toEqual([]);
     expect(PAPER_TEMPLATES.gem.length).toBeGreaterThan(3);
@@ -302,14 +303,24 @@ describe('approvals (GeM / STQC / copyright tracker)', () => {
   it('flags what needs attention', async () => {
     const { normalizeApproval, approvalHealth } = await import('./model.js');
     const now = new Date('2026-12-27T09:00:00');
-    const ok = approvalHealth(normalizeApproval({ title: 'x', nextDate: '2026-12-30', papers: [{ name: 'p', state: 'have' }] }), now);
-    expect(ok.attention).toBe(false); expect(ok.missing).toHaveLength(0);
-    const late = approvalHealth(normalizeApproval({ title: 'x', nextDate: '2026-12-20' }), now);
-    expect(late.followOverdue).toBe(true); expect(late.attention).toBe(true);
-    const stuck = approvalHealth(normalizeApproval({ title: 'x', nextDate: '2027-01-05', blockers: [{ text: 'b' }, { text: 'c', resolvedAt: '2026-12-01' }] }), now);
-    expect(stuck.openBlockers).toHaveLength(1); expect(stuck.attention).toBe(true);
-    const finished = approvalHealth(normalizeApproval({ title: 'x', stage: 'done', nextDate: '2020-01-01', blockers: [{ text: 'b' }] }), now);
+    const ok = approvalHealth(normalizeApproval({ title: 'x', followups: [{ text: 'a', date: '2026-12-30' }], papers: [{ name: 'p', state: 'have' }] }), now);
+    expect(ok.attention).toBe(false); expect(ok.missing).toHaveLength(0); expect(ok.next.date).toBe('2026-12-30');
+    // parallel follow-ups: one late is enough, a done one never counts, "next" is the nearest open dated one
+    const mixed = approvalHealth(normalizeApproval({ title: 'x', followups: [{ text: 'late', date: '2026-12-20' }, { text: 'today', date: '2026-12-27' }, { text: 'later', date: '2027-02-01' }, { text: 'old', date: '2020-01-01', done: true }] }), now);
+    expect(mixed.overdue).toHaveLength(1); expect(mixed.dueToday).toHaveLength(1); expect(mixed.attention).toBe(true); expect(mixed.next.text).toBe('late');
+    const alldone = approvalHealth(normalizeApproval({ title: 'x', followups: [{ text: 'a', date: '2020-01-01', done: true }] }), now);
+    expect(alldone.allDone).toBe(true); expect(alldone.attention).toBe(false);
+    expect(approvalHealth(normalizeApproval({ title: 'x' }), now).noFollowUp).toBe(true);
+    const finished = approvalHealth(normalizeApproval({ title: 'x', stage: 'done', followups: [{ text: 'a', date: '2020-01-01' }] }), now);
     expect(finished.active).toBe(false); expect(finished.attention).toBe(false);
+  });
+  it('turns the old single next follow-up and impediments into follow-ups (same ids as the server)', async () => {
+    const { normalizeApproval } = await import('./model.js');
+    const a = normalizeApproval({ id: 'ap9', title: 'x', nextDate: '2026-12-30', nextAction: 'Call', blockers: [{ id: 'b1', text: 'Report', with: 'Lab', owner: 'Aman' }, { id: 'b2', text: 'Form', resolvedAt: '2026-12-01' }] });
+    expect(a.followups.map(f => f.id)).toEqual(['fu_ap9_n', 'fu_b1', 'fu_b2']);
+    expect(a.followups[0]).toMatchObject({ text: 'Call', date: '2026-12-30' });
+    expect(a.followups[1]).toMatchObject({ text: 'Report — with Lab', owner: 'Aman', done: false }); expect(a.followups[2].done).toBe(true);
+    expect(a.nextDate).toBeUndefined(); expect(a.blockers).toBeUndefined();
   });
 });
 

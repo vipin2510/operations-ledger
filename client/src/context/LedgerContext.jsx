@@ -272,8 +272,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
         const a = x.approvals.find(q => q.id === hit.id); if (!a) return;
         if (text) a.comments.push({ id: newId(), text: text.slice(0, 2000) });
         a.lastFollowUp = today();
-        if (due) a.nextDate = due;
-        if (['prep', 'submitted', 'review', 'query', 'done', 'dropped'].includes(action.stage)) a.stage = action.stage;
+        if (due) a.followups.push({ id: newId(), text: 'Follow up', date: due, owner: '', done: false });
       });
       toast('Follow-up logged: ' + hit.title, 'success', 5000);
       return;
