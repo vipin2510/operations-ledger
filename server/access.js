@@ -316,9 +316,9 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         if (!R.create || (k === 'projects' && !canCreateProjects(user))) { denied.push(noun + ':' + it.id); continue; }
         let n = { ...it, createdBy: user.email, createdByName: user.name || user.email, comments: [], timeLogs: [] };
         if (k === 'projects' && !p.financials) n = { ...n, value: 0, firms: [] };
+        if (k === 'projects') { delete n.docs; delete n.docsAt; delete n.docsBy; }
         n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
         n.timeLogs = mergeEntries([], it.timeLogs, p.logTime, stampLog(user, now));
-        if (k === 'projects') { n.docs = str(it.docs, 60000); if (n.docs) { n.docsAt = now; n.docsBy = user.name || user.email; } }
         if (k === 'tasks' && !names(n.assignees).length) n.assignees = [user.name || user.email];   // a new task with nobody on it lands on whoever created it
         n = guardAssign(n, null, noun, user, ctx, now, ev, requested);
         if (k === 'tasks') n = stampDone(stampSeen(n, null, user, now), null, user, now);
@@ -331,8 +331,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
         n.timeLogs = mergeEntries(old.timeLogs, it.timeLogs, p.logTime, stampLog(user, now), p.users);
         if (k === 'projects') {
-          n.docs = str(it.docs, 60000);
-          if (n.docs !== str(old.docs, 60000)) { n.docsAt = now; n.docsBy = user.name || user.email; } else { n.docsAt = old.docsAt; n.docsBy = old.docsBy; }
+          n.docs = old.docs; n.docsAt = old.docsAt; n.docsBy = old.docsBy;      // the old project documentation feature is gone; what was saved stays as it was
         }
         n = guardAssign(n, old, noun, user, ctx, now, ev, requested);
         if (k === 'tasks') n = stampDone(stampSeen(n, old, user, now), old, user, now);

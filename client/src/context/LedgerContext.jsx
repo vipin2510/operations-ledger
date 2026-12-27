@@ -35,11 +35,9 @@ function loadLocal() {
   }
 }
 
-const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'approvals', 'report', 'team', 'connectors', 'docs', 'settings', 'shortcuts'];
-const pathToDoc = p => { const m = String(p || '').replace(/\/+$/, '').match(/^\/docs\/([^/]+)$/); if (!m) return null; try { return decodeURIComponent(m[1]); } catch { return m[1]; } };
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'approvals', 'report', 'team', 'connectors', 'settings', 'shortcuts'];
 const pathToView = p => {
   const clean = String(p || '/').replace(/\/+$/, '');
-  if (pathToDoc(clean)) return 'docs';
   const m = clean.match(/^\/pipelines\/([^/]+)$/);
   if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
   return clean.slice(1) || 'dashboard';
@@ -58,14 +56,8 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     const path = viewToPath(v);
     if (window.location.pathname !== path) window.history[opts && opts.replace ? 'replaceState' : 'pushState'](null, '', path);
   }, []);
-  const [docId, setDocId] = useState(() => (typeof window === 'undefined' ? null : pathToDoc(window.location.pathname)));
-  const openDoc = useCallback(id => {
-    setDocId(id || null); setViewState('docs');
-    const path = id ? '/docs/' + encodeURIComponent(id) : '/docs';
-    if (window.location.pathname !== path) window.history.pushState(null, '', path);
-  }, []);
   useEffect(() => {
-    const onPop = () => { setViewState(pathToView(window.location.pathname)); setDocId(pathToDoc(window.location.pathname)); };
+    const onPop = () => setViewState(pathToView(window.location.pathname));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -349,9 +341,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, [commit, toast, view, me, roster]);
 
   const value = useMemo(() => ({
-    doc, commit, view, setView, docId, openDoc, expandedId, setExpandedId, sync, blockers, me, team, above, refreshTeam,
+    doc, commit, view, setView, expandedId, setExpandedId, sync, blockers, me, team, above, refreshTeam,
     whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction,
-  }), [doc, commit, view, docId, openDoc, expandedId, sync, me, team, above, refreshTeam, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
+  }), [doc, commit, view, expandedId, sync, me, team, above, refreshTeam, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
 
   return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
 }

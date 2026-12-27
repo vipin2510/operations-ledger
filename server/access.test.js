@@ -211,13 +211,13 @@ describe('nobody can assign above their own role — they raise a request', () =
     const fake = applyPatch({ projects: [proj()] }, { upsert: { projects: [proj({ requests: [{ id: 'z', name: 'Boss' }] })] } }, actor('developer', 'Dev', 'dev@x.com'), undefined, { users }).doc.projects[0];
     expect(fake.requests).toEqual([]);
   });
-  it('members see the project (own scope), and project docs are saved with who/when', () => {
+  it('members see the project (own scope), and the retired project docs are neither written nor lost', () => {
     expect(isMyProject({ assignee: 'x', members: ['Dev'] }, { name: 'Dev', email: 'd@x.com' })).toBe(true);
     expect(isMyProject({ assignee: 'x', members: ['Dee'] }, { name: 'Dev', email: 'd@x.com' })).toBe(false);
-    const r = applyPatch({ projects: [proj()] }, { upsert: { projects: [proj({ docs: '# Plan\nhello' })] } }, actor('developer', 'Dev', 'dev@x.com'), '2026-12-22T01:00:00Z', { users }).doc.projects[0];
-    expect(r.docs).toBe('# Plan\nhello'); expect(r.docsBy).toBe('Dev'); expect(r.docsAt).toBe('2026-12-22T01:00:00Z');
-    const same = applyPatch({ projects: [r] }, { upsert: { projects: [{ ...r, notes: 'n' }] } }, actor('developer', 'Dev', 'dev@x.com'), '2026-12-23T00:00:00Z', { users }).doc.projects[0];
-    expect(same.docsAt).toBe('2026-12-22T01:00:00Z');                  // untouched docs keep their stamp
+    const kept = { ...proj(), docs: '# Old plan', docsAt: '2026-12-01T00:00:00Z', docsBy: 'Dev' };
+    const r = applyPatch({ projects: [kept] }, { upsert: { projects: [{ ...kept, docs: 'tampered', notes: 'n' }] } }, actor('developer', 'Dev', 'dev@x.com'), '2026-12-22T01:00:00Z', { users }).doc.projects[0];
+    expect(r.docs).toBe('# Old plan'); expect(r.docsBy).toBe('Dev'); expect(r.notes).toBe('n');       // existing text survives, nobody can change it any more
+    expect(applyPatch({ projects: [] }, { upsert: { projects: [proj({ docs: 'x' })] } }, actor('manager', 'Meera', 'm@x.com'), '2026-12-22T01:00:00Z', { users }).doc.projects[0].docs).toBeUndefined();
   });
 });
 

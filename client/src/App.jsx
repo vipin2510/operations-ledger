@@ -27,7 +27,6 @@ import { Team } from './views/Team.jsx';
 import { Settings } from './views/Settings.jsx';
 import { Shortcuts } from './views/Shortcuts.jsx';
 import { ShortcutKeys } from './components/ShortcutKeys.jsx';
-import { Docs } from './views/Docs.jsx';
 import { Connectors } from './views/Connectors.jsx';
 import { viewAllowed } from './lib/perms.js';
 import { isPipeline, TEAM_DEFAULTS, FIRM_DEFAULTS, allPeople } from './lib/model.js';
@@ -48,7 +47,6 @@ function Shell() {
   else if (view === 'team') body = <Team />;
   else if (view === 'settings') body = <Settings />;
   else if (view === 'connectors') body = <Connectors />;
-  else if (view === 'docs') body = <Docs />;
   else if (view === 'shortcuts') body = <Shortcuts />;
   else if (view === 'all' || isPipeline(doc.pipelines, view)) body = <Matrix pipelineKey={view} />;
   else body = <Dashboard />;

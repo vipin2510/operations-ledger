@@ -83,9 +83,9 @@ function OwnerEditor({ project: p }) {
   );
 }
 
-// Who is on this project, pending requests for people ranked above whoever asked, and the link to the project's documentation.
+// Who is on this project, and pending requests for people ranked above whoever asked.
 function TeamEditor({ project: p, canEdit }) {
-  const { doc, commit, openDoc } = useLedger();
+  const { doc, commit } = useLedger();
   const toast = useToast();
   const [members, setMembers] = useState(p.members || []);
   const dirty = members.join('|') !== (p.members || []).join('|');
@@ -100,7 +100,6 @@ function TeamEditor({ project: p, canEdit }) {
           ? <div className="team-pick"><PeoplePicker value={members} onChange={setMembers} options={allPeople(doc)} placeholder="Add people to this project…" /></div>
           : <div className="team-chips">{(p.members || []).length ? p.members.map(m => <span className="firm-chip" key={m}>{m}</span>) : <span style={{ color: 'var(--ink-4)' }}>—</span>}</div>}
         {canEdit && <button className="quick-save-btn" style={{ padding: '6px 12px' }} disabled={!dirty} onClick={() => { save(); toast('Team updated.', 'success', 3000); }}><Icon name="save" /> Save team</button>}
-        <button className="btn-ghost" onClick={() => openDoc(p.id)} title="Open this project's documentation"><Icon name="doc" /> Documentation{p.docs ? '' : ' (empty)'}</button>
       </div>
       {(p.requests || []).length > 0 && (
         <div className="team-reqs">
