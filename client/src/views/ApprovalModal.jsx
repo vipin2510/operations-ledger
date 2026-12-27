@@ -8,6 +8,7 @@ import { Select } from '../components/Select.jsx';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { can } from '../lib/perms.js';
+import { api } from '../lib/api.js';
 import { newId, today } from '../lib/format.js';
 import { fmtWhen } from '../lib/format.js';
 import { APPROVAL_KINDS, APPROVAL_STAGES, PAPER_STATES, PAPER_TEMPLATES, normalizeApproval, allPeople, stageLabel } from '../lib/model.js';
@@ -71,6 +72,11 @@ export function ApprovalModal({ editId, kind: presetKind, focus }) {
     else {
       const n = normalizeApproval({ id: newId(), ...data, comments, createdBy: me && me.email, createdAt: today() });
       commit(d => { d.approvals.push(n); });
+    }
+    // Tell the person (via the optional webhook, and — on the server — their Google Calendar) when they have just been made responsible.
+    const lc = x => String(x || '').trim().toLowerCase();
+    if (data.owner && lc(data.owner) !== lc(a && a.owner) && lc(data.owner) !== lc(me && me.name)) {
+      api('/api/notify', { method: 'POST', body: { type: 'approval_assigned', approval: { title, kind: f.kind, owner: data.owner, stage: f.stage, authority: f.authority, nextDate: f.nextDate, nextAction: f.nextAction, assignedBy: me && me.name } } }).catch(() => {});
     }
     closeModal();
     toast(a ? 'Saved.' : 'Now tracking it.', 'success');

@@ -9,7 +9,8 @@ import { requireGate } from '../gate.js';
 import { callLLM } from './voice.js';
 
 const ACTION_PROPS = {
-  action: { type: 'string', enum: ['add_project', 'add_task', 'add_report', 'add_meeting', 'complete_task', 'update_task', 'delete_task'] },
+  action: { type: 'string', enum: ['add_project', 'add_task', 'add_report', 'add_meeting', 'complete_task', 'update_task', 'delete_task', 'log_followup'] },
+  stage: { type: ['string', 'null'], enum: ['prep', 'submitted', 'review', 'query', 'done', 'dropped', null] },
   text: { type: ['string', 'null'] },
   pipeline: { type: ['string', 'null'] },
   name: { type: ['string', 'null'] },
@@ -75,6 +76,7 @@ export default async function handler(req, res) {
     projects: Array.isArray(ctx.projects) ? ctx.projects.slice(0, 150) : [],
     openTasks: Array.isArray(ctx.tasks) ? ctx.tasks.slice(0, 80) : [],
     meetings: Array.isArray(ctx.meetings) ? ctx.meetings.slice(0, 20) : [],
+    approvals: Array.isArray(ctx.approvals) ? ctx.approvals.slice(0, 40) : [],
     contacts: Array.isArray(ctx.people) ? ctx.people.slice(0, 60) : [],
     above: Array.isArray(ctx.above) ? ctx.above.slice(0, 40).map(n => clip(n, 80)) : [],
     team: Array.isArray(ctx.team) ? ctx.team.slice(0, 60).map(n => clip(n, 80)) : [],
@@ -97,6 +99,7 @@ Rules:
 - Only use facts from the snapshot. If something isn't there, say so — never invent projects, numbers or dates.
 - Only add actions when the user clearly asks for a change. For questions, return an empty actions array.
 - Action types: add_project (name, pipeline key, client, firm, value in rupees: "5 lakh"=500000 "2 cr"=20000000, contact, assignee, notes); add_task (title, assignee, due, priority, and targetProject = an exact project name from the snapshot when the task belongs to a project); add_meeting (title, datetime as YYYY-MM-DDTHH:mm in India time, location, attendees as an array of names); complete_task (title = an exact open task title from the snapshot); update_task (title = the exact title of the open task being changed, plus ONLY the fields that change: newTitle, assignee, due as YYYY-MM-DD, priority, targetProject); delete_task (title = the exact title of the open task to remove for good); add_report (text) — when the user says what work they did or are doing ("maine DRM ko call kiya", "just finished the proposal") or asks to add something to their daily report, add it with text = one clear first-person sentence in the user's own language, and confirm briefly.
+- APPROVALS & CERTIFICATES (GeM verification, STQC certificate, copyright…) are a separate follow-up tracker, listed in "approvals" (title, kind, owner = who is responsible, stage, authority, nextDate, nextAction, stuck = open impediments with who it is stuck with, papersNeeded = papers still missing). Answer questions about them from the snapshot ("STQC ka status?", "kiske paas kya atka hai?", "kaun se papers baaki hain?"). To record that the user followed up, use log_followup: title = the exact approval title, text = one clear sentence of what happened, optionally due = the next follow-up date as YYYY-MM-DD and stage (prep, submitted, review, query, done, dropped) only if the user says it moved. Never create or delete approvals from chat.
 - The ledger has no "steps" or stages: all work is tasks. "Next step", "follow up", "do X by Friday" for a project all mean add_task with targetProject.
 - TASKS: every task has an OWNER (whoever creates it — that's the signed-in user, automatically) and one or more ASSIGNEES (who it is given to). A due date is needed.
   1. Assignee: by default the signed-in user ("${clip(ctx.me, 80) || 'Myself'}") — if the user didn't say who it is for, assume themselves and do NOT ask. If they name people, assignee = those people; several people are fine (put the first in "assignee" and the others in "attendees").

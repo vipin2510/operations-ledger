@@ -41,6 +41,7 @@ function actionLabel(a) {
     case 'delete_task': return 'Task deleted ' + q(a.title);
     case 'update_task': return 'Task updated ' + q(a.title);
     case 'complete_task': return 'Task done ' + q(a.title);
+    case 'log_followup': return 'Follow-up logged ' + q(a.title);
     case 'add_report': return 'Added to your report';
     default: return a.action;
   }
@@ -59,6 +60,11 @@ function buildContext(doc, team, me, above) {
       };
     }),
     tasks: doc.tasks.filter(t => t.status !== 'done').slice(0, 80).map(t => ({ title: t.title, assignees: t.assignees, due: t.due, priority: t.priority, project: (doc.projects.find(p => p.id === t.projectId) || {}).name || null })),
+    approvals: (doc.approvals || []).filter(a => a.stage !== 'done' && a.stage !== 'dropped').slice(0, 40).map(a => ({
+      title: a.title, kind: a.kindLabel || a.kind, owner: a.owner, stage: a.stage, authority: a.authority, nextDate: a.nextDate, nextAction: a.nextAction,
+      stuck: (a.blockers || []).filter(b => !b.resolvedAt).map(b => ({ what: b.text, with: b.with, toClear: b.owner })),
+      papersNeeded: (a.papers || []).filter(p => p.state === 'needed').map(p => p.name),
+    })),
     meetings: doc.meetings.filter(m => !m.done).slice(0, 20).map(m => ({ title: m.title, datetime: m.datetime, location: m.location })),
     people: doc.people.map(p => ({ name: p.name, role: p.role })),
     me: (me && me.name) || '',

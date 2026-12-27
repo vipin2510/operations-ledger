@@ -24,7 +24,7 @@ const FILTERS = [
 ];
 
 export function Approvals() {
-  const { doc, commit, me } = useLedger();
+  const { doc, commit, me, calendarAdd } = useLedger();
   const { openModal } = useUI();
   const c = can(me);
   const [filter, setFilter] = useState('active');
@@ -52,6 +52,11 @@ export function Approvals() {
   }).sort((x, y) => (Number(y.h.attention) - Number(x.h.attention)) || ((x.a.nextDate || '9999') < (y.a.nextDate || '9999') ? -1 : 1));
 
   const setStage = (a, stage) => commit(d => { const x = d.approvals.find(q => q.id === a.id); if (x) x.stage = stage; });
+  // Put the next follow-up on MY Google Calendar (the owner and helpers get theirs automatically when it is set).
+  const addToCalendar = a => calendarAdd([{
+    summary: 'Follow-up: ' + a.title, allDay: true, date: a.nextDate, people: me && me.name ? [me.name] : [],
+    description: [a.nextAction ? 'Next: ' + a.nextAction : '', a.owner ? 'Responsible: ' + a.owner : '', a.authority ? 'Office: ' + a.authority : '', a.refNo ? 'Ref: ' + a.refNo : ''].filter(Boolean).join('\n'),
+  }], 'me');
   const projectName = id => { const p = doc.projects.find(x => x.id === id); return p ? p.name : ''; };
 
   return (
@@ -107,13 +112,14 @@ export function Approvals() {
                       {h.stageDays != null && h.active && <span className="ap-chip plain" title="Days in this stage">{h.stageDays === 0 ? 'moved today' : h.stageDays + 'd in this stage'}</span>}
                     </div>
                   </div>
-                  {canEdit && (
+                  {(canEdit || (h.active && a.nextDate)) && (
                     <div className="ap-actions" onClick={e => e.stopPropagation()}>
-                      <Select className="field-select ap-stage-select" aria-label="Move to stage" value={a.stage} onChange={e => setStage(a, e.target.value)}>
+                      {h.active && a.nextDate && <button className="chev" title="Add the next follow-up to my Google Calendar" onClick={() => addToCalendar(a)}><Icon name="calendar" /></button>}
+                      {canEdit && <Select className="field-select ap-stage-select" aria-label="Move to stage" value={a.stage} onChange={e => setStage(a, e.target.value)}>
                         {APPROVAL_STAGES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-                      </Select>
-                      <button className="btn-secondary" onClick={() => openModal('approval', { editId: a.id, focus: 'log' })} title="Note what you followed up on"><Icon name="chat" /> Log follow-up</button>
-                      <button className="chev" title="Open" onClick={() => openModal('approval', { editId: a.id })}><Icon name="pencil" /></button>
+                      </Select>}
+                      {canEdit && <button className="btn-secondary" onClick={() => openModal('approval', { editId: a.id, focus: 'log' })} title="Note what you followed up on"><Icon name="chat" /> Log follow-up</button>}
+                      {canEdit && <button className="chev" title="Open" onClick={() => openModal('approval', { editId: a.id })}><Icon name="pencil" /></button>}
                     </div>
                   )}
                 </div>

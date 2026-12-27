@@ -312,3 +312,13 @@ describe('approvals (GeM / STQC / copyright tracker)', () => {
     expect(finished.active).toBe(false); expect(finished.attention).toBe(false);
   });
 });
+
+describe('nearestApproval (chatbot)', () => {
+  it('finds the approval by a loose name, preferring open ones', async () => {
+    const { normalizeApproval, nearestApproval } = await import('./model.js');
+    const list = [normalizeApproval({ id: '1', title: 'GeM verification — Ledgeop', kind: 'gem' }), normalizeApproval({ id: '2', title: 'STQC certificate for Cerebro', kind: 'stqc' }), normalizeApproval({ id: '3', title: 'STQC old', kind: 'stqc', stage: 'done' })];
+    expect(nearestApproval(list, 'stqc')?.id).toBe('2');
+    expect(nearestApproval(list, 'gem verification')?.id).toBe('1');
+    expect(nearestApproval(list, 'copyright filing')).toBeNull();
+  });
+});

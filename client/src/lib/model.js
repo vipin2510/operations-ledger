@@ -454,6 +454,23 @@ export function nearestTask(tasks, wanted) {
   }
   return bestScore >= 0.34 ? best : null;
 }
+// Closest approval to a loosely worded name ("STQC", "gem verification"); null if nothing is close. Finished ones only match when nothing open does.
+export function nearestApproval(list, wanted) {
+  const n = String(wanted || '').toLowerCase().trim();
+  if (!n) return null;
+  const norm = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 1);
+  const want = new Set(norm(n));
+  const score = a => {
+    const t = a.title.toLowerCase();
+    if (t === n) return 3;
+    if (t.includes(n) || n.includes(t)) return 2;
+    const hit = norm(a.title + ' ' + (a.kindLabel || a.kind)).filter(w => want.has(w)).length;
+    return hit ? hit / Math.max(want.size, 1) : 0;
+  };
+  let best = null, bs = 0;
+  for (const a of list || []) { const s = score(a) + (approvalOpen(a) ? 0.01 : -0.5); if (s > bs) { best = a; bs = s; } }
+  return bs >= 0.34 ? best : null;
+}
 // Someone given work who isn't on the team and isn't in People yet is added to People (the server does the same, so it holds for everybody).
 export function addMissingPeople(d, names, teamNames = []) {
   const known = new Set([...teamNames, ...d.people.map(p => p.name)].map(n => String(n || '').trim().toLowerCase()));

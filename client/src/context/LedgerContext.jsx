@@ -7,7 +7,7 @@ import { today, newId, isValidISO } from '../lib/format.js';
 import { calendarError } from '../lib/calendarError.js';
 import {
   emptyDoc, normalizeDoc, normalizeProject, isPipeline,
-  personByName, nearestTask, addMissingPeople, normalizeTask, nextTaskOrder, normalizeMeeting, markDone,
+  personByName, nearestTask, nearestApproval, addMissingPeople, normalizeTask, nextTaskOrder, normalizeMeeting, markDone,
 } from '../lib/model.js';
 import { visiblePipelineKeys, can, rankOf } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
@@ -267,6 +267,23 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       if (!hit) { toast('Couldn’t find an open task matching “' + (action.title || '?') + '”.', 'error', 7000); return; }
       commit(x => { const t = x.tasks.find(q => q.id === hit.id); if (t) markDone(t, me); });
       toast('Task done: ' + hit.title, 'success', 5000);
+      return;
+    }
+
+    if (action.action === 'log_followup') {
+      const hit = nearestApproval(d.approvals, action.title || action.name);
+      if (!hit) { toast('Couldn’t find an approval close to “' + (action.title || '?') + '”.', 'error', 7000); return; }
+      if (!can(me).editApproval(hit)) { toast('You can’t update “' + hit.title + '”.', 'error', 6000); return; }
+      const text = String(action.text || transcript || '').trim();
+      const due = action.due && isValidISO(action.due) ? action.due : '';
+      commit(x => {
+        const a = x.approvals.find(q => q.id === hit.id); if (!a) return;
+        if (text) a.comments.push({ id: newId(), text: text.slice(0, 2000) });
+        a.lastFollowUp = today();
+        if (due) a.nextDate = due;
+        if (['prep', 'submitted', 'review', 'query', 'done', 'dropped'].includes(action.stage)) a.stage = action.stage;
+      });
+      toast('Follow-up logged: ' + hit.title, 'success', 5000);
       return;
     }
 

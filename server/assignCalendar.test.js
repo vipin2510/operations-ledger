@@ -31,3 +31,22 @@ describe('allotting work puts it on the junior’s calendar', () => {
     expect(newAssignments({ projects: [{ ...base, steps: [step] }] }, { projects: [{ ...base, steps: [{ ...step, text: 'edited' }] }] }, 'Boss', NOW)).toEqual([]);
   });
 });
+
+describe('approvals follow-up reminders', () => {
+  const ap = (over = {}) => ({ id: 'a1', title: 'STQC certificate', owner: 'Dev', helpers: ['Eve'], stage: 'prep', nextDate: '2026-12-30', nextAction: 'Call lab', authority: 'STQC', ...over });
+  it('puts the follow-up on the calendar of a newly responsible owner and helper, not on the sender’s', () => {
+    const ev = newAssignments({ approvals: [] }, { approvals: [ap({ helpers: ['Eve', 'Boss'] })] }, 'Boss', NOW);
+    expect(ev.map(e => e.people[0]).sort()).toEqual(['Dev', 'Eve']);
+    expect(ev[0]).toMatchObject({ summary: 'Follow-up: STQC certificate', date: '2026-12-30', allDay: true });
+    expect(ev[0].description).toContain('Call lab');
+  });
+  it('an unchanged approval adds nothing, a moved follow-up date reminds everybody again, finished ones never', () => {
+    const a = ap();
+    expect(newAssignments({ approvals: [a] }, { approvals: [{ ...a, stage: 'submitted' }] }, 'Boss', NOW)).toEqual([]);
+    expect(newAssignments({ approvals: [a] }, { approvals: [{ ...a, nextDate: '2027-01-05' }] }, 'Boss', NOW).map(e => e.date)).toEqual(['2027-01-05', '2027-01-05']);
+    expect(newAssignments({ approvals: [] }, { approvals: [ap({ stage: 'done' })] }, 'Boss', NOW)).toEqual([]);
+  });
+  it('a follow-up date that is already past lands on today', () => {
+    expect(newAssignments({ approvals: [] }, { approvals: [ap({ nextDate: '2020-01-01', helpers: [] })] }, 'Boss', NOW)[0].date).toBe(todayIST(NOW));
+  });
+});

@@ -42,6 +42,22 @@ export function newAssignments(before, after, byName, now = new Date()) {
       push(s.assignee, { summary: 'Step: ' + s.text, description: [by, 'Project: ' + p.name].join('\n'), allDay: true, date: s.due });
     }
   }
+
+  // Approvals & certificates: whoever is newly made responsible (owner / helper), or everybody on it when the next follow-up date is set or moved,
+  // gets a reminder on that follow-up day (today, if the date is already gone).
+  const oldAp = new Map((before.approvals || []).map(a => [a.id, a]));
+  const t0 = todayIST(now);
+  for (const a of after.approvals || []) {
+    if (a.stage === 'done' || a.stage === 'dropped') continue;
+    const o = oldAp.get(a.id) || {};
+    const had = new Set([o.owner, ...list(o.helpers)].map(lc));
+    const moved = ISO.test(a.nextDate || '') && o.nextDate !== a.nextDate;
+    const date = ISO.test(a.nextDate || '') && a.nextDate >= t0 ? a.nextDate : t0;
+    for (const n of [a.owner, ...list(a.helpers)]) {
+      if (!n || (!moved && had.has(lc(n)))) continue;
+      push(n, { summary: 'Follow-up: ' + a.title, description: [by, a.nextAction ? 'Next: ' + a.nextAction : '', a.authority ? 'Office: ' + a.authority : '', 'Open ledgeop → Approvals to update it.'].filter(Boolean).join('\n'), allDay: true, date });
+    }
+  }
   return out;
 }
 
