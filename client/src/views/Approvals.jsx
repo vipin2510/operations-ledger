@@ -5,11 +5,8 @@ import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
 import { daysSince } from '../lib/format.js';
-import { APPROVAL_KINDS, APPROVAL_STAGES, approvalHealth, kindLabel, stageLabel } from '../lib/model.js';
+import { APPROVAL_KINDS, approvalHealth, kindLabel } from '../lib/model.js';
 
-// The steps shown as a small progress line. "Query raised" sits on the review step (the file is with the department, but stuck on an answer).
-const STEPS = ['prep', 'submitted', 'review', 'done'];
-const stepIndex = stage => (stage === 'query' ? 2 : Math.max(0, STEPS.indexOf(stage)));
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
 // "3 days late" / "today" / "in 4 days" for a follow-up date.
 function dueText(iso) {
@@ -51,7 +48,8 @@ export function Approvals() {
     return true;
   }).sort((x, y) => (Number(y.h.attention) - Number(x.h.attention)) || ((x.a.nextDate || '9999') < (y.a.nextDate || '9999') ? -1 : 1));
 
-  const setStage = (a, stage) => commit(d => { const x = d.approvals.find(q => q.id === a.id); if (x) x.stage = stage; });
+  // No stages any more — an item is either being chased or finished.
+  const setFinished = (a, fin) => commit(d => { const x = d.approvals.find(q => q.id === a.id); if (x) x.stage = fin ? 'done' : 'prep'; });
   // Put the next follow-up on MY Google Calendar (the owner and helpers get theirs automatically when it is set).
   const addToCalendar = a => calendarAdd([{
     summary: 'Follow-up: ' + a.title, allDay: true, date: a.nextDate, people: me && me.name ? [me.name] : [],
@@ -98,8 +96,7 @@ export function Approvals() {
         <div className="ap-list">
           {shown.map(({ a, h }) => {
             const canEdit = c.editApproval(a);
-            const step = stepIndex(a.stage);
-            const done = a.stage === 'done', dropped = a.stage === 'dropped';
+            const done = a.stage === 'done';
             const gotPapers = h.paperTotal - h.missing.length;
             return (
               <div key={a.id} className={'ap-card' + (h.attention ? ' warn' : '') + (!h.active ? ' off' : '')}>
@@ -108,16 +105,13 @@ export function Approvals() {
                     <button className="ap-title" onClick={() => openModal('approval', { editId: a.id })}>{a.title}</button>
                     <div className="ap-chips">
                       <span className="ap-chip kind">{kindLabel(a)}</span>
-                      <span className={'ap-chip st-' + a.stage}>{stageLabel(a.stage)}</span>
-                      {h.stageDays != null && h.active && <span className="ap-chip plain" title="Days in this stage">{h.stageDays === 0 ? 'moved today' : h.stageDays + 'd in this stage'}</span>}
+                      {!h.active && <span className="ap-chip plain">{a.stage === 'dropped' ? 'Dropped' : 'Finished'}</span>}
                     </div>
                   </div>
                   {(canEdit || (h.active && a.nextDate)) && (
                     <div className="ap-actions" onClick={e => e.stopPropagation()}>
                       {h.active && a.nextDate && <button className="chev" title="Add the next follow-up to my Google Calendar" onClick={() => addToCalendar(a)}><Icon name="calendar" /></button>}
-                      {canEdit && <Select className="field-select ap-stage-select" aria-label="Move to stage" value={a.stage} onChange={e => setStage(a, e.target.value)}>
-                        {APPROVAL_STAGES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-                      </Select>}
+                      {canEdit && <button className="btn-ghost" onClick={() => setFinished(a, h.active)} title={h.active ? 'Nothing more to chase — close it' : 'Start chasing it again'}>{h.active ? 'Finished' : 'Reopen'}</button>}
                       {canEdit && <button className="btn-secondary" onClick={() => openModal('approval', { editId: a.id, focus: 'log' })} title="Note what you followed up on"><Icon name="chat" /> Log follow-up</button>}
                       {canEdit && <button className="chev" title="Open" onClick={() => openModal('approval', { editId: a.id })}><Icon name="pencil" /></button>}
                     </div>
@@ -131,12 +125,6 @@ export function Approvals() {
                   {a.projectId && projectName(a.projectId) && <span>📁 {projectName(a.projectId)}</span>}
                   {a.target && <span className={h.targetLate ? 'late' : ''}>🎯 Target {fmtDay(a.target)}</span>}
                 </div>
-
-                {!dropped && (
-                  <div className="ap-steps" aria-label={'Stage: ' + stageLabel(a.stage)}>
-                    {STEPS.map((s, i) => <div key={s} className={'ap-step' + (i < step || done ? ' done' : '') + (i === step && !done ? ' now' : '') + (i === step && a.stage === 'query' ? ' query' : '')}><i /><span>{stageLabel(s)}</span></div>)}
-                  </div>
-                )}
 
                 {h.openBlockers.length > 0 && (
                   <div className="ap-block">
@@ -163,7 +151,7 @@ export function Approvals() {
                       : <><Icon name="warn" /> No follow-up date set{a.lastFollowUp ? ' · last followed up ' + fmtDay(a.lastFollowUp) : ''}</>}
                   </div>
                 )}
-                {done && a.doneAt && <div className="ap-next ok"><Icon name="check" /> Granted {fmtDay(a.doneAt.slice(0, 10))}</div>}
+                {done && a.doneAt && <div className="ap-next ok"><Icon name="check" /> Finished {fmtDay(a.doneAt.slice(0, 10))}</div>}
               </div>
             );
           })}

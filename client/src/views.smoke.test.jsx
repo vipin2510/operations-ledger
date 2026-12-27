@@ -59,7 +59,7 @@ describe('views render with data', () => {
     const html = wrap(<Approvals />);
     expect(html).toContain('GeM verification &lt;b&gt;X&lt;/b&gt;');
     expect(html).toContain('Test report pending'); expect(html).toContain('STQC lab'); expect(html).toContain('GST certificate');
-    expect(html).toMatch(/days late/); expect(html).toContain('Query raised');
+    expect(html).toMatch(/days late/); expect(html).not.toContain('Query raised');
     const modal = wrap(<ApprovalModal editId="ap1" />);
     expect(modal).toContain('Impediments'); expect(modal).toContain('Papers required'); expect(modal).toContain('Follow-up log'); expect(modal).toContain('Called');
     expect(wrap(<ApprovalModal kind="stqc" />)).toContain('Application form');

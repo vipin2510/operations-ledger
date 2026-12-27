@@ -11,7 +11,7 @@ import { can } from '../lib/perms.js';
 import { api } from '../lib/api.js';
 import { newId, today } from '../lib/format.js';
 import { fmtWhen } from '../lib/format.js';
-import { APPROVAL_KINDS, APPROVAL_STAGES, PAPER_STATES, PAPER_TEMPLATES, normalizeApproval, allPeople, stageLabel } from '../lib/model.js';
+import { APPROVAL_KINDS, PAPER_STATES, PAPER_TEMPLATES, normalizeApproval, allPeople } from '../lib/model.js';
 
 const paperRow = name => ({ id: newId(), name, state: 'needed', who: '', due: '', note: '' });
 // Papers that are still just the untouched starter list for a type (so changing the type can swap the list).
@@ -76,7 +76,7 @@ export function ApprovalModal({ editId, kind: presetKind, focus }) {
     // Tell the person (via the optional webhook, and — on the server — their Google Calendar) when they have just been made responsible.
     const lc = x => String(x || '').trim().toLowerCase();
     if (data.owner && lc(data.owner) !== lc(a && a.owner) && lc(data.owner) !== lc(me && me.name)) {
-      api('/api/notify', { method: 'POST', body: { type: 'approval_assigned', approval: { title, kind: f.kind, owner: data.owner, stage: f.stage, authority: f.authority, nextDate: f.nextDate, nextAction: f.nextAction, assignedBy: me && me.name } } }).catch(() => {});
+      api('/api/notify', { method: 'POST', body: { type: 'approval_assigned', approval: { title, kind: f.kind, owner: data.owner, authority: f.authority, nextDate: f.nextDate, nextAction: f.nextAction, assignedBy: me && me.name } } }).catch(() => {});
     }
     closeModal();
     toast(a ? 'Saved.' : 'Now tracking it.', 'success');
@@ -123,17 +123,10 @@ export function ApprovalModal({ editId, kind: presetKind, focus }) {
           <div className="field-row">
             <div><label className="field-label" htmlFor="ap_owner">Given to (jimma)</label>
               <input className="field-input" id="ap_owner" list="teamList" value={f.owner} maxLength={120} disabled={ro || !manage} placeholder="Name" onChange={set('owner')} /></div>
-            <div><label className="field-label" htmlFor="ap_stage">Where it stands</label>
-              <Select className="field-select" id="ap_stage" value={f.stage} disabled={ro} onChange={set('stage')}>
-                {APPROVAL_STAGES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-              </Select></div>
+            <div><label className="field-label" htmlFor="ap_target">Needed by</label><input className="field-input mono" id="ap_target" type="date" value={f.target} disabled={ro} onChange={set('target')} /></div>
           </div>
           <div><label className="field-label" htmlFor="ap_help">Also helping</label>
             <PeoplePicker id="ap_help" value={f.helpers} onChange={v => setF(p => ({ ...p, helpers: v }))} options={peopleOpts} placeholder="Type a name…" /></div>
-          <div className="field-row">
-            <div><label className="field-label" htmlFor="ap_target">Needed by</label><input className="field-input mono" id="ap_target" type="date" value={f.target} disabled={ro} onChange={set('target')} /></div>
-            <div />
-          </div>
         </div>
 
         <div className="ap-sec"><div className="ap-sec-title">Next follow-up</div>
@@ -185,9 +178,6 @@ export function ApprovalModal({ editId, kind: presetKind, focus }) {
             <div className="ap-log">
               {a.comments.slice().reverse().map(m => <div key={m.id} className="ap-log-row"><div className="ap-log-by">{m.byName || m.by} · {fmtWhen(m.at)}</div><div>{m.text}</div></div>)}
             </div>
-          )}
-          {a && (a.history || []).length > 0 && (
-            <div className="ap-hist">{a.history.slice().reverse().slice(0, 6).map((h, i) => <div key={i}>{stageLabel(h.from)} → <b>{stageLabel(h.to)}</b> · {h.byName} · {fmtWhen(h.at)}</div>)}</div>
           )}
         </div>
       </div>
