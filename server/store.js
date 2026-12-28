@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const schema = () => process.env.SUPABASE_SCHEMA || 'public';
 const table = () => process.env.SUPABASE_TABLE || (schema() === 'public' ? 'ops_ledger' : 'ledger_docs');
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '.data');
+const dir = process.env.LOCAL_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '.data');      // LOCAL_DATA_DIR: try things locally without touching server/.data
 
 const cfg = () => ({ url: (process.env.SUPABASE_URL || '').replace(/\/+$/, ''), key: process.env.SUPABASE_SERVICE_ROLE_KEY });
 export const usingSupabase = () => { const c = cfg(); return !!(c.url && c.key); };

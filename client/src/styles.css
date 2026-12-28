@@ -2523,3 +2523,16 @@ a.wa-btn { text-decoration: none; }
 .oc-edit { padding: 4px 10px; font-size: 12.5px; }
 @media (max-width: 900px) { .oc.has-side { grid-template-columns: minmax(0, 1fr); } .oc-side { position: static; } }
 @media (prefers-reduced-motion: reduce) { .oc-side { animation: none; } .oc-node { transition: none; } }
+
+/* org chart: the right sidebar — like the left one, full height, with the people and a way to add more */
+.oc.has-side { grid-template-columns: minmax(0, 1fr) 340px; }
+.oc-side { position: sticky; top: 12px; height: calc(100vh - 160px); min-height: 440px; max-height: 760px; display: flex; flex-direction: column; padding: 0; border-radius: 22px; box-shadow: var(--shadow-lg); overflow: hidden; }
+.oc-side-head { padding: 20px 18px 10px; }
+.oc-side-label { display: flex; align-items: center; gap: 8px; font-family: var(--mono, inherit); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 6px 18px; }
+.oc-side-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; }
+.oc-side-empty { padding: 14px 8px; }
+.oc-acts { display: flex; align-items: center; gap: 2px; }
+.oc-on { display: inline-flex; padding: 0 6px; cursor: pointer; }
+.oc-add { border-top: 1px solid var(--line); padding: 10px 14px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--paper); }
+.oc-add .oc-side-label { padding: 4px 4px 0; }
+.oc-save { width: 100%; }

@@ -76,16 +76,18 @@ export function Team() {
     if (!await dialog.confirm({ title: 'Remove ' + u.name + '?', message: 'They will no longer be able to sign in. (Press “Save changes” to apply.)', confirmLabel: 'Remove', danger: true })) return;
     setDirty(true); setUsers(us => us.filter(x => x.email !== u.email).map(x => (x.reportsTo === u.email ? { ...x, reportsTo: '' } : x)));
   };
-  const add = () => {
-    const email = draft.email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Enter a valid email address.'); return; }
-    if (users.some(u => u.email === email)) { toast('That email is already on the list — one person can have only one role.'); return; }
-    const nm = (draft.name.trim() || email.split('@')[0]).toLowerCase();
-    if (users.some(u => u.name.trim().toLowerCase() === nm)) { toast('Someone with that name is already on the list — one person can have only one role.'); return; }
-    setDirty(true); setUsers([...users, { email, name: draft.name.trim() || email.split('@')[0], role: draft.role, chain: (roles[draft.role] && roles[draft.role].chain) || '', reportsTo: '', active: true }]);
-    setDraft(d => ({ ...d, name: '', email: '' })); setAdding(false);
+  // Add someone to the list (used by the Add person form and by the Structure sidebar). Returns true if added.
+  const addUser = ({ name, email: rawEmail, role, chain }) => {
+    const email = String(rawEmail || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('Enter a valid email address.'); return false; }
+    if (users.some(u => u.email === email)) { toast('That email is already on the list — one person can have only one role.'); return false; }
+    const nm = (String(name || '').trim() || email.split('@')[0]).toLowerCase();
+    if (users.some(u => u.name.trim().toLowerCase() === nm)) { toast('Someone with that name is already on the list — one person can have only one role.'); return false; }
+    setDirty(true); setUsers([...users, { email, name: String(name || '').trim() || email.split('@')[0], role, chain: chain !== undefined ? chain : ((roles[role] && roles[role].chain) || ''), reportsTo: '', active: true }]);
     toast('Added — press “Save changes” to apply.');
+    return true;
   };
+  const add = () => { if (addUser(draft)) { setDraft(d => ({ ...d, name: '', email: '' })); setAdding(false); } };
   const testCal = async u => {
     const id = (u.calendarId || '').trim();
     if (!id) return;
@@ -119,7 +121,8 @@ export function Team() {
           ))}
         </div>
       )}
-      {tab === 'chart' && <OrgChart users={users} roles={roles} chains={chains} admin={admin} onEdit={email => { setOpenUser(email); setTab('people'); }} />}
+      {tab === 'chart' && <OrgChart users={users} roles={roles} chains={chains} admin={admin} dirty={dirty} saving={saving} onSave={save} onAdd={addUser}
+        onToggle={(email, on) => edit(email, { active: on })} onRemove={remove} onEdit={email => { setOpenUser(email); setTab('people'); }} />}
       {admin && tab === 'roles' && <RolesEditor key={JSON.stringify(Object.keys(roles))} roles={roles} chains={chains} users={users} onSaved={d => { setRoles(d.roles); setUsers(d.users); setChains(d.chains); }} />}
       {admin && tab === 'chains' && <ChainsEditor chains={chains} roles={roles} users={users} onSaved={d => { setRoles(d.roles); setUsers(d.users); setChains(d.chains); }} />}
 

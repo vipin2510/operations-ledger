@@ -43,15 +43,16 @@ function Node({ col, node, sel, pick }) {
   );
 }
 
-export function OrgChart({ users, roles, chains, admin, onEdit }) {
+export function OrgChart({ users, roles, chains, admin, onEdit, onAdd, onToggle, onRemove, onSave, dirty, saving }) {
+  const [form, setForm] = useState({ name: '', email: '' });
   const chart = useMemo(() => buildChart(users, roles, chains), [users, roles, chains]);
   const [sel, setSel] = useState(null);          // { col, role }
   const pick = (col, node) => setSel(s => (s && s.col === col && s.role === node.key ? null : { col, role: node.key }));
   const selected = useMemo(() => {
     if (!sel) return null;
-    if (sel.col === 'top') { const n = chart.top.find(x => x.key === sel.role); return n && { node: n, chain: '' }; }
+    if (sel.col === 'top') { const n = chart.top.find(x => x.key === sel.role); return n && { node: n, chain: '', chainKey: '' }; }
     const c = chart.columns.find(x => x.key === sel.col); const n = c && c.levels.find(x => x.key === sel.role);
-    return n && { node: n, chain: c.label };
+    return n && { node: n, chain: c.label, chainKey: c.key === MAIN ? '' : c.key };
   }, [sel, chart]);
 
   return (
@@ -78,21 +79,40 @@ export function OrgChart({ users, roles, chains, admin, onEdit }) {
       {selected && (
         <aside className="oc-side" aria-live="polite">
           <button className="oc-close chev" aria-label="Close" onClick={() => setSel(null)}><Icon name="close" /></button>
-          <div className="oc-side-title">{selected.node.label}</div>
-          <div className="oc-side-sub">Level {selected.node.level}{selected.chain ? ' · ' + selected.chain : ''} · {selected.node.people.length} {selected.node.people.length === 1 ? 'person' : 'people'}</div>
-          {selected.node.people.length === 0 && <div className="oc-side-empty">Nobody has this role yet.</div>}
-          <ul className="oc-people">
-            {selected.node.people.map(u => (
-              <li key={u.email} className={u.active === false ? 'off' : ''}>
-                <span className="tm-av" aria-hidden="true">{initials(u.name)}</span>
-                <span className="oc-p">
-                  <span className="oc-p-name">{u.name}{u.active === false && <em> · inactive</em>}</span>
-                  <span className="oc-p-sub">{u.email}</span>
-                </span>
-                {admin && <button className="btn-ghost oc-edit" onClick={() => onEdit(u.email)}>Edit</button>}
-              </li>
-            ))}
-          </ul>
+          <div className="oc-side-head">
+            <div className="oc-side-title">{selected.node.label}</div>
+            <div className="oc-side-sub">Level {selected.node.level}{selected.chain ? ' · ' + selected.chain : ''}</div>
+          </div>
+          <div className="oc-side-label">In this level <span className="tm-count">{selected.node.people.length}</span></div>
+          <div className="oc-side-scroll">
+            {selected.node.people.length === 0 && <div className="oc-side-empty">Nobody here yet{admin ? ' — add the first person below.' : '.'}</div>}
+            <ul className="oc-people">
+              {selected.node.people.map(u => (
+                <li key={u.email} className={u.active === false ? 'off' : ''}>
+                  <span className="tm-av" aria-hidden="true">{initials(u.name)}</span>
+                  <span className="oc-p">
+                    <span className="oc-p-name">{u.name}{u.active === false && <em> · inactive</em>}</span>
+                    <span className="oc-p-sub">{u.email}</span>
+                  </span>
+                  {admin && <span className="oc-acts">
+                    <label className="oc-on" title="Can sign in"><input type="checkbox" checked={u.active !== false} onChange={e => onToggle(u.email, e.target.checked)} aria-label={'Active: ' + u.name} /></label>
+                    <button className="chev" title="More details" aria-label={'Details of ' + u.name} onClick={() => onEdit(u.email)}><Icon name="pencil" /></button>
+                    <button className="chev" title="Remove" aria-label={'Remove ' + u.name} onClick={() => onRemove(u)}><Icon name="trash" /></button>
+                  </span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {admin && (
+            <div className="oc-add">
+              <div className="oc-side-label">Add a person as {selected.node.label}</div>
+              <input className="field-input" placeholder="Name" value={form.name} maxLength={80} aria-label="New person name" onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+              <input className="field-input" placeholder="Google email" value={form.email} aria-label="New person email" onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (onAdd({ ...form, role: selected.node.key, chain: selected.chainKey })) setForm({ name: '', email: '' }); } }} />
+              <button className="btn-secondary" onClick={() => { if (onAdd({ ...form, role: selected.node.key, chain: selected.chainKey })) setForm({ name: '', email: '' }); }}><Icon name="plus" /> Add</button>
+              <button className="btn-primary oc-save" disabled={!dirty || saving} onClick={onSave}>{saving ? 'Saving…' : dirty ? 'Save changes' : 'All saved'}</button>
+            </div>
+          )}
         </aside>
       )}
     </div>
