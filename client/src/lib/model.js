@@ -271,6 +271,7 @@ export function normalizeMeeting(raw) {
     location: str(raw.location),
     attendees: Array.isArray(raw.attendees) ? [...new Set(raw.attendees.map(str).map(s => s.trim()).filter(Boolean))] : [],
     agenda: str(raw.agenda),
+    projectId: str(raw.projectId),                         // what the meeting is about (optional): its action items follow that project's tender deadline
     transcript: str(raw.transcript),
     summary: str(raw.summary),
     taskIds: Array.isArray(raw.taskIds) ? raw.taskIds.map(str) : [],

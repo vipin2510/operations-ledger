@@ -70,3 +70,11 @@ describe('tender deadline: 2 days before it closes', () => {
     expect(clampToTender({}, inDays(3))).toMatchObject({ date: inDays(3), moved: false });
   });
 });
+
+import { normalizeMeeting } from './model.js';
+describe('meeting about a project', () => {
+  it('keeps the project it is about', () => {
+    expect(normalizeMeeting({ title: 'Review', projectId: 'p1' }).projectId).toBe('p1');
+    expect(normalizeMeeting({ title: 'Review' }).projectId).toBe('');
+  });
+});

@@ -4,10 +4,11 @@ import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal.jsx';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
+import { Select } from '../components/Select.jsx';
 import { IconDot } from '../components/Icon.jsx';
 import { api } from '../lib/api.js';
 import { newId, today } from '../lib/format.js';
-import { normalizeMeeting, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
+import { normalizeMeeting, normalizeTask, nextTaskOrder, allPeople, clampToTender } from '../lib/model.js';
 
 export function MeetingModal({ editId }) {
   const { doc, commit } = useLedger();
@@ -17,7 +18,7 @@ export function MeetingModal({ editId }) {
   const ref = useAutoFocus();
   const [f, setF] = useState({
     title: m?.title || '', datetime: m?.datetime || '', location: m?.location || '',
-    attendees: m?.attendees || [], agenda: m?.agenda || '',
+    attendees: m?.attendees || [], agenda: m?.agenda || '', projectId: m?.projectId || '',
   });
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
 
@@ -26,7 +27,7 @@ export function MeetingModal({ editId }) {
     if (!title) { toast('Meeting needs a title.'); return; }
     const data = {
       title, datetime: f.datetime, location: f.location.trim(),
-      attendees: f.attendees, agenda: f.agenda.trim(),
+      attendees: f.attendees, agenda: f.agenda.trim(), projectId: f.projectId,
     };
     if (m) commit(d => { Object.assign(d.meetings.find(x => x.id === m.id), data); });
     else {
@@ -51,6 +52,11 @@ export function MeetingModal({ editId }) {
           <label className="field-label" htmlFor="mt_att">Attendees</label>
           <PeoplePicker id="mt_att" value={f.attendees} onChange={v => setF(p => ({ ...p, attendees: v }))} options={allPeople(doc)} placeholder="Type a name to search…" />
         </div>
+        <div><label className="field-label" htmlFor="mt_proj">About which project <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(optional — on a tender, its action items are due 2 days before it closes)</span></label>
+          <Select className="field-select" id="mt_proj" value={f.projectId} onChange={set('projectId')}>
+            <option value="">— none —</option>
+            {doc.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </Select></div>
         <div><label className="field-label" htmlFor="mt_agenda">Agenda</label><textarea className="field-textarea" id="mt_agenda" value={f.agenda} placeholder="Points to cover…" onChange={set('agenda')} /></div>
       </div>
       <div className="modal-foot">
@@ -78,10 +84,20 @@ export function MeetingProcessModal({ id }) {
     try {
       const r = await api('/api/meeting', { method: 'POST', body: { title: m.title, agenda: m.agenda, transcript: t, context: { today: today(), people: allPeople(doc) } } });
       if (!r.ok) throw new Error(r.data.error || ('Service error (' + r.status + ').'));
-      const newTasks = (Array.isArray(r.data.tasks) ? r.data.tasks : []).map((tk, i) => normalizeTask({
-        id: newId(), title: tk && tk.title, assignees: (tk && tk.assignee) ? [tk.assignee] : [],
-        order: nextTaskOrder(doc.tasks) + i, due: (tk && tk.due) || '', source: 'meeting', createdAt: today(),
-      }, doc.pipelines)).filter(Boolean);
+      // The project this meeting is about: the one chosen, else the only project whose name is in the title or agenda.
+      const hay = (m.title + ' ' + (m.agenda || '')).toLowerCase();
+      const named = doc.projects.filter(p => p.name.trim().length > 3 && hay.includes(p.name.trim().toLowerCase()));
+      const proj = (m.projectId && doc.projects.find(p => p.id === m.projectId)) || (named.length === 1 ? named[0] : null);
+      let pulled = 0;
+      const newTasks = (Array.isArray(r.data.tasks) ? r.data.tasks : []).map((tk, i) => {
+        const cl = clampToTender(proj, (tk && tk.due) || '', !!(tk && tk.assignee));      // on a tender, the person finishes 2 days before it closes
+        if (cl.moved) pulled++;
+        return normalizeTask({
+          id: newId(), title: tk && tk.title, assignees: (tk && tk.assignee) ? [tk.assignee] : [],
+          order: nextTaskOrder(doc.tasks) + i, due: cl.date, source: 'meeting', createdAt: today(),
+          ...(proj ? { projectId: proj.id, pipeline: proj.pipeline } : {}),
+        }, doc.pipelines);
+      }).filter(Boolean);
       commit(d => {
         const x = d.meetings.find(q => q.id === m.id);
         x.transcript = t;
@@ -89,10 +105,11 @@ export function MeetingProcessModal({ id }) {
         x.processedAt = new Date().toISOString();
         d.tasks.push(...newTasks);
         x.taskIds = [...new Set([...(x.taskIds || []), ...newTasks.map(n => n.id)])];
+        if (proj && !x.projectId) x.projectId = proj.id;
       });
       newTasks.filter(n => n.assignees.length).forEach(notifyTask);
       closeModal();
-      toast('Summarised + created ' + newTasks.length + ' task' + (newTasks.length === 1 ? '' : 's') + '.', 'success', 6000);
+      toast('Summarised + created ' + newTasks.length + ' task' + (newTasks.length === 1 ? '' : 's') + '.' + (pulled ? ' ' + pulled + ' due date' + (pulled === 1 ? '' : 's') + ' set to 2 days before the tender closes.' : ''), 'success', pulled ? 8000 : 6000);
     } catch (e) { toast(e.message, 'error', 7000); setBusy(false); }
   };
 
