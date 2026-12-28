@@ -5,17 +5,13 @@ import { Icon } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
-import { daysSince, newId, today } from '../lib/format.js';
+import { daysSince, daysLeft, countdownText, newId, today } from '../lib/format.js';
+import { tenderLimit, clampToTender } from '../lib/model.js';
 import { APPROVAL_KINDS, approvalHealth, kindLabel, followupOwners } from '../lib/model.js';
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
-// "3 days late" / "today" / "in 4 days" for a follow-up date.
-function dueText(iso) {
-  const d = daysSince(iso);
-  if (d == null) return '';
-  if (d > 0) return d + (d === 1 ? ' day late' : ' days late');
-  return d === 0 ? 'today' : 'in ' + (-d) + (d === -1 ? ' day' : ' days');
-}
+// "3 days left" / "Due today" / "3 days overdue" for a follow-up date.
+const dueText = iso => countdownText(daysLeft(iso));
 
 const FILTERS = [
   ['active', 'In progress'], ['attention', 'Late'], ['followup', 'Due today or late'], ['done', 'Finished'], ['all', 'All'],
@@ -70,7 +66,12 @@ export function Approvals() {
   const upChain = (id, fn) => commit(d => { const x = d.approvals.find(q => q.id === id); if (x) fn(x); });
   const setFinished = (a, fin) => upChain(a.id, x => { x.stage = fin ? 'done' : 'prep'; });
   const tick = (a, f) => upChain(a.id, x => { const y = x.followups.find(q => q.id === f.id); if (y) { y.done = !y.done; if (y.done) x.lastFollowUp = today(); } });
-  const addFollowup = (a, text, date) => upChain(a.id, x => { x.followups.push({ id: newId(), text, date, owner: '', done: false }); });
+  const addFollowup = (a, text, date) => {
+    const proj = a.projectId ? doc.projects.find(p => p.id === a.projectId) : null;
+    const c = clampToTender(proj, date);
+    if (c.moved) toast('Date set to ' + fmtDay(c.date) + ' — 2 days before the tender closes.', 'success', 5000);
+    upChain(a.id, x => { x.followups.push({ id: newId(), text, date: c.date, owner: '', owners: [], done: false }); });
+  };
   // Put one follow-up on MY Google Calendar (the person it is with gets theirs automatically when the date is set).
   const addToCalendar = (a, f) => calendarAdd([{
     summary: 'Follow-up: ' + f.text + ' — ' + a.title, allDay: true, date: f.date, people: me && me.name ? [me.name] : [],

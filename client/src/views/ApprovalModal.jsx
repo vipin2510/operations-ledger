@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon.jsx';
 import { can } from '../lib/perms.js';
 import { api } from '../lib/api.js';
 import { newId, today } from '../lib/format.js';
-import { APPROVAL_KINDS, PAPER_TEMPLATES, normalizeApproval, allPeople, addMissingPeople } from '../lib/model.js';
+import { clampToTender, APPROVAL_KINDS, PAPER_TEMPLATES, normalizeApproval, allPeople, addMissingPeople } from '../lib/model.js';
 
 const fuRow = (text = '') => ({ id: newId(), text, date: '', owner: '', owners: [], done: false, doneAt: '', doneBy: '' });
 // One follow-up per document the office usually asks for ("Get PAN card"), to be dated and handed out.
@@ -87,7 +87,14 @@ export function ApprovalModal({ editId, kind: presetKind }) {
   const save = () => {
     const title = f.title.trim();
     if (!title) { toast('Give it a name first, e.g. “GeM verification — Ledgeop”.'); titleRef.current?.focus(); return; }
-    const followups = fus.filter(x => x.text.trim() || x.date).map(x => ({ ...x, text: x.text.trim() || 'Follow up', owner: (x.owners || [])[0] || '' }));
+    const proj = f.projectId ? doc.projects.find(p => p.id === f.projectId) : null;
+    let pulled = 0;
+    const followups = fus.filter(x => x.text.trim() || x.date).map(x => {
+      // On a tender, whoever has the follow-up must finish 2 days before it closes.
+      const c = x.done ? { date: x.date, moved: false } : clampToTender(proj, x.date, (x.owners || []).length > 0);
+      if (c.moved) pulled++;
+      return { ...x, date: c.date, text: x.text.trim() || 'Follow up', owner: (x.owners || [])[0] || '' };
+    });
     const data = { ...f, title, followups };
     const who = [data.owner, ...followups.flatMap(x => x.owners || [])].filter(Boolean);
     const lastDone = followups.some(x => x.done && !(a && a.followups.some(o => o.id === x.id && o.done)));
@@ -104,7 +111,7 @@ export function ApprovalModal({ editId, kind: presetKind }) {
       api('/api/notify', { method: 'POST', body: { type: 'approval_assigned', approval: { title, kind: f.kind, owner: data.owner, authority: f.authority, nextDate: first ? first.date : '', nextAction: first ? first.text : '', assignedBy: me && me.name } } }).catch(() => {});
     }
     closeModal();
-    toast(a ? 'Saved.' : 'Now tracking it.', 'success');
+    toast((a ? 'Saved.' : 'Now tracking it.') + (pulled ? ' ' + pulled + ' follow-up date' + (pulled === 1 ? '' : 's') + ' set to 2 days before the tender closes.' : ''), 'success', pulled ? 6000 : 3000);
   };
 
   const remove = async () => {

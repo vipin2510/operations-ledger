@@ -37,3 +37,36 @@ describe('tender on a project', () => {
     expect(normalizeProject({ id: 'q', name: 'B', pipeline: 'gem', tender: 'junk' }, pipes).tender).toBeUndefined();
   });
 });
+
+import { formatDueDate, countdownText, toLocalISO } from './format.js';
+import { tenderLimit, clampToTender } from './model.js';
+const inDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return toLocalISO(d); };
+describe('countdown words', () => {
+  it('always says how many days are left or overdue', () => {
+    expect(formatDueDate(inDays(3)).text).toBe('3 days left');
+    expect(formatDueDate(inDays(2)).text).toBe('2 days left');
+    expect(formatDueDate(inDays(1)).text).toBe('1 day left');
+    expect(formatDueDate(inDays(0)).text).toBe('Due today');
+    expect(formatDueDate(inDays(-3)).text).toBe('3 days overdue');
+    expect(formatDueDate(inDays(-5)).text).toBe('5 days overdue');
+    expect(formatDueDate(inDays(-1)).text).toBe('1 day overdue');
+    expect(formatDueDate(inDays(40)).text).toBe('40 days left');
+    expect(countdownText(null)).toBe('');
+  });
+});
+describe('tender deadline: 2 days before it closes', () => {
+  const proj = days => ({ tender: { closing: inDays(days) } });
+  it('is the closing date minus 2 days; none without a tender date', () => {
+    expect(tenderLimit(proj(10))).toBe(inDays(8)); expect(tenderLimit({})).toBe(''); expect(tenderLimit(null)).toBe('');
+  });
+  it('pulls a later or missing date back to the limit, leaves earlier ones alone', () => {
+    expect(clampToTender(proj(10), inDays(10))).toEqual({ date: inDays(8), moved: true, limit: inDays(8) });
+    expect(clampToTender(proj(10), '').date).toBe(inDays(8));
+    expect(clampToTender(proj(10), '', false)).toMatchObject({ date: '', moved: false });
+    expect(clampToTender(proj(10), inDays(5))).toMatchObject({ date: inDays(5), moved: false });
+  });
+  it('does nothing when the limit has already passed or there is no tender', () => {
+    expect(clampToTender(proj(1), inDays(1))).toMatchObject({ date: inDays(1), moved: false });
+    expect(clampToTender({}, inDays(3))).toMatchObject({ date: inDays(3), moved: false });
+  });
+});

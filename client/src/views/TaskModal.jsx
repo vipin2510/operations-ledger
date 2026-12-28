@@ -6,7 +6,7 @@ import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { MicButton } from '../components/MicButton.jsx';
 import { isValidISO, newId, today, fmtWhen } from '../lib/format.js';
-import { normalizeTask, nextTaskOrder, allPeople, addMissingPeople, isAssignee, seenOf } from '../lib/model.js';
+import { clampToTender, tenderLimit, normalizeTask, nextTaskOrder, allPeople, addMissingPeople, isAssignee, seenOf } from '../lib/model.js';
 import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
@@ -46,12 +46,16 @@ export function TaskModal({ editId, follow }) {
   const [due, setDue] = useState(t?.due || '');
   const [projectId, setProjectId] = useState(pre?.projectId || '');
 
+  const pickedProj = projectId ? doc.projects.find(p => p.id === projectId) : null;
+  const tLimit = tenderLimit(pickedProj);
   const save = () => {
     const ttl = title.trim();
     if (!ttl) { toast('Task needs a title.'); return; }
     const who = assignees;
     const proj = projectId ? doc.projects.find(p => p.id === projectId) : null;
-    const dueISO = isValidISO(due) ? due : '';
+    const cl = clampToTender(proj, due);
+    const dueISO = cl.date;
+    if (cl.moved) toast('Due date set to ' + cl.date + ' — 2 days before the tender closes.', 'success', 5000);
 
     if (t) {
       const changed = who.length && who.join('|') !== (t.assignees || []).join('|');
@@ -107,11 +111,12 @@ export function TaskModal({ editId, follow }) {
               <option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option>
             </Select>
           </div>
-          <div><label className="field-label" htmlFor="tk_due">Due</label><input className="field-input mono" id="tk_due" type="date" value={due} onChange={e => setDue(e.target.value)} /></div>
+          <div><label className="field-label" htmlFor="tk_due">Due</label><input className="field-input mono" id="tk_due" type="date" value={due} onChange={e => setDue(e.target.value)} />
+            {tLimit && <div className="tn-hint">Tender closes {pickedProj.tender.closing} — due by {tLimit} (2 days before).</div>}</div>
         </div>
         <div>
           <label className="field-label" htmlFor="tk_project">For <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(a project, or leave as General)</span></label>
-          <Select className="field-select" id="tk_project" value={projectId} onChange={e => setProjectId(e.target.value)}>
+          <Select className="field-select" id="tk_project" value={projectId} onChange={e => { const id = e.target.value; setProjectId(id); const c = clampToTender(doc.projects.find(p => p.id === id), due); if (c.moved) setDue(c.date); }}>
             <option value="">General — not tied to a project</option>
             {doc.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select>

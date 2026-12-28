@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
-import { today } from '../lib/format.js';
+import { today, formatDueDate } from '../lib/format.js';
 
 const fmtDT = s => {
   if (!s) return 'No time set';
@@ -51,7 +51,7 @@ export function Meetings() {
                 <div className="meeting-head">
                   <div>
                     <div className="meeting-title">{m.title}{m.done && <> <span className="status-chip s-completed">✓ Completed{m.completedAt ? ' ' + m.completedAt : ''}</span></>}</div>
-                    <div className="meeting-time"><IconDot name="calendar" size={12} /> {fmtDT(m.datetime)}</div>
+                    <div className="meeting-time"><IconDot name="calendar" size={12} /> {fmtDT(m.datetime)}{!m.done && m.datetime && <span className={'ns-item-due mt-count ' + (formatDueDate(m.datetime.slice(0, 10)) || {}).status}>{(formatDueDate(m.datetime.slice(0, 10)) || {}).text}</span>}</div>
                     {m.location && <div className="meeting-time">📍 {m.location}</div>}
                     {(m.attendees || []).length > 0 && <div className="meeting-time">👥 {m.attendees.join(', ')}</div>}
                   </div>

@@ -280,6 +280,23 @@ export function normalizeMeeting(raw) {
     processedAt: raw.processedAt ? str(raw.processedAt) : null,
   };
 }
+/* ── tender deadline: whoever is given work on a tender must finish 2 days before it closes ── */
+export const TENDER_LEAD_DAYS = 2;
+// The last day work on this project may be due: the tender's closing date minus 2 days ('' if the project has no tender date).
+export function tenderLimit(project) {
+  const c = project && project.tender && project.tender.closing;
+  if (!isValidISO(c)) return '';
+  const d = new Date(c + 'T12:00:00'); d.setDate(d.getDate() - TENDER_LEAD_DAYS);
+  return toLocalISO(d);
+}
+// → { date, moved, limit }: a later (or missing, when `fill`) date is pulled back to the limit. A limit already in the past is left alone.
+export function clampToTender(project, date, fill = true) {
+  const limit = tenderLimit(project);
+  const d = isValidISO(date) ? date : '';
+  if (!limit || limit < today()) return { date: d, moved: false, limit };
+  if ((!d && fill) || (d && d > limit)) return { date: limit, moved: true, limit };
+  return { date: d, moved: false, limit };
+}
 /* ── approvals & certificates: GeM verification, STQC certificate, copyright… a separate follow-up tracker ── */
 export const APPROVAL_KINDS = [
   { id: 'gem', label: 'GeM verification' }, { id: 'stqc', label: 'STQC certificate' },

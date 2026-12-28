@@ -46,6 +46,19 @@ export function formatShort(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
   return d.getDate() + '/' + (d.getMonth() + 1);
 }
+// How many whole days from today (negative = already past) a YYYY-MM-DD date is.
+export function daysLeft(dateStr) {
+  if (!isValidISO(dateStr)) return null;
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((new Date(dateStr + 'T00:00:00') - t) / 86400000);
+}
+// The same words everywhere — todos, follow-ups, meetings: "5 days left", "1 day left", "Due today", "3 days overdue".
+export function countdownText(diff) {
+  if (diff == null) return '';
+  if (diff === 0) return 'Due today';
+  const n = Math.abs(diff);
+  return n + (n === 1 ? ' day ' : ' days ') + (diff > 0 ? 'left' : 'overdue');
+}
 export function formatDueDate(dateStr) {
   if (!isValidISO(dateStr)) return null;
   const d = new Date(dateStr + 'T00:00:00');
@@ -54,12 +67,11 @@ export function formatDueDate(dateStr) {
   const diff = Math.round((d - t) / 86400000);
   const dateLabel = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
   let status = 'future', text = dateLabel;
-  if (diff < 0) { status = 'overdue'; text = `${Math.abs(diff)}d`; }
-  else if (diff === 0) { status = 'today'; text = 'Today'; }
-  else if (diff === 1) { status = 'soon'; text = 'Tomorrow'; }
-  else if (diff <= 3) { status = 'soon'; text = `In ${diff}d · ${dateLabel}`; }
-  else if (diff <= 7) { status = 'future'; text = `In ${diff}d · ${dateLabel}`; }
-  const full = diff < 0 ? `${Math.abs(diff)} day${Math.abs(diff) === 1 ? '' : 's'} overdue (due ${dateLabel})` : `Due ${dateLabel}`;
+  text = countdownText(diff);
+  if (diff < 0) status = 'overdue';
+  else if (diff === 0) status = 'today';
+  else if (diff <= 3) status = 'soon';
+  const full = diff < 0 ? `${text} (was due ${dateLabel})` : `${text} — due ${dateLabel}`;
   return { status, text, diff, dateLabel, full };
 }
 export const slugify = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
