@@ -72,6 +72,19 @@ export function resolveTargets(ev, users, defaultId, connected = new Set()) {
   return out;
 }
 
+// The people named on an event who have nowhere to put it (not connected, no Calendar ID, or not a user at all) — shown as ONE warning,
+// while everybody else on the same task still gets their event. Names are shown as people know them (a user's name, not their email).
+export function unreachedPeople(ev, users, connected = new Set()) {
+  const out = [];
+  for (const n of Array.isArray(ev.people) ? ev.people : []) {
+    const u = (users || []).find(x => x.active !== false && (lc(x.name) === lc(n) || lc(x.email) === lc(n)));
+    if (u && (connected.has(u.email) || u.calendarId)) continue;
+    const shown = u ? u.name : String(n);
+    if (shown && !out.includes(shown)) out.push(shown);
+  }
+  return out;
+}
+
 function eventTimes(ev) {
   if (ev.allDay && ev.date) {
     const nd = new Date(ev.date + 'T00:00:00Z'); nd.setUTCDate(nd.getUTCDate() + 1);   // UTC math so the server's timezone can't shift the day
@@ -94,7 +107,8 @@ export async function addEvents(events, users, { defaultId = '', sa = null, raw 
     const times = eventTimes(ev);
     if (!times) continue;
     const targets = resolveTargets(ev, users, defaultId, connected);
-    if (!targets.users.length && !targets.calendars.length) { noTarget++; for (const n of Array.isArray(ev.people) ? ev.people : []) if (!unreached.includes(n)) unreached.push(n); continue; }
+    for (const n of unreachedPeople(ev, users, connected)) if (!unreached.includes(n)) unreached.push(n);
+    if (!targets.users.length && !targets.calendars.length) { noTarget++; continue; }
     const eventBody = {
       summary: String(ev.summary || 'Untitled').slice(0, 300), description: String(ev.description || '').slice(0, 2000), ...times,
       reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 15 }] },
@@ -274,10 +288,10 @@ export default async function handler(req, res) {
       }
       return { ...ev, people };
     });
-    const { results, failed, noTarget } = await addEvents(mine, access.users, { defaultId: wholeTeam ? defaultId : '', sa, raw });
+    const { results, failed, noTarget, unreached } = await addEvents(mine, access.users, { defaultId: wholeTeam ? defaultId : '', sa, raw });
     if (!results.length && noTarget && !failed.length) return res.status(400).json({ error: 'Connect your own Google Calendar first — Connectors → Connect Google Calendar (or ask an admin to put your Calendar ID in Team & Roles).' });
     if (!results.length && failed.length) return res.status(502).json({ error: failed[0].error + (failed[0].calendar ? ' (' + failed[0].calendar + ' — is it shared with the service account?)' : ''), failed });
-    return res.status(200).json({ ok: true, created: results.length, results, failed, skipped: noTarget });
+    return res.status(200).json({ ok: true, created: results.length, results, failed, skipped: noTarget, unreached });
   } catch (e) {
     return res.status(502).json({ error: e.message });
   }

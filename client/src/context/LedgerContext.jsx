@@ -45,6 +45,19 @@ const pathToView = p => {
 };
 const viewToPath = v => (FIXED_VIEWS.includes(v) ? '/' + v : '/pipelines/' + encodeURIComponent(v));   // 'all' → /pipelines/all
 
+// One message for a whole save/add: who got it on their calendar, then ONE warning for everyone who is not connected — one person
+// being unreachable never stops the rest.
+export const calendarReport = ({ added = [], unreached = [], failed = [], created = null }) => {
+  const bits = [];
+  if (added.length) bits.push('Added to ' + added.join(', ') + (added.length === 1 ? '’s' : '’') + ' Google Calendar.');
+  else if (created) bits.push('Added ' + created + ' to Google Calendar.');
+  if (unreached.length) bits.push('Not added for ' + unreached.join(', ') + ' — ' + (unreached.length > 1 ? 'they haven’t' : 'they haven’t') + ' connected Google Calendar (Connectors → Connect Google Calendar).');
+  if (failed.length) bits.push((added.length || created ? failed.length + ' failed: ' : '') + calendarError(failed[0].error));
+  if (!bits.length) return null;
+  return { text: bits.join(' '), kind: failed.length ? 'error' : (unreached.length ? null : 'success'), ms: unreached.length || failed.length ? 9000 : 5000 };
+};
+
+
 export function LedgerProvider({ children, initialMe = null }) {   // initialMe: lets tests render as a given user
   const toast = useToast();
   const { phase } = useAuth();
@@ -103,9 +116,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
         const r = await api('/api/ledger', { method: 'POST', body: { data: docRef.current } });
         setSync(r.ok ? 'Synced ' + hhmm() : 'offline (local only)');
         const cal = r.ok ? r.data.calendar : null;
-        if (cal && cal.added && cal.added.length) toast('Added to ' + cal.added.join(', ') + '’s Google Calendar.', 'success', 5000);
-        else if (cal && cal.unreached && cal.unreached.length) toast(cal.unreached.join(', ') + (cal.unreached.length > 1 ? ' haven’t' : ' hasn’t') + ' connected Google Calendar, so it wasn’t added there. (Connectors → Connect Google Calendar)', null, 7000);
-        else if (cal && cal.failed && cal.failed.length) toast(calendarError(cal.failed[0].error), 'error', 9000);
+        if (cal) { const m = calendarReport(cal); if (m) toast(m.text, m.kind, m.ms); }
         const asked = r.ok && Array.isArray(r.data.requested) ? r.data.requested : [];
         if (asked.length) {      // someone ranked above you can't be put on your work — the server turned it into a request
           toast('Request raised for ' + [...new Set(asked.map(x => x.name))].join(', ') + ' — they rank above you, so they (or someone senior) must approve.', null, 8000);
@@ -188,9 +199,8 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     try {
       const r = await api('/api/calendar', { method: 'POST', body: { events, scope } });
       if (!r.ok) throw new Error(r.data.error || ('Calendar error (' + r.status + ').'));
-      const bad = r.data.failed || [];
-      if (bad.length) toast((r.data.created ? 'Added ' + r.data.created + ', but ' : '') + bad.length + ' failed. ' + calendarError(bad[0].error), 'error', 9000);
-      else toast('Added ' + (r.data.created || events.length) + ' to Google Calendar.', 'success', 5000);
+      const m = calendarReport({ created: r.data.created || 0, unreached: r.data.unreached || [], failed: r.data.failed || [] });
+      toast(m ? m.text : 'Added ' + events.length + ' to Google Calendar.', m ? m.kind : 'success', m ? m.ms : 5000);
       return (r.data.created || 0) > 0;
     } catch (e) { toast(e.message, 'error', 7000); return false; }
   }, [toast]);

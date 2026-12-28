@@ -15,7 +15,7 @@ vi.mock('./gate.js', () => ({
 }));
 const logRows = {};
 vi.mock('./store.js', () => ({ readRow: async (id, d) => logRows[id] ?? d, writeRow: async (id, v) => { logRows[id] = v; }, withLock: (id, fn) => fn() }));
-const { default: handler, resolveTargets } = await import('./routes/calendar.js');
+const { default: handler, resolveTargets, unreachedPeople } = await import('./routes/calendar.js');
 
 const res = () => { const r = { code: 200, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
 const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -100,6 +100,16 @@ describe('calendar route', () => {
     users.pop();
     expect(r.code).toBe(200);
     expect(calls.map(calOf).sort()).toEqual(['cal-arad', 'team@x.com', 'vipin@x.com']);      // not Boss (ranks above), not someone who isn't a user
+  });
+  it('on one task, those not connected get ONE warning and everybody else still gets the event', async () => {
+    process.env.GOOGLE_CALENDAR_ID = '';
+    users.push({ email: 'dev2@x.com', name: 'Dev Two', role: 'intern', active: true });
+    const r = res();
+    await handler({ method: 'POST', user: { email: 'vipin@x.com', role: 'manager', perms: {} }, body: { scope: 'all', events: ev(['Aradhana', 'NoCal', 'Dev Two']) } }, r);
+    users.pop();
+    expect(r.code).toBe(200);
+    expect(calls.map(calOf).sort()).toEqual(['cal-arad', 'vipin@x.com']);
+    expect(r.body.unreached.sort()).toEqual(['Dev Two', 'NoCal']);
   });
   describe('clearing your own calendar for a date range', () => {
     const items = n => Array.from({ length: n }, (_, i) => ({ id: 'ev' + i, summary: 'Event ' + i, status: 'confirmed', start: { dateTime: '2026-12-2' + (i % 9) + 'T10:00:00+05:30' } }));
@@ -208,5 +218,12 @@ describe('calendar route', () => {
     let r = res(); await handler({ method: 'GET', query: { test: 'cal-arad' } }, r); expect(r.body).toEqual({ ok: true, calendar: 'Cal' });
     r = res(); await handler({ method: 'GET', query: { test: 'cal-bad' } }, r); expect(r.body.ok).toBe(false);
     r = res(); await handler({ method: 'GET', query: { test: 'x' }, user: { perms: { users: false } } }, r); expect(r.code).toBe(403);
+  });
+});
+
+describe('unreachedPeople', () => {
+  it('names everyone on a task who has no calendar — one list — even when others do', () => {
+    expect(unreachedPeople({ people: ['Vipin ji', 'Aradhana', 'NoCal', 'Stranger', 'nocal'] }, users, new Set(['vipin@x.com']))).toEqual(['NoCal', 'Stranger']);
+    expect(unreachedPeople({ people: ['vipin@x.com'] }, users, new Set(['vipin@x.com']))).toEqual([]);
   });
 });

@@ -2472,6 +2472,9 @@ nav.tabs.collapsed .side-viewas { display: none; }
 .wa-lbl { font-size: 12.5px; font-weight: 600; }
 .wa-menu { position: fixed; z-index: 700; width: 220px; margin: 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-lg); animation: splash-rise .15s ease both; }
 .wa-menu-head { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); padding: 6px 10px 4px; }
-.wa-menu button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; background: none; border: 0; border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 14px; color: var(--ink-2); cursor: pointer; }
-.wa-menu button:hover { background: var(--forest-soft); color: var(--forest); }
+.wa-menu button, .wa-menu .wa-item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; background: none; border: 0; border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+.wa-menu button:hover, .wa-menu .wa-item:hover { background: var(--forest-soft); color: var(--forest); }
 .wa-menu small { font-size: 11px; color: var(--ink-3, var(--ink-2)); }
+
+.wa-menu .wa-item { text-decoration: none; }
+a.wa-btn { text-decoration: none; }
