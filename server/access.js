@@ -1,6 +1,7 @@
 // Roles, permissions and the rules that apply a client's change-patch to the ledger.
 // Everything here is pure (no I/O) so it can be unit-tested.
 import { LISTS } from '../shared/patch.js';
+import { cleanTender } from '../shared/tender.js';
 
 const FULL = { view: 'all', edit: 'all', create: true, delete: true };
 export const DEFAULT_ROLES = {
@@ -205,16 +206,16 @@ function stampDone(n, old, user, now) {
 
 /* ── approvals & certificates (GeM verification, STQC, copyright…): a separate follow-up tracker ── */
 export const APPROVAL_STAGES = ['prep', 'submitted', 'review', 'query', 'done', 'dropped'];
-const APPROVAL_KINDS = ['gem', 'stqc', 'copyright', 'other'];
+const APPROVAL_KINDS = ['gem', 'stqc', 'copyright', 'company', 'other'];
 // Managers (and above — whoever may edit People) see and run every approval; everyone else only the ones they are responsible for.
 export const canManageApprovals = user => user.perms.people === 'edit';
-export const isMyApproval = (a, u) => (!!lc(u.name) && (lc(a.owner) === lc(u.name) || followupsOf(a).some(f => lc(f.owner) === lc(u.name)))) || hasName(a.helpers, u) || a.createdBy === u.email;
+export const isMyApproval = (a, u) => (!!lc(u.name) && (lc(a.owner) === lc(u.name) || followupsOf(a).some(f => f.owners.some(o => lc(o) === lc(u.name))))) || hasName(a.helpers, u) || a.createdBy === u.email;
 const isoDay = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
 const rows = (v, n) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, n) : []);
 const rid = (v, pre) => str(v, 40).trim() || pre + Math.random().toString(36).slice(2, 9);
 // The follow-ups of one chain: each has its own date and (optionally) its own person. Older items carried a single "next follow-up"
 // (nextDate / nextAction) plus impediments — those read as follow-ups, with stable ids so saving them again is not mistaken for new work.
-export function followupsOf(a) {
+function followupsRaw(a) {
   if (!a || typeof a !== 'object') return [];
   // The old "documents needed" rows are follow-ups too: "Get <document>", due date and person kept, done once the paper was in hand.
   const fromPapers = have => rows(a.papers, 80).map((p, i) => ({ id: 'fu_' + (str(p.id, 40).trim() || 'p' + i), text: ('Get ' + str(p.name, 160).trim()).slice(0, 300), name: str(p.name, 160).trim(), date: isoDay(p.due), owner: str(p.who, 120).trim(), done: p.state === 'have' || p.state === 'submitted', doneAt: '', doneBy: '' }))
@@ -222,7 +223,7 @@ export function followupsOf(a) {
   if (Array.isArray(a.followups)) {
     const base = rows(a.followups, 60).map(f => {
       const date = isoDay(f.date);
-      return { id: rid(f.id, 'fu'), text: str(f.text, 300).trim() || (date ? 'Follow up' : ''), date, owner: str(f.owner, 120).trim(), done: !!f.done, doneAt: str(f.doneAt, 40), doneBy: str(f.doneBy, 120) };
+      return { id: rid(f.id, 'fu'), text: str(f.text, 300).trim() || (date ? 'Follow up' : ''), date, owners: f.owners, owner: str(f.owner, 120).trim(), done: !!f.done, doneAt: str(f.doneAt, 40), doneBy: str(f.doneBy, 120) };
     }).filter(f => f.text);
     return [...base, ...fromPapers(new Set(base.map(f => f.id)))].slice(0, 100);
   }
@@ -234,6 +235,14 @@ export function followupsOf(a) {
   }
   return [...out, ...fromPapers(new Set(out.map(f => f.id)))].slice(0, 100);
 }
+// A follow-up can be with several people: "owners" is the list; "owner" stays as the first of them (older code and saved data read that).
+const ownersFin = f => {
+  const raw = Array.isArray(f.owners) ? f.owners : (f.owner ? [f.owner] : []);
+  const seen = new Set();
+  const o = raw.map(x => str(x, 120).trim()).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 8);
+  return { ...f, owners: o, owner: o[0] || '' };
+};
+export const followupsOf = a => followupsRaw(a).map(ownersFin);
 // Coerce whatever the browser sent into a well-formed approval (caps every text and list; drops empty rows).
 export function cleanApproval(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -273,7 +282,7 @@ function describeApproval(old, n, ev) {
   const had = new Map(followupsOf(old).map(f => [f.id, f]));
   for (const f of n.followups || []) {
     const was = had.get(f.id);
-    if (!was) { if (!f.done) ev('next', 'approval', n, 'new follow-up: ' + str(f.text, 100) + (f.date ? ' (' + f.date + ')' : '') + (f.owner ? ' → ' + f.owner : '')); }
+    if (!was) { if (!f.done) ev('next', 'approval', n, 'new follow-up: ' + str(f.text, 100) + (f.date ? ' (' + f.date + ')' : '') + (f.owners && f.owners.length ? ' → ' + f.owners.join(', ') : '')); }
     else if (!was.done && f.done) ev('next', 'approval', n, 'follow-up done: ' + str(f.text, 100));
   }
   (n.comments || []).filter(c => !(old.comments || []).some(o => o.id === c.id)).forEach(c => ev('comment', 'approval', n, 'follow-up: ' + str(c.text, 120)));
@@ -366,7 +375,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
           n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
           n = stampFollowups(stampStage(n, null, user, now), null, user, now);
           out[k].push(n); byId.set(n.id, n);
-          for (const a of [n.owner, ...n.followups.map(f => f.owner)]) if (a) assigned.add(a);
+          for (const a of [n.owner, ...n.followups.flatMap(f => f.owners)]) if (a) assigned.add(a);
           ev('created', 'approval', n, 'started tracking “' + str(n.title, 80) + '”');
         } else if (manage || isMyApproval(old, user)) {
           n = { ...n, createdBy: old.createdBy, createdByName: old.createdByName, createdAt: old.createdAt || n.createdAt };
@@ -374,7 +383,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
           n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
           n = stampFollowups(stampStage(n, old, user, now), old, user, now);
           out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
-          for (const a of [n.owner, ...n.followups.map(f => f.owner)]) if (a) assigned.add(a);
+          for (const a of [n.owner, ...n.followups.flatMap(f => f.owners)]) if (a) assigned.add(a);
           describeApproval(old, n, ev);
         } else denied.push('approval:' + it.id);
       }
@@ -410,7 +419,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         if (!R.create || (k === 'projects' && !canCreateProjects(user))) { denied.push(noun + ':' + it.id); continue; }
         let n = { ...it, createdBy: user.email, createdByName: user.name || user.email, comments: [], timeLogs: [] };
         if (k === 'projects' && !p.financials) n = { ...n, value: 0, firms: [] };
-        if (k === 'projects') { delete n.docs; delete n.docsAt; delete n.docsBy; }
+        if (k === 'projects') { delete n.docs; delete n.docsAt; delete n.docsBy; { const tn = cleanTender(n.tender); if (tn) n.tender = tn; else delete n.tender; } }
         n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
         n.timeLogs = mergeEntries([], it.timeLogs, p.logTime, stampLog(user, now));
         if (k === 'tasks' && !names(n.assignees).length) n.assignees = [user.name || user.email];   // a new task with nobody on it lands on whoever created it
@@ -425,7 +434,8 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
         n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
         n.timeLogs = mergeEntries(old.timeLogs, it.timeLogs, p.logTime, stampLog(user, now), p.users);
         if (k === 'projects') {
-          n.docs = old.docs; n.docsAt = old.docsAt; n.docsBy = old.docsBy;      // the old project documentation feature is gone; what was saved stays as it was
+          n.docs = old.docs; n.docsAt = old.docsAt; n.docsBy = old.docsBy;
+          { const tn = cleanTender(n.tender); if (tn) n.tender = tn; else delete n.tender; }      // the old project documentation feature is gone; what was saved stays as it was
         }
         n = guardAssign(n, old, noun, user, ctx, now, ev, requested);
         if (k === 'tasks') n = stampDone(stampSeen(n, old, user, now), old, user, now);

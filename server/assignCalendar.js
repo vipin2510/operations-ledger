@@ -54,11 +54,14 @@ export function newAssignments(before, after, byName, now = new Date()) {
     const was = new Map(followupsOf(o).map(f => [f.id, f]));
     for (const f of followupsOf(a)) {
       if (f.done || !ISO.test(f.date || '')) continue;
-      const who = f.owner || a.owner;
-      if (!who) continue;
+      const whoAll = f.owners && f.owners.length ? f.owners : (a.owner ? [a.owner] : []);
+      if (!whoAll.length) continue;
       const w = was.get(f.id);
-      if (w && !w.done && w.date === f.date && lc(w.owner || o.owner) === lc(who)) continue;
+      const hadWho = new Set(w && !w.done && w.date === f.date ? (w.owners && w.owners.length ? w.owners : (o.owner ? [o.owner] : [])).map(lc) : []);
+      for (const who of whoAll) {
+      if (hadWho.has(lc(who))) continue;
       push(who, { summary: 'Follow-up: ' + f.text + ' — ' + a.title, description: [by, 'For: ' + a.title, a.authority ? 'Office: ' + a.authority : '', 'Open ledgeop → Follow-ups to update it.'].filter(Boolean).join('\n'), allDay: true, date: f.date >= t0 ? f.date : t0 });
+      }
     }
   }
   return out;

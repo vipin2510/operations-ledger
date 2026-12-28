@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_ROLES, applyPatch, filterDoc, cleanRoles, cleanPerms, isMyProject } from './access.js';
+import { DEFAULT_ROLES, applyPatch, filterDoc, cleanRoles, cleanPerms, isMyProject, isMyApproval } from './access.js';
 import { makePatch, isEmptyPatch } from '../shared/patch.js';
 
 const U = (role, name, email = name.toLowerCase() + '@x.com') => ({ email, name, role, perms: DEFAULT_ROLES[role].perms });
@@ -314,13 +314,27 @@ describe('approvals & certificates (GeM / STQC / copyright follow-up tracker)', 
   const gem = (over = {}) => ({ id: 'a1', title: 'GeM verification', kind: 'gem', owner: 'Dev', stage: 'prep', followups: [], ...over });
   const withOne = () => ({ ...base(), approvals: [applyPatch(base(), { upsert: { approvals: [gem()] } }, mgr, NOW).doc.approvals[0]] });
 
+  it('a follow-up can be with several people; "owner" stays the first of them', () => {
+    const r = applyPatch(base(), { upsert: { approvals: [gem({ followups: [{ id: 'f1', text: 'Call STQC', date: '2026-12-31', owners: ['Dev', ' Inti ', 'dev', ''] }, { id: 'f2', text: 'Old style', owner: 'Mina' }] })] } }, mgr, NOW);
+    const f = r.doc.approvals[0].followups;
+    expect(f[0].owners).toEqual(['Dev', 'Inti']); expect(f[0].owner).toBe('Dev');
+    expect(f[1].owners).toEqual(['Mina']); expect(f[1].owner).toBe('Mina');
+  });
+  it('anybody on a follow-up can open the chain', () => {
+    const a = { ...gem(), owner: 'Boss', followups: [{ id: 'f1', text: 'x', owners: ['Dev', 'Inti'] }] };
+    expect(isMyApproval(a, { name: 'Inti', email: 'inti@x.com' })).toBe(true);
+    expect(isMyApproval(a, { name: 'Nobody', email: 'n@x.com' })).toBe(false);
+  });
+  it('a new kind: new company', () => {
+    expect(applyPatch(base(), { upsert: { approvals: [gem({ kind: 'company' })] } }, mgr, NOW).doc.approvals[0].kind).toBe('company');
+  });
   it('a manager creates one; the server cleans it and stamps stage + creator', () => {
     const r = applyPatch(base(), { upsert: { approvals: [gem({ kind: 'weird', stage: 'nonsense', papers: [{ name: '  ' }, { id: 'p9', name: 'GST', state: 'bad', who: 'Inti', due: '2026-12-31' }] })] } }, mgr, NOW);
     const a = r.doc.approvals[0];
     expect(a.createdBy).toBe(mgr.email);
     expect(a.kind).toBe('other'); expect(a.stage).toBe('prep');
     // the old "documents needed" rows are follow-ups now: one per document, with its person and date
-    expect(a.papers).toBeUndefined(); expect(a.followups).toEqual([{ id: 'fu_p9', text: 'Get GST', date: '2026-12-31', owner: 'Inti', done: false, doneAt: '', doneBy: '' }]);
+    expect(a.papers).toBeUndefined(); expect(a.followups).toEqual([{ id: 'fu_p9', text: 'Get GST', date: '2026-12-31', owner: 'Inti', owners: ['Inti'], done: false, doneAt: '', doneBy: '' }]);
     expect(a.stageAt).toBe(NOW);
     expect(r.events.some(e => e.entity === 'approval' && e.kind === 'created')).toBe(true);
   });

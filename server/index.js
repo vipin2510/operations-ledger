@@ -20,6 +20,8 @@ import session from './routes/session.js';
 import { legalRoute } from './legal.js';
 import { landingRoute } from './landing.js';
 import notify from './routes/notify.js';
+import tender from './routes/tender.js';
+import approvalDocs from './routes/approvalDocs.js';
 import authConfig from './routes/auth-config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +57,8 @@ app.all('/api/session', wrap(session));
 app.get('/api/connectors/google/callback', wrap(googleCallback));
 app.all('/api/connectors', wrap(connectors));
 app.all('/api/notify', wrap(notify));
+app.all('/api/tender', wrap(tender));
+app.all('/api/approval-docs', wrap(approvalDocs));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
 // Public home page and legal pages (no sign-in needed). The app itself lives at /dashboard, /board, …

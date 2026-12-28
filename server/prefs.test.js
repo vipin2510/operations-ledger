@@ -38,3 +38,10 @@ describe('calendarTasks pref', () => {
     expect(cleanPrefs({ calendarTasks: ['x'] }).calendarTasks).toEqual({});
   });
 });
+
+describe('sidebar order', () => {
+  it('keeps only known entries, drops duplicates, and never hides the dashboard', () => {
+    expect(cleanPrefs({ nav: { order: ['team', 'nope', 'board', 'team'], hidden: ['report', 'dashboard', 'x'] } }).nav).toEqual({ order: ['team', 'board'], hidden: ['report'] });
+    expect(cleanPrefs({ nav: 'junk' }).nav).toEqual({ order: [], hidden: [] });
+  });
+});

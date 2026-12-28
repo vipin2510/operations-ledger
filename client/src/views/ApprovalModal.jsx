@@ -12,11 +12,11 @@ import { api } from '../lib/api.js';
 import { newId, today } from '../lib/format.js';
 import { APPROVAL_KINDS, PAPER_TEMPLATES, normalizeApproval, allPeople, addMissingPeople } from '../lib/model.js';
 
-const fuRow = (text = '') => ({ id: newId(), text, date: '', owner: '', done: false, doneAt: '', doneBy: '' });
+const fuRow = (text = '') => ({ id: newId(), text, date: '', owner: '', owners: [], done: false, doneAt: '', doneBy: '' });
 // One follow-up per document the office usually asks for ("Get PAN card"), to be dated and handed out.
 const tplRows = kind => (PAPER_TEMPLATES[kind] || []).map(n => fuRow('Get ' + n));
 // Follow-ups that are still just the untouched template for an office (so changing the office can swap the list).
-const isStarter = (fus, kind) => fus.every(x => !x.date && !x.owner && !x.done && (!x.text.trim() || (PAPER_TEMPLATES[kind] || []).some(n => 'Get ' + n === x.text)));
+const isStarter = (fus, kind) => fus.every(x => !x.date && !x.owner && !(x.owners && x.owners.length) && !x.done && (!x.text.trim() || (PAPER_TEMPLATES[kind] || []).some(n => 'Get ' + n === x.text)));
 
 // A follow-up chain: the office and as many follow-ups as needed — each with its own date and (optionally) its own person.
 // There is no separate log: a follow-up is simply ticked when it is done.
@@ -39,6 +39,8 @@ export function ApprovalModal({ editId, kind: presetKind }) {
   });
   const [fus, setFus] = useState(() => (a ? a.followups : (tplRows(startKind).length ? tplRows(startKind) : [fuRow()])));
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiNote, setAiNote] = useState('');
 
   // Suggestions, like on a task: your team first, then everyone in People and anyone already named on work. Each is tagged.
   const options = useMemo(() => {
@@ -64,14 +66,30 @@ export function ApprovalModal({ editId, kind: presetKind }) {
     if (!add.length) { toast('The template follow-ups are already there.'); return; }
     setFus(l => [...l.filter(x => x.text.trim() || x.date || x.owner), ...add]);
   };
+  // "Something else": the AI lists what India asks for it; each document and step becomes a follow-up to date and hand out.
+  const suggest = async () => {
+    const what = (f.kindLabel || f.title).trim();
+    if (!what) { toast('First write what you want to get, e.g. “ISO 27001 certificate”, in the box above.'); return; }
+    setAiBusy(true);
+    const r = await api('/api/approval-docs', { method: 'POST', body: { what, authority: f.authority, title: f.title } });
+    setAiBusy(false);
+    if (!r.ok) { toast(r.data.error || 'The AI could not help right now.', 'error', 7000); return; }
+    const d = r.data;
+    setF(p => ({ ...p, authority: p.authority || d.authority || '', title: p.title || what }));
+    const have = new Set(fus.map(x => x.text.trim().toLowerCase()));
+    const add = [...d.documents.map(x => 'Get ' + x.name + (x.note ? ' (' + x.note + ')' : '')), ...d.steps].filter(t => !have.has(t.toLowerCase())).map(t => fuRow(t));
+    setFus(l => [...l.filter(x => x.text.trim() || x.date || (x.owners || []).length), ...add]);
+    setAiNote(d.summary || '');
+    toast(add.length ? add.length + ' follow-ups added — now give them dates and people.' : 'Everything it listed is already there.', 'success', 6000);
+  };
   const upFu = (id, patch) => setFus(l => l.map(x => (x.id === id ? { ...x, ...patch } : x)));
 
   const save = () => {
     const title = f.title.trim();
     if (!title) { toast('Give it a name first, e.g. “GeM verification — Ledgeop”.'); titleRef.current?.focus(); return; }
-    const followups = fus.filter(x => x.text.trim() || x.date).map(x => ({ ...x, text: x.text.trim() || 'Follow up' }));
+    const followups = fus.filter(x => x.text.trim() || x.date).map(x => ({ ...x, text: x.text.trim() || 'Follow up', owner: (x.owners || [])[0] || '' }));
     const data = { ...f, title, followups };
-    const who = [data.owner, ...followups.map(x => x.owner)].filter(Boolean);
+    const who = [data.owner, ...followups.flatMap(x => x.owners || [])].filter(Boolean);
     const lastDone = followups.some(x => x.done && !(a && a.followups.some(o => o.id === x.id && o.done)));
     if (lastDone) data.lastFollowUp = today();       // ticking a follow-up counts as following up today
     if (a) commit(d => { const x = d.approvals.find(q => q.id === a.id); if (x) Object.assign(x, data); addMissingPeople(d, who, team); });
@@ -97,6 +115,9 @@ export function ApprovalModal({ editId, kind: presetKind }) {
 
   const openN = fus.filter(x => !x.done && (x.text.trim() || x.date)).length;
   const ro = !canEdit;       // somebody who may look but not change
+  const multi = (value, onChange, placeholder) => (
+    <PeoplePicker value={value} onChange={onChange} options={options} blocked={above || []} newLabel="as new" placeholder={placeholder} />
+  );
   const picker = (value, onChange, placeholder, id) => (
     <PeoplePicker id={id} single value={value ? [value] : []} onChange={v => onChange(v[0] || '')} options={options} blocked={above || []}
       newLabel="as new" placeholder={placeholder} />
@@ -119,6 +140,13 @@ export function ApprovalModal({ editId, kind: presetKind }) {
             ? <div><label className="field-label" htmlFor="ap_kl">What kind?</label><input className="field-input" id="ap_kl" value={f.kindLabel} maxLength={60} disabled={ro || !manage} placeholder="e.g. ISO 27001, Trademark" onChange={set('kindLabel')} /></div>
             : <div><label className="field-label" htmlFor="ap_auth">Office / authority</label><input className="field-input" id="ap_auth" value={f.authority} maxLength={120} disabled={ro} placeholder={f.kind === 'copyright' ? 'Copyright Office, Delhi' : f.kind === 'stqc' ? 'STQC Directorate' : 'GeM portal'} onChange={set('authority')} /></div>}
         </div>
+        {f.kind === 'other' && !ro && manage && (
+          <div className="ap-ai">
+            <button className="btn-secondary" disabled={aiBusy} onClick={suggest}><Icon name="spark" /> {aiBusy ? 'Finding out what India asks for it…' : 'Ask AI which documents are needed'}</button>
+            <span className="ap-hint">Write what you want to get above — the AI lists the documents and steps for India and adds each as a follow-up.</span>
+            {aiNote && <div className="ap-ai-note"><Icon name="spark" /> {aiNote} <i>Check the latest rules on the official portal before you rely on it.</i></div>}
+          </div>
+        )}
         {f.kind === 'other' && <div><label className="field-label" htmlFor="ap_auth2">Office / authority</label><input className="field-input" id="ap_auth2" value={f.authority} maxLength={120} disabled={ro} onChange={set('authority')} /></div>}
         <div className="field-row">
           <div><label className="field-label" htmlFor="ap_ref">Application / file number</label><input className="field-input mono" id="ap_ref" value={f.refNo} maxLength={80} disabled={ro} placeholder="Once it is filed" onChange={set('refNo')} /></div>
@@ -141,7 +169,7 @@ export function ApprovalModal({ editId, kind: presetKind }) {
               <label className="ap-check" title="Mark this follow-up done"><input type="checkbox" checked={x.done} disabled={ro} onChange={e => upFu(x.id, { done: e.target.checked })} /> done</label>
               <input className="field-input" value={x.text} maxLength={300} disabled={ro} placeholder="What to follow up on, e.g. Call STQC about the test slot" onChange={e => upFu(x.id, { text: e.target.value })} />
               <input className="field-input mono" type="date" aria-label="Follow-up date" value={x.date} disabled={ro} onChange={e => upFu(x.id, { date: e.target.value })} />
-              {ro ? <div className="field-input">{x.owner || '—'}</div> : picker(x.owner, v => upFu(x.id, { owner: v }), f.owner ? 'With ' + f.owner : 'Who')}
+              {ro ? <div className="field-input">{(x.owners || []).join(', ') || '—'}</div> : multi(x.owners || [], v => upFu(x.id, { owners: v, owner: v[0] || '' }), (x.owners || []).length ? 'Add another…' : (f.owner ? 'With ' + f.owner : 'Who — one or more'))}
               {!ro && <button className="chev" title="Remove" onClick={() => setFus(l => l.filter(q => q.id !== x.id))}><Icon name="close" /></button>}
             </div>
           ))}

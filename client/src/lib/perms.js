@@ -6,7 +6,7 @@ const lc = s => String(s || '').trim().toLowerCase();
 const mineProject = (p, me) => (!!lc(me.name) && (lc(p.assignee) === lc(me.name) || (p.members || []).some(m => lc(m) === lc(me.name)) || (p.steps || []).some(s => !s.done && lc(s.assignee) === lc(me.name)))) || p.createdBy === me.email;
 const mineTask = (t, me) => (!!lc(me.name) && (t.assignees || []).some(a => lc(a) === lc(me.name))) || t.createdBy === me.email;
 // Approvals & certificates: managers and above run all of them; anyone else only sees (and updates) the ones they are responsible for.
-const mineApproval = (a, me) => (!!lc(me.name) && (lc(a.owner) === lc(me.name) || (a.helpers || []).some(h => lc(h) === lc(me.name)) || (a.followups || []).some(f => lc(f.owner) === lc(me.name)))) || a.createdBy === me.email;
+const mineApproval = (a, me) => (!!lc(me.name) && (lc(a.owner) === lc(me.name) || (a.helpers || []).some(h => lc(h) === lc(me.name)) || (a.followups || []).some(f => (f.owners && f.owners.length ? f.owners : [f.owner]).some(o => lc(o) === lc(me.name))))) || a.createdBy === me.email;
 const scoped = (scope, item, mine, me) => scope === 'all' || (scope === 'own' && mine(item, me));
 
 // Pipelines a person gets to see: everyone with "all projects" sees every pipeline; someone who only sees their own

@@ -4,6 +4,7 @@ import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal.jsx';
 import { MicButton } from '../components/MicButton.jsx';
+import { TenderPanel } from '../components/TenderPanel.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, indianGroup, parseDigits, today, isValidISO, newId } from '../lib/format.js';
 import { normalizeProject, normalizeTask, nextTaskOrder, isPipeline, allPeople } from '../lib/model.js';
@@ -65,6 +66,7 @@ function ProjectForm({ editing, pipelineKey }) {
     section: editing?.pipeline || pipelineKey,
   });
   const [members, setMembers] = useState(editing?.members || []);
+  const [tender, setTender] = useState(editing?.tender || null);      // GeM only: what the AI read out of the tender document
   const [firms, setFirms] = useState(initFirms.map(x => ({ firm: x.firm || '', value: x.value ? indianGroup(x.value) : '' })));
   const [target, setTarget] = useState(editing?.target ? indianGroup(editing.target) : '');
   const showMoney = can(me).money;
@@ -84,6 +86,7 @@ function ProjectForm({ editing, pipelineKey }) {
       value: cleanFirms.reduce((s, x) => s + x.value, 0), target: parseDigits(target), status: f.status,
       contact: f.contact.trim(), assignee: f.assignee.trim(), notes: f.notes.trim(),
       members: members.filter(m => m.toLowerCase() !== f.assignee.trim().toLowerCase()),
+      ...(pipelineKey === 'gem' && tender ? { tender } : {}),
     };
     let movedTo = null;
 
@@ -97,6 +100,7 @@ function ProjectForm({ editing, pipelineKey }) {
           movedTo = f.section;
         }
         Object.assign(p, data, { updatedAt: today() });
+        if (!data.tender) delete p.tender;
       });
       if (f.section !== editing.pipeline && isPipeline(doc.pipelines, f.section)) { movedTo = f.section; setView(f.section); }
     } else {
@@ -203,6 +207,13 @@ function ProjectForm({ editing, pipelineKey }) {
             </div>
             </>}
           </div>
+
+          {(f.section === 'gem' || pipelineKey === 'gem') && (
+            <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 14, marginTop: 4 }}>
+              <div className="field-label">Tender document</div>
+              <TenderPanel tender={tender} canEdit onChange={t => { setTender(t); if (t) setF(p => ({ ...p, name: p.name || t.title || '', client: p.client || t.department || '' })); }} />
+            </div>
+          )}
 
           <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 14, marginTop: 4 }}>
             <div className="label-row"><label className="field-label" htmlFor="f_notes">Notes</label><MicButton value={f.notes} onText={set('notes')} /></div>

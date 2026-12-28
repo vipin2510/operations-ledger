@@ -1,4 +1,5 @@
 // Data model: pipelines, normalizers, health. Pure functions — no DOM, no globals.
+import { cleanTender } from '../../../shared/tender.js';
 import { today, isValidISO, newId, daysSince, slugify, toLocalISO } from './format.js';
 
 export const STALE_DAYS = 14;
@@ -164,6 +165,8 @@ export function normalizeProject(raw, pipelines) {
     createdAt: created,
     updatedAt: isValidISO(raw.updatedAt) ? raw.updatedAt : created,
   };
+  const tn = cleanTender(raw.tender);
+  if (tn) proj.tender = tn;
   syncPrimaryStep(proj);
   return proj;
 }
@@ -280,14 +283,14 @@ export function normalizeMeeting(raw) {
 /* ── approvals & certificates: GeM verification, STQC certificate, copyright… a separate follow-up tracker ── */
 export const APPROVAL_KINDS = [
   { id: 'gem', label: 'GeM verification' }, { id: 'stqc', label: 'STQC certificate' },
-  { id: 'copyright', label: 'Copyright' }, { id: 'other', label: 'Other' },
+  { id: 'copyright', label: 'Copyright' }, { id: 'company', label: 'New company' }, { id: 'other', label: 'Other' },
 ];
 // Where the file is right now. "query" = the department came back with an objection / asked for something more.
 export const APPROVAL_STAGES = [
   { id: 'prep', label: 'Preparing papers' }, { id: 'submitted', label: 'Submitted' }, { id: 'review', label: 'Under review' },
   { id: 'query', label: 'Query raised' }, { id: 'done', label: 'Granted' }, { id: 'dropped', label: 'Dropped' },
 ];
-export const kindLabel = a => (a.kind === 'other' && a.kindLabel ? a.kindLabel : (APPROVAL_KINDS.find(k => k.id === a.kind) || APPROVAL_KINDS[3]).label);
+export const kindLabel = a => (a.kind === 'other' && a.kindLabel ? a.kindLabel : (APPROVAL_KINDS.find(k => k.id === a.kind) || APPROVAL_KINDS[APPROVAL_KINDS.length - 1]).label);
 export const stageLabel = id => (APPROVAL_STAGES.find(x => x.id === id) || APPROVAL_STAGES[0]).label;
 // The documents each office usually asks for. A new chain starts with one follow-up per document ("Get <document>") to date and hand out;
 // every office asks slightly different papers, so these are suggestions, not the official list.
@@ -295,12 +298,22 @@ export const PAPER_TEMPLATES = {
   gem: ['Company registration / incorporation certificate', 'PAN card', 'GST registration', 'Udyam (MSME) certificate', 'Product catalogue / datasheet', 'OEM authorisation or self-declaration', 'Test report / compliance certificate', 'Cancelled cheque / bank details'],
   stqc: ['Application form', 'Product / software description document', 'Architecture & design document', 'User manual', 'Source code or build for testing', 'Test cases & results', 'Company registration proof', 'Authorised signatory letter', 'Fee payment proof'],
   copyright: ['Application form (Form XIV)', 'Copies of the work / source code extract', 'Author details and ID proof', 'No-objection from the author(s) / employer', 'Statement of originality', 'Fee payment proof', 'Power of attorney / authorisation'],
+  company: ['Name approval — 2-3 proposed company names', 'PAN card and Aadhaar of every director', 'Digital Signature Certificate (DSC) for each director', 'Director Identification Number (DIN) — new or existing', 'Passport-size photographs of directors', 'Address proof of directors (bank statement / utility bill)', 'Registered office proof (rent agreement / sale deed)', 'NOC from the owner of the office', 'Latest electricity / utility bill of the office', 'Memorandum & Articles of Association (MOA / AOA) drafts', 'Subscriber / shareholder details and share split', 'Incorporation filing (SPICe+) with the Registrar of Companies', 'Certificate of Incorporation, company PAN and TAN', 'Company bank account opening', 'GST registration', 'Udyam (MSME) registration', 'Startup India (DPIIT) recognition, if you want it'],
   other: [],
 };
 const isoOnly = v => (isValidISO(v) ? v : '');
 // The follow-ups of a chain, each with its own date and (optionally) its own person. Older items had one "next follow-up"
 // (nextDate / nextAction) and impediments: they read as follow-ups with the same ids the server gives them.
-export function normalizeFollowups(raw) {
+// A follow-up can be with several people: "owners" is the list; "owner" stays as the first of them (older saved data has only that).
+const ownersFin = f => {
+  const raw = Array.isArray(f.owners) ? f.owners : (f.owner ? [f.owner] : []);
+  const seen = new Set();
+  const o = raw.map(x => str(x).trim().slice(0, 120)).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, 8);
+  return { ...f, owners: o, owner: o[0] || '' };
+};
+export const followupOwners = (f, a) => (f.owners && f.owners.length ? f.owners : (a && a.owner ? [a.owner] : []));
+export const normalizeFollowups = raw => normalizeFollowupsRaw(raw).map(ownersFin);
+function normalizeFollowupsRaw(raw) {
   const list = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
   // The old "documents needed" rows are follow-ups too: "Get <document>", due date and person kept, done once the paper was in hand.
   const fromPapers = have => list(raw.papers).map((p, i) => ({ id: 'fu_' + (str(p.id).trim() || 'p' + i), name: str(p.name).trim().slice(0, 160), date: isoOnly(p.due), owner: str(p.who).trim().slice(0, 120), done: p.state === 'have' || p.state === 'submitted', doneAt: '', doneBy: '' }))
@@ -308,7 +321,7 @@ export function normalizeFollowups(raw) {
   if (Array.isArray(raw.followups)) {
     const base = list(raw.followups).map(f => {
       const date = isoOnly(f.date);
-      return { id: str(f.id).trim() || newId(), text: str(f.text).trim().slice(0, 300) || (date ? 'Follow up' : ''), date, owner: str(f.owner).trim().slice(0, 120), done: !!f.done, doneAt: str(f.doneAt), doneBy: str(f.doneBy) };
+      return { id: str(f.id).trim() || newId(), text: str(f.text).trim().slice(0, 300) || (date ? 'Follow up' : ''), date, owners: f.owners, owner: str(f.owner).trim().slice(0, 120), done: !!f.done, doneAt: str(f.doneAt), doneBy: str(f.doneBy) };
     }).filter(f => f.text).slice(0, 60);
     return [...base, ...fromPapers(new Set(base.map(f => f.id)))].slice(0, 100);
   }
@@ -451,7 +464,7 @@ export function allPeople(doc) {
   doc.projects.forEach(p => p.assignee && set.add(p.assignee));
   doc.tasks.forEach(t => (t.assignees || []).forEach(a => a && set.add(a)));
   doc.meetings.forEach(m => (m.attendees || []).forEach(a => a && set.add(a)));
-  (doc.approvals || []).forEach(a => { if (a.owner) set.add(a.owner); (a.helpers || []).forEach(h => h && set.add(h)); (a.followups || []).forEach(f => f.owner && set.add(f.owner)); });
+  (doc.approvals || []).forEach(a => { if (a.owner) set.add(a.owner); (a.helpers || []).forEach(h => h && set.add(h)); (a.followups || []).forEach(f => followupOwners(f).forEach(o => set.add(o))); });
   return [...set];
 }
 // Best open task for a loosely worded title: exact, then contains, then the one sharing the most words. null if nothing is close.

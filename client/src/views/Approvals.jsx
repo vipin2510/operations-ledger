@@ -6,7 +6,7 @@ import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
 import { daysSince, newId, today } from '../lib/format.js';
-import { APPROVAL_KINDS, approvalHealth, kindLabel } from '../lib/model.js';
+import { APPROVAL_KINDS, approvalHealth, kindLabel, followupOwners } from '../lib/model.js';
 
 const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
 // "3 days late" / "today" / "in 4 days" for a follow-up date.
@@ -55,11 +55,11 @@ export function Approvals() {
     open: active.reduce((n, r) => n + r.h.open.length, 0),
   };
   // People who carry a chain or any of its follow-ups.
-  const owners = [...new Set((doc.approvals || []).flatMap(a => [a.owner, ...(a.followups || []).map(f => f.owner)]).filter(Boolean))].sort();
+  const owners = [...new Set((doc.approvals || []).flatMap(a => [a.owner, ...(a.followups || []).flatMap(f => f.owners || [f.owner])]).filter(Boolean))].sort();
 
   const shown = rows.filter(({ a, h }) => {
     if (kind && a.kind !== kind) return false;
-    if (owner && a.owner !== owner && !(a.followups || []).some(f => f.owner === owner)) return false;
+    if (owner && a.owner !== owner && !(a.followups || []).some(f => (f.owners || [f.owner]).includes(owner))) return false;
     if (filter === 'active') return h.active;
     if (filter === 'attention') return h.attention;
     if (filter === 'followup') return h.followOverdue || h.followToday;
@@ -148,7 +148,8 @@ export function Approvals() {
                   {fus.length === 0 && <div className="ap-fu none"><Icon name="warn" /> No follow-up yet{a.lastFollowUp ? ' · last followed up ' + fmtDay(a.lastFollowUp) : ''}</div>}
                   {fus.map(f => {
                     const late = !f.done && f.date && daysSince(f.date) > 0, tod = !f.done && f.date && daysSince(f.date) === 0;
-                    const who = f.owner || a.owner;
+                    const whoList = followupOwners(f, a);
+                    const who = whoList.join(', ');
                     return (
                       <div key={f.id} className={'ap-fu' + (f.done ? ' done' : late ? ' late' : tod ? ' today' : '')}>
                         <input type="checkbox" checked={f.done} disabled={!canEdit} aria-label={'Done: ' + f.text} onChange={() => tick(a, f)} />
@@ -156,7 +157,7 @@ export function Approvals() {
                         <span className="ap-fu-text">{f.text}</span>
                         {!f.done && f.date && <span className="ap-fu-due">{dueText(f.date)}</span>}
                         {who && <span className="ap-fu-who">{who}</span>}
-                        {!f.done && who && <WhatsAppButton names={[who]} message={n => 'Hi ' + n + ', following up on: ' + f.text + ' — ' + a.title + (f.date ? ' (due ' + fmtDay(f.date) + ')' : '') + '. Any update?'} />}
+                        {!f.done && who && <WhatsAppButton names={whoList} message={n => 'Hi ' + n + ', following up on: ' + f.text + ' — ' + a.title + (f.date ? ' (due ' + fmtDay(f.date) + ')' : '') + '. Any update?'} />}
                         {!f.done && f.date && <button className="chev" title="Add this follow-up to my Google Calendar" onClick={() => addToCalendar(a, f)}><Icon name="calendar" /></button>}
                       </div>
                     );
@@ -180,7 +181,7 @@ export function Approvals() {
             : 'When a manager gives you a follow-up to chase, it shows up here.')}</p>
           {c.manageApprovals && !(doc.approvals || []).length && (
             <div className="ap-starts">
-              {APPROVAL_KINDS.filter(k => k.id !== 'other').map(k => <button key={k.id} className="btn-secondary" onClick={() => openModal('approval', { kind: k.id })}><Icon name="plus" /> {k.label}</button>)}
+              {APPROVAL_KINDS.map(k => <button key={k.id} className="btn-secondary" onClick={() => openModal('approval', { kind: k.id })}><Icon name="plus" /> {k.id === 'other' ? 'Something else…' : k.label}</button>)}
             </div>
           )}
         </div>

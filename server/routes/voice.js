@@ -175,11 +175,12 @@ Guidance:
    so one OPENAI_API_KEY runs the whole stack). Set LLM_PROVIDER=anthropic
    + ANTHROPIC_API_KEY to use Claude, or LLM_PROVIDER=gemini + GEMINI_API_KEY
    (optional GEMINI_LLM_MODEL, default gemini-3.5-flash-lite) to use Google Gemini. */
-export async function callLLM(system, userText, tool) {
+// `file` (optional): { mime, data (base64), name } — a PDF or an image the model should read along with the text.
+export async function callLLM(system, userText, tool, file) {
   const cfg = await llmConfig();
-  if (cfg.provider === 'anthropic') return callClaude(system, userText, tool, cfg);
-  if (cfg.provider === 'gemini') return callGemini(system, userText, tool, cfg);
-  return callOpenAIChat(system, userText, tool, cfg);
+  if (cfg.provider === 'anthropic') return callClaude(system, userText, tool, cfg, file);
+  if (cfg.provider === 'gemini') return callGemini(system, userText, tool, cfg, file);
+  return callOpenAIChat(system, userText, tool, cfg, file);
 }
 
 // Gemini's function-calling schema is an OpenAPI subset: no type arrays ("string"|"null") and no null inside enums.
@@ -200,7 +201,7 @@ export function toGeminiSchema(node) {
   return out;
 }
 
-async function callGemini(system, userText, tool, { key, model }) {
+async function callGemini(system, userText, tool, { key, model }, file) {
   if (!key) throw new Error('No Gemini API key — an admin can add one under Settings.');
   const turns = Array.isArray(userText) ? userText : [{ role: 'user', content: userText }];
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -208,7 +209,7 @@ async function callGemini(system, userText, tool, { key, model }) {
     headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
-      contents: turns.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }] })),
+      contents: turns.map((m, i) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: String(m.content) }, ...(file && i === turns.length - 1 ? [{ inlineData: { mimeType: file.mime, data: file.data } }] : [])] })),
       tools: [{ functionDeclarations: [{ name: tool.name, description: tool.description, parameters: toGeminiSchema(tool.input_schema) }] }],
       toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [tool.name] } },
       generationConfig: { temperature: 0 },
@@ -222,7 +223,7 @@ async function callGemini(system, userText, tool, { key, model }) {
   return call.functionCall.args || {};
 }
 
-async function callOpenAIChat(system, userText, tool, { key, model }) {
+async function callOpenAIChat(system, userText, tool, { key, model }, file) {
   if (!key) throw new Error('No OpenAI API key — an admin can add one under Settings.');
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -230,7 +231,9 @@ async function callOpenAIChat(system, userText, tool, { key, model }) {
     body: JSON.stringify({
       model,
       temperature: 0,
-      messages: [{ role: 'system', content: system }, ...(Array.isArray(userText) ? userText : [{ role: 'user', content: userText }])],
+      messages: [{ role: 'system', content: system }, ...(Array.isArray(userText) ? userText : [{ role: 'user', content: userText }]).map((m, i, all) => (file && i === all.length - 1
+        ? { ...m, content: [{ type: 'text', text: String(m.content) }, file.mime === 'application/pdf' ? { type: 'file', file: { filename: file.name || 'tender.pdf', file_data: 'data:application/pdf;base64,' + file.data } } : { type: 'image_url', image_url: { url: 'data:' + file.mime + ';base64,' + file.data } }] }
+        : m))],
       tools: [{ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.input_schema } }],
       tool_choice: { type: 'function', function: { name: tool.name } },
     }),
@@ -244,7 +247,7 @@ async function callOpenAIChat(system, userText, tool, { key, model }) {
   catch { throw new Error('Could not parse structured output.'); }
 }
 
-async function callClaude(system, userText, tool, { key, model }) {
+async function callClaude(system, userText, tool, { key, model }, file) {
   if (!key) throw new Error('No Anthropic API key — an admin can add one under Settings.');
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -255,7 +258,9 @@ async function callClaude(system, userText, tool, { key, model }) {
       system,
       tools: [tool],
       tool_choice: { type: 'tool', name: tool.name },
-      messages: Array.isArray(userText) ? userText : [{ role: 'user', content: userText }],
+      messages: (Array.isArray(userText) ? userText : [{ role: 'user', content: userText }]).map((m, i, all) => (file && i === all.length - 1
+        ? { ...m, content: [{ type: file.mime === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: file.mime, data: file.data } }, { type: 'text', text: String(m.content) }] }
+        : m)),
     }),
   });
   if (!r.ok) { const d = await r.text().catch(() => ''); throw new Error(`Anthropic HTTP ${r.status} ${d.slice(0, 300)}`); }
