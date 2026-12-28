@@ -363,6 +363,13 @@ describe('approvals & certificates (GeM / STQC / copyright follow-up tracker)', 
     expect(r3.doc.approvals[0].followups[0]).toMatchObject({ done: false, doneAt: '' });
   });
 
+  it('a follow-up given to someone new adds them to People, whoever saves it', () => {
+    const d = withOne();
+    const r = applyPatch(d, edit(filterDoc(d, dev), c => { c.approvals[0].followups.push({ id: 'f1', text: 'Call lab', date: '2026-12-30', owner: 'Brand New Person' }); }), dev, NOW);
+    expect(r.doc.approvals[0].followups[0].owner).toBe('Brand New Person');
+    expect((r.doc.people || []).some(p => p.name === 'Brand New Person')).toBe(true);
+  });
+
   it('someone who only has a follow-up in the chain sees (and can update) it; an unrelated person does not', () => {
     const d = { ...base(), approvals: [applyPatch(base(), { upsert: { approvals: [gem({ owner: '', followups: [{ id: 'f1', text: 'Call lab', owner: 'Inti', date: '2026-12-30' }] })] } }, mgr, NOW).doc.approvals[0]] };
     expect(filterDoc(d, intern).approvals.map(x => x.id)).toEqual(['a1']);

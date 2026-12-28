@@ -6,12 +6,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 // `strict`: only names from `options` can be added (no "add as new").
 // `blocked`: names that can't be picked or added (e.g. people who rank above you).
 // `newLabel`: what the "add as new" row says.
-export function PeoplePicker({ value, onChange, options: rawOptions, placeholder = 'Type a name…', id, strict = false, blocked = [], newLabel = 'as new' }) {
+export function PeoplePicker({ value, onChange, options: rawOptions, placeholder = 'Type a name…', id, strict = false, blocked = [], newLabel = 'as new', single = false }) {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
   const wrap = useRef(null);
   const input = useRef(null);
+  const listEl = useRef(null);
 
   const items = useMemo(() => rawOptions.map(o => (typeof o === 'string' ? { name: o, tag: '' } : o)), [rawOptions]);
   const options = useMemo(() => items.map(o => o.name), [items]);
@@ -35,6 +36,8 @@ export function PeoplePicker({ value, onChange, options: rawOptions, placeholder
   const rows = canAddNew ? [...matches, { fresh: q.trim() }] : matches;
 
   useEffect(() => { setHi(0); }, [query]);
+  // a list that opens near the bottom of a scrolling dialog is brought into view
+  useEffect(() => { if (open && listEl.current && listEl.current.scrollIntoView) listEl.current.scrollIntoView({ block: 'nearest' }); }, [open, query, rows.length]);
   useEffect(() => {
     if (!open) return undefined;
     const onDown = e => { if (wrap.current && !wrap.current.contains(e.target)) setOpen(false); };
@@ -45,8 +48,8 @@ export function PeoplePicker({ value, onChange, options: rawOptions, placeholder
   const add = name => {
     const n = String(name || '').trim();
     if (!n || chosen.has(n.toLowerCase()) || blockedSet.has(n.toLowerCase())) return;
-    onChange([...value, n]);
-    setQ(''); setHi(0); setOpen(true);
+    onChange(single ? [n] : [...value, n]);
+    setQ(''); setHi(0); setOpen(!single);
     input.current && input.current.focus();
   };
   const remove = name => onChange(value.filter(v => v !== name));
@@ -65,18 +68,18 @@ export function PeoplePicker({ value, onChange, options: rawOptions, placeholder
         {value.map(n => (
           <span className="pp-chip" key={n}>{n}<button type="button" aria-label={'Remove ' + n} onClick={e => { e.stopPropagation(); remove(n); }}>×</button></span>
         ))}
-        <input ref={input} id={id} className="pp-input" value={q} placeholder={value.length ? 'Add another…' : placeholder} autoComplete="off"
+        {!(single && value.length > 0) && <input ref={input} id={id} className="pp-input" value={q} placeholder={value.length ? 'Add another…' : placeholder} autoComplete="off"
           role="combobox" aria-expanded={open} aria-autocomplete="list"
-          onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown} />
+          onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onKeyDown={onKeyDown} />}
       </div>
       {open && isBlocked && <div className="pp-none">“{q.trim()}” ranks above you — you can’t assign work to them directly.</div>}
       {open && strict && query && !rows.length && <div className="pp-none">No one you can assign to matches “{q.trim()}”.</div>}
       {open && rows.length > 0 && (
-        <ul className="pp-list" role="listbox">
+        <ul className="pp-list" role="listbox" ref={listEl}>
           {rows.map((r, i) => (
             <li key={typeof r === 'string' ? r : '+new'} role="option" aria-selected={i === hi} className={'pp-opt' + (i === hi ? ' hi' : '')}
               onMouseEnter={() => setHi(i)} onMouseDown={e => { e.preventDefault(); add(typeof r === 'string' ? r : r.fresh); }}>
-              {typeof r === 'string' ? <>{r}{tagOf.get(r.toLowerCase()) && <span className={'pp-tag pp-tag-' + tagOf.get(r.toLowerCase()).toLowerCase()}>{tagOf.get(r.toLowerCase())}</span>}</> : <>Add “<strong>{r.fresh}</strong>” {newLabel}</>}
+              {typeof r === 'string' ? <>{r}{tagOf.get(r.toLowerCase()) && <span className={'pp-tag pp-tag-' + tagOf.get(r.toLowerCase()).toLowerCase()}>{tagOf.get(r.toLowerCase())}</span>}</> : <span>Add “<strong>{r.fresh}</strong>” {newLabel}</span>}
             </li>
           ))}
         </ul>

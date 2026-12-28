@@ -131,7 +131,6 @@ export function Approvals() {
                   {canEdit && (
                     <div className="ap-actions">
                       <button className="btn-ghost" onClick={() => setFinished(a, h.active)} title={h.active ? 'Nothing more to chase — close it' : 'Start chasing it again'}>{h.active ? 'Finished' : 'Reopen'}</button>
-                      <button className="btn-secondary" onClick={() => openModal('approval', { editId: a.id, focus: 'log' })} title="Note what you followed up on"><Icon name="chat" /> Log</button>
                       <button className="chev" title="Open" onClick={() => openModal('approval', { editId: a.id })}><Icon name="pencil" /></button>
                     </div>
                   )}

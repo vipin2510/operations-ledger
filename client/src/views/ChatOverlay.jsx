@@ -41,7 +41,7 @@ function actionLabel(a) {
     case 'delete_task': return 'Task deleted ' + q(a.title);
     case 'update_task': return 'Task updated ' + q(a.title);
     case 'complete_task': return 'Task done ' + q(a.title);
-    case 'log_followup': return 'Follow-up logged ' + q(a.title);
+    case 'log_followup': return 'Follow-up updated ' + q(a.title);
     case 'add_report': return 'Added to your report';
     default: return a.action;
   }

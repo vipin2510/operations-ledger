@@ -2360,7 +2360,7 @@ nav.tabs.collapsed .side-viewas { display: none; }
 .ap-next { font-size: 12.5px; color: var(--ink-2); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .ap-next.late { color: var(--red); font-weight: 600; } .ap-next.today { color: var(--amber); font-weight: 600; } .ap-next.ok { color: var(--green); }
 .ap-starts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
-.ap-modal { max-height: 72vh; overflow: auto; }
+.ap-modal { max-height: 72vh; overflow: auto; padding-bottom: 150px; }       /* room for a name list opening under the last row */
 .ap-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .ap-sec-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); display: flex; gap: 8px; align-items: center; }
 .ap-count { font-size: 11px; text-transform: none; letter-spacing: 0; padding: 1px 8px; border-radius: 999px; background: var(--paper-3); color: var(--ink-3); }
@@ -2402,4 +2402,10 @@ nav.tabs.collapsed .side-viewas { display: none; }
 .ap-fu-edit { grid-template-columns: auto minmax(0, 2fr) 150px minmax(0, 1fr) auto; }
 .ap-fu-edit.resolved input.field-input { text-decoration: line-through; color: var(--ink-4); }
 .ap-paper { grid-template-columns: minmax(0, 1fr) 130px auto; }
+.ap-fu-edit { grid-template-columns: auto minmax(0, 2fr) 140px minmax(150px, 1.3fr) auto; }
+.ap-fu-edit .pp-box { min-height: 36px; padding-top: 2px; padding-bottom: 2px; }
 @media (max-width: 720px) { .ap-fu-edit { grid-template-columns: 1fr 1fr; } .ap-quick { grid-template-columns: 1fr; } }
+
+/* name pickers inside the follow-up rows: the list is wider than the narrow column and never folds */
+.ap-fu-edit .pp-list { right: auto; min-width: 280px; width: max-content; max-width: 360px; }
+.ap-fu-edit .pp-opt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

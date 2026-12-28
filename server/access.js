@@ -276,7 +276,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
   if (!Array.isArray(out.activity)) out.activity = [];
   const events = [];
   const denied = [];
-  const assigned = new Set();     // names put on tasks by this patch
+  const assigned = new Set();     // names put on tasks or follow-ups by this patch
   const ev = (kind, entity, item, text) => events.push({ id: 'ev' + now + Math.random().toString(36).slice(2, 7), at: now, by: user.email, byName: user.name || user.email, kind, entity, entityId: item.id, entityName: str(item.name || item.title, 120), text });
 
   const rep = (patch && patch.replace) || {};
@@ -300,6 +300,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
           n.comments = mergeEntries([], it.comments, p.comment, stampComment(user, now));
           n = stampFollowups(stampStage(n, null, user, now), null, user, now);
           out[k].push(n); byId.set(n.id, n);
+          for (const a of [n.owner, ...n.followups.map(f => f.owner)]) if (a) assigned.add(a);
           ev('created', 'approval', n, 'started tracking “' + str(n.title, 80) + '”');
         } else if (manage || isMyApproval(old, user)) {
           n = { ...n, createdBy: old.createdBy, createdByName: old.createdByName, createdAt: old.createdAt || n.createdAt };
@@ -307,6 +308,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
           n.comments = mergeEntries(old.comments, it.comments, p.comment, stampComment(user, now), p.users);
           n = stampFollowups(stampStage(n, old, user, now), old, user, now);
           out[k][out[k].findIndex(x => x.id === old.id)] = n; byId.set(n.id, n);
+          for (const a of [n.owner, ...n.followups.map(f => f.owner)]) if (a) assigned.add(a);
           describeApproval(old, n, ev);
         } else denied.push('approval:' + it.id);
       }
@@ -387,7 +389,7 @@ export function applyPatch(doc, patch, user, now = new Date().toISOString(), ctx
   if (assigned.size) {
     const known = new Set([...((ctx && ctx.users) || []).map(u => lc(u.name)), ...(out.people || []).map(x => lc(x && x.name))]);
     if (!Array.isArray(out.people)) out.people = [];
-    for (const a of assigned) if (!known.has(lc(a))) { known.add(lc(a)); out.people.push({ id: 'p' + now.replace(/\D/g, '').slice(-9) + Math.random().toString(36).slice(2, 6), name: str(a, 120), phone: '', email: '', role: '', note: 'Added when a task was assigned' }); }
+    for (const a of assigned) if (!known.has(lc(a))) { known.add(lc(a)); out.people.push({ id: 'p' + now.replace(/\D/g, '').slice(-9) + Math.random().toString(36).slice(2, 6), name: str(a, 120), phone: '', email: '', role: '', note: 'Added when work was assigned' }); }
   }
   out.activity = [...out.activity, ...events].slice(-500);
   return { doc: out, events, denied, requested };

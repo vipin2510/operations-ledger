@@ -451,7 +451,7 @@ export function allPeople(doc) {
   doc.projects.forEach(p => p.assignee && set.add(p.assignee));
   doc.tasks.forEach(t => (t.assignees || []).forEach(a => a && set.add(a)));
   doc.meetings.forEach(m => (m.attendees || []).forEach(a => a && set.add(a)));
-  (doc.approvals || []).forEach(a => { if (a.owner) set.add(a.owner); (a.helpers || []).forEach(h => h && set.add(h)); });
+  (doc.approvals || []).forEach(a => { if (a.owner) set.add(a.owner); (a.helpers || []).forEach(h => h && set.add(h)); (a.followups || []).forEach(f => f.owner && set.add(f.owner)); });
   return [...set];
 }
 // Best open task for a loosely worded title: exact, then contains, then the one sharing the most words. null if nothing is close.

@@ -267,18 +267,23 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     }
 
     if (action.action === 'log_followup') {
+      // "STQC: test report mil gayi" — ticks the open follow-up that best matches what was said; a due date adds a new follow-up.
       const hit = nearestApproval(d.approvals, action.title || action.name);
-      if (!hit) { toast('Couldn’t find an approval close to “' + (action.title || '?') + '”.', 'error', 7000); return; }
+      if (!hit) { toast('Couldn’t find a follow-up chain close to “' + (action.title || '?') + '”.', 'error', 7000); return; }
       if (!can(me).editApproval(hit)) { toast('You can’t update “' + hit.title + '”.', 'error', 6000); return; }
-      const text = String(action.text || transcript || '').trim();
+      const said = String(action.text || transcript || '').toLowerCase();
+      const words = s => new Set(String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && w !== 'get'));
+      const sw = words(said);
+      let pick = null, best = 0;
+      for (const f of hit.followups.filter(q => !q.done)) { const n = [...words(f.text)].filter(w => sw.has(w)).length; if (n > best) { best = n; pick = f; } }
       const due = action.due && isValidISO(action.due) ? action.due : '';
+      if (!pick && !due) { toast('Couldn’t tell which follow-up you meant on “' + hit.title + '” — open it and tick it.', 'error', 7000); return; }
       commit(x => {
-        const a = x.approvals.find(q => q.id === hit.id); if (!a) return;
-        if (text) a.comments.push({ id: newId(), text: text.slice(0, 2000) });
-        a.lastFollowUp = today();
-        if (due) a.followups.push({ id: newId(), text: 'Follow up', date: due, owner: '', done: false });
+        const c = x.approvals.find(q => q.id === hit.id); if (!c) return;
+        if (pick) { const f = c.followups.find(q => q.id === pick.id); if (f) { f.done = true; c.lastFollowUp = today(); } }
+        if (due) c.followups.push({ id: newId(), text: 'Follow up', date: due, owner: '', done: false });
       });
-      toast('Follow-up logged: ' + hit.title, 'success', 5000);
+      toast((pick ? 'Done: ' + pick.text : 'Follow-up added') + ' — ' + hit.title, 'success', 5000);
       return;
     }
 
