@@ -81,7 +81,7 @@ export const STAGE_TEMPLATES = {
   ],
 };
 
-export const TEAM_DEFAULTS = ['Myself', 'Vipin ji', 'Divij ji', 'Aman ji', 'Shubham Rajput ji', 'Eshmeet ji', 'Dharmendra ji', 'Brother (CA)', 'Father'];
+export const TEAM_DEFAULTS = ['Divij ji', 'Aman ji', 'Shubham Rajput ji', 'Eshmeet ji', 'Dharmendra ji', 'Brother (CA)', 'Father'];
 export const FIRM_DEFAULTS = ['Cerebro Tech AI Pvt Ltd', 'Bhawin Services LLP', 'R K Innovations Pvt Ltd', 'Bhagi Lakshmi Traders', 'Salasar Balaji Constructions', 'Navarang', 'Mahamaya Foods'];
 
 export const clonePipelines = src => JSON.parse(JSON.stringify(src));

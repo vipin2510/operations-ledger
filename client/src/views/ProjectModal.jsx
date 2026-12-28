@@ -187,7 +187,7 @@ function ProjectForm({ editing, pipelineKey }) {
             <div style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--copper)', fontWeight: 600, marginBottom: 10 }}>Action Tracking</div>
             <div>
               <label className="field-label" htmlFor="f_assignee">Assigned To <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(who owns this on your side)</span></label>
-              <input className="field-input" list="teamList" id="f_assignee" value={f.assignee} maxLength={120} placeholder="e.g. Vipin ji, Divij ji, Aman ji, Myself" onChange={e => set('assignee')(e.target.value)} />
+              <input className="field-input" list="teamList" id="f_assignee" value={f.assignee} maxLength={120} placeholder="e.g. Divij ji, Aman ji" onChange={e => set('assignee')(e.target.value)} />
             </div>
             <div style={{ marginTop: 12 }}>
               <label className="field-label" htmlFor="f_members">Team on this project <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(everyone listed here sees it; you can add people at your level or below — for someone senior, a request is raised)</span></label>
