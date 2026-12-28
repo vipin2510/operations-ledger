@@ -67,14 +67,15 @@ export function cleanRoles(raw) {
     const r = { label: str(v.label, 40).trim() || key, perms: cleanPerms(v.perms) };
     if (v.system) r.system = true;
     if (!(key in ROLE_RANK)) { const n = Math.round(Number(v.rank)); r.rank = n >= 1 && n <= 4 ? n : 2; }       // a role you create sits between Intern (1) and Manager (3)… up to just under the CEO (4)
+    r.chain = typeof v.chain === 'string' && KEY.test(v.chain) && v.chain !== MAIN_CHAIN ? v.chain : '';              // the chain this role sits in on the org chart (and the chain people get when given the role)
     r.seeBelow = v.seeBelow !== false;                                                                      // may see the people at their own level and below (in their chain)
     r.seeChains = [...new Set((Array.isArray(v.seeChains) ? v.seeChains : []).map(c => String(c)).filter(c => c === MAIN_CHAIN || KEY.test(c)))].slice(0, 30);   // other chains they are allowed to see
     if (!(key in ROLE_RANK) || ROLE_RANK[key] < 5) r.perms.users = false;                                   // only Admin and CEO ever manage the team
     out[key] = r;
   }
   // The admin role is built in: always present, always full rights. So is the CEO — with the right to manage the team.
-  out.admin = { ...DEFAULT_ROLES.admin, seeBelow: true, seeChains: [] };
-  out.ceo = { ...(out.ceo || DEFAULT_ROLES.ceo), seeBelow: true, seeChains: [] };
+  out.admin = { ...DEFAULT_ROLES.admin, seeBelow: true, seeChains: [], chain: '' };
+  out.ceo = { ...(out.ceo || DEFAULT_ROLES.ceo), seeBelow: true, seeChains: [], chain: '' };
   out.ceo.perms = { ...out.ceo.perms, users: true };
   return out;
 }

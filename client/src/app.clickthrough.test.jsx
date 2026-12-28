@@ -158,6 +158,11 @@ describe('click through every screen', () => {
     const el = document.createElement('div'); document.body.appendChild(el);
     const root = createRoot(el);
     await act(async () => { root.render(<App />); }); await settle();
+    expect(el.querySelector('.oc'), 'the structure chart is the first thing').toBeTruthy();
+    expect([...el.querySelectorAll('.oc-node-name')].map(x => x.textContent)).toEqual(['Admin', 'Manager', 'Developer']);
+    await click(el.querySelector('.oc-node:not(.empty)')); await settle();          // clicking a level opens its people on the right
+    expect(el.querySelector('.oc-side .oc-people')).toBeTruthy();
+    await click([...el.querySelectorAll('.tm-tab')].find(b => b.textContent === 'People')); await settle();
     expect(el.querySelectorAll('.tm-card').length, 'a single card').toBe(1);
     expect([...el.querySelectorAll('.tm-sec-name')].map(x => x.textContent)).toEqual(['Admin', 'Manager', 'Developer']);
     expect(el.querySelector('.tm-r-manager').textContent).not.toContain('Manages team');   // Manager ≠ Admin

@@ -58,7 +58,7 @@ export function RolesEditor({ roles, chains, users, onSaved }) {
     let key = slug(label) || 'role', n = 2;
     while (draft[key]) key = (slug(label) || 'role').slice(0, 21) + '_' + n++;
     const dev = draft.developer || { perms: {} };
-    setDraft(d => ({ ...d, [key]: { label, rank: 2, seeBelow: true, seeChains: [], perms: structuredClone(dev.perms) } }));
+    setDraft(d => ({ ...d, [key]: { label, rank: 2, chain: '', seeBelow: true, seeChains: [], perms: structuredClone(dev.perms) } }));
     setSel(key); setNewName(''); setAdding(false);
     toast('“' + label + '” created — set what it can do, then press Save.');
   };
@@ -107,6 +107,9 @@ export function RolesEditor({ roles, chains, users, onSaved }) {
             {builtin ? <b>Level {levelOf(sel, r)}</b>
               : <Sel value={String(r.rank || 2)} onChange={v => patch(x => { x.rank = Number(v); })} label="Level" options={[1, 2, 3, 4].map(n => ({ v: String(n), t: n + ' — ' + LEVEL_HELP[n] }))} />}
           </Row>
+          {!top && <Row label="Sits in chain" hint="where this role shows on the Structure chart; people given the role join this chain">
+            <Sel value={r.chain || MAIN} onChange={v => patch(x => { x.chain = v === MAIN ? '' : v; })} label="Chain" options={chainList.map(c => ({ v: c.key, t: c.label }))} />
+          </Row>}
           <Row label="People below them" hint="the people at their own level and below, in their chain">
             <Check checked={r.seeBelow !== false} disabled={top} onChange={v => patch(x => { x.seeBelow = v; })}>Can see and give work to them</Check>
           </Row>

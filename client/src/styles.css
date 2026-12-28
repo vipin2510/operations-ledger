@@ -2478,3 +2478,48 @@ nav.tabs.collapsed .side-viewas { display: none; }
 
 .wa-menu .wa-item { text-decoration: none; }
 a.wa-btn { text-decoration: none; }
+
+/* org chart */
+.oc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+.oc.has-side { grid-template-columns: minmax(0, 1fr) 320px; }
+.oc-chart { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px 18px 26px; overflow-x: auto; }
+.oc-top { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.oc-stem { width: 2px; height: 22px; background: var(--line); margin: 0 auto; }
+.oc-cols { display: flex; justify-content: center; gap: 0; min-width: min-content; }
+.oc-col { position: relative; flex: 1 1 0; min-width: 190px; max-width: 280px; padding: 22px 10px 0; display: flex; flex-direction: column; align-items: center; }
+.oc-col::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 22px; border-top: 2px solid var(--line); }
+.oc-col::after { content: ''; position: absolute; top: 0; left: 50%; height: 22px; border-left: 2px solid var(--line); }
+.oc-col.first::before { left: 50%; }
+.oc-col.last::before { right: 50%; }
+.oc-col.only::before { display: none; }
+.oc-chain { font-family: var(--mono, inherit); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 12px; text-align: center; }
+.oc-step { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.oc-link { width: 2px; height: 18px; background: var(--line); }
+.oc-node { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; max-width: 230px; text-align: left; background: var(--paper); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 44px 10px 14px; cursor: pointer; font: inherit; transition: border-color .15s, background .15s, transform .15s, box-shadow .15s; }
+.oc-top .oc-node { max-width: 220px; background: var(--forest); border-color: var(--forest); color: #fff; }
+.oc-top .oc-node .oc-node-meta { color: rgba(255,255,255,.75); }
+.oc-top .oc-node .oc-node-count { background: rgba(255,255,255,.2); color: #fff; }
+.oc-node:hover { border-color: var(--forest); transform: translateY(-1px); box-shadow: var(--shadow-md, 0 4px 14px rgba(0,0,0,.08)); }
+.oc-node.on { border-color: var(--forest); background: var(--forest-soft); box-shadow: 0 0 0 3px rgba(31,77,58,.15); }
+.oc-top .oc-node.on { background: var(--forest); box-shadow: 0 0 0 3px rgba(31,77,58,.3); }
+.oc-node.empty { border-style: dashed; }
+.oc-node-name { font-weight: 600; font-size: 14.5px; color: inherit; }
+.oc-node-meta { font-size: 11.5px; color: var(--ink-2); }
+.oc-node-count { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); min-width: 26px; height: 26px; border-radius: 13px; display: flex; align-items: center; justify-content: center; background: var(--forest-soft); color: var(--forest); font-size: 13px; font-weight: 700; }
+.oc-none { font-size: 12.5px; color: var(--ink-2); text-align: center; max-width: 200px; }
+.oc-side { position: sticky; top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 16px; animation: oc-in .22s ease both; }
+@keyframes oc-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+.oc-close { position: absolute; right: 10px; top: 10px; }
+.oc-side-title { font-family: var(--serif); font-size: 20px; font-weight: 600; padding-right: 28px; }
+.oc-side-sub { font-size: 12.5px; color: var(--ink-2); margin: 2px 0 12px; }
+.oc-side-empty { font-size: 14px; color: var(--ink-2); padding: 10px 0; }
+.oc-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.oc-people li { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-top: 1px solid var(--line); }
+.oc-people li.off { opacity: .55; }
+.oc-p { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.oc-p-name { font-weight: 600; font-size: 14px; }
+.oc-p-name em { font-weight: 400; font-style: normal; color: var(--ink-2); }
+.oc-p-sub { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oc-edit { padding: 4px 10px; font-size: 12.5px; }
+@media (max-width: 900px) { .oc.has-side { grid-template-columns: minmax(0, 1fr); } .oc-side { position: static; } }
+@media (prefers-reduced-motion: reduce) { .oc-side { animation: none; } .oc-node { transition: none; } }

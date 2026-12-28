@@ -107,3 +107,10 @@ describe('access route with chains', () => {
     expect(r.code).toBe(403);
   });
 });
+
+describe('role home chain', () => {
+  it('keeps the chain a role sits in (for the org chart), never for Admin/CEO', () => {
+    const r = cleanRoles({ ...DEFAULT_ROLES, ca_office: { label: 'CA Office', rank: 3, chain: 'ca_office' }, odd: { label: 'Odd', chain: 'Bad Key' }, ceo: { ...DEFAULT_ROLES.ceo, chain: 'x' } });
+    expect(r.ca_office.chain).toBe('ca_office'); expect(r.odd.chain).toBe(''); expect(r.ceo.chain).toBe(''); expect(r.admin.chain).toBe('');
+  });
+});

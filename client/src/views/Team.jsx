@@ -9,6 +9,7 @@ import { RANK, can } from '../lib/perms.js';
 import { Select } from '../components/Select.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { RolesEditor, ChainsEditor, MAIN } from './AccessPanel.jsx';
+import { OrgChart } from './OrgChart.jsx';
 
 const rankOf = (k, roles) => (k in RANK ? RANK[k] : (roles && roles[k] && roles[k].rank) || 2);
 const ORDER = ['admin', 'ceo', 'manager', 'developer', 'intern'];
@@ -42,7 +43,7 @@ export function Team() {
   const [users, setUsers] = useState(null);
   const [roles, setRoles] = useState({});
   const [chains, setChains] = useState({});
-  const [tab, setTab] = useState('people');      // people | roles | chains (the last two: Admin and CEO)
+  const [tab, setTab] = useState('chart');       // chart | people | roles | chains (the last two: Admin and CEO)
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -69,7 +70,8 @@ export function Team() {
   if (!users) return <div className="dl-empty">Loading…</div>;
 
   const nameOf = email => (users.find(u => u.email === email) || {}).name || '';
-  const edit = (email, patch) => { setDirty(true); setUsers(us => us.map(u => (u.email === email ? { ...u, ...patch } : u))); };
+  // giving someone a role that sits in a chain (a CA office role …) puts them in that chain too
+  const edit = (email, patch) => { setDirty(true); setUsers(us => us.map(u => (u.email === email ? { ...u, ...patch, ...(patch.role && roles[patch.role] && roles[patch.role].chain && patch.chain === undefined ? { chain: roles[patch.role].chain } : {}) } : u))); };
   const remove = async u => {
     if (!await dialog.confirm({ title: 'Remove ' + u.name + '?', message: 'They will no longer be able to sign in. (Press “Save changes” to apply.)', confirmLabel: 'Remove', danger: true })) return;
     setDirty(true); setUsers(us => us.filter(x => x.email !== u.email).map(x => (x.reportsTo === u.email ? { ...x, reportsTo: '' } : x)));
@@ -80,7 +82,7 @@ export function Team() {
     if (users.some(u => u.email === email)) { toast('That email is already on the list — one person can have only one role.'); return; }
     const nm = (draft.name.trim() || email.split('@')[0]).toLowerCase();
     if (users.some(u => u.name.trim().toLowerCase() === nm)) { toast('Someone with that name is already on the list — one person can have only one role.'); return; }
-    setDirty(true); setUsers([...users, { email, name: draft.name.trim() || email.split('@')[0], role: draft.role, reportsTo: '', active: true }]);
+    setDirty(true); setUsers([...users, { email, name: draft.name.trim() || email.split('@')[0], role: draft.role, chain: (roles[draft.role] && roles[draft.role].chain) || '', reportsTo: '', active: true }]);
     setDraft(d => ({ ...d, name: '', email: '' })); setAdding(false);
     toast('Added — press “Save changes” to apply.');
   };
@@ -110,13 +112,14 @@ export function Team() {
         </div>}
       </div>
 
-      {admin && (
+      {(
         <div className="tm-tabs" role="tablist">
-          {[['people', 'People'], ['roles', 'Roles & access'], ['chains', 'Chains']].map(([k, t]) => (
+          {[['chart', 'Structure'], ['people', 'People'], ...(admin ? [['roles', 'Roles & access'], ['chains', 'Chains']] : [])].map(([k, t]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={'tm-tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t}</button>
           ))}
         </div>
       )}
+      {tab === 'chart' && <OrgChart users={users} roles={roles} chains={chains} admin={admin} onEdit={email => { setOpenUser(email); setTab('people'); }} />}
       {admin && tab === 'roles' && <RolesEditor key={JSON.stringify(Object.keys(roles))} roles={roles} chains={chains} users={users} onSaved={d => { setRoles(d.roles); setUsers(d.users); setChains(d.chains); }} />}
       {admin && tab === 'chains' && <ChainsEditor chains={chains} roles={roles} users={users} onSaved={d => { setRoles(d.roles); setUsers(d.users); setChains(d.chains); }} />}
 
