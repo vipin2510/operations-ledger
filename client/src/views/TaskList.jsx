@@ -9,19 +9,19 @@ import { CalendarButton } from '../components/CalendarButton.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { can } from '../lib/perms.js';
-import { formatDueDate, fmtWhen } from '../lib/format.js';
+import { formatDueDate, fmtWhen, asMeList } from '../lib/format.js';
 import { markDone, markOpen, seenOf } from '../lib/model.js';
 
 const PRIO_LABEL = { high: 'High', normal: 'Normal', low: 'Low' };
 const NEXT_PRIO = { low: 'normal', normal: 'high', high: 'low' };
 
 // "✓ done by X · 26 Dec, 3:45 pm", or who has / hasn't opened it yet.
-const trail = t => {
+const trail = (t, me) => {
   if (t.status === 'done') return t.doneBy ? '✓ done by ' + t.doneBy + (t.doneAt ? ' · ' + fmtWhen(t.doneAt) : '') : '';
   const who = t.assignees || [];
   if (!who.length) return '';
   const unseen = who.filter(a => !seenOf(t, a));
-  return unseen.length ? '○ not opened by ' + unseen.join(', ') : '👁 seen';
+  return unseen.length ? '○ not opened by ' + asMeList(unseen, me).join(', ') : '👁 seen';
 };
 
 export function TaskList({ tasks }) {
@@ -86,8 +86,8 @@ export function TaskList({ tasks }) {
     const p = t.projectId ? doc.projects.find(x => x.id === t.projectId) : null;
     const d = t.due ? formatDueDate(t.due) : null;
     const isDone = t.status === 'done';
-    const who = (t.assignees || []).length ? '👤 ' + t.assignees.join(', ') : '';
-    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, p && p.name, t.source === 'meeting' && 'from meeting', trail(t)].filter(Boolean).join(' · ');
+    const who = (t.assignees || []).length ? '👤 ' + asMeList(t.assignees, me).join(', ') : '';
+    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, p && p.name, t.source === 'meeting' && 'from meeting', trail(t, me)].filter(Boolean).join(' · ');
     return (
       <div key={t.id} className={'task-row ' + (isDone ? 'done ' : '') + (dragOver === t.id ? 'drag-over' : '')} draggable={!isDone}
         onDragStart={e => { dragId.current = t.id; if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}

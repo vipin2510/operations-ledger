@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
-import { daysSince, daysLeft, countdownText, newId, today } from '../lib/format.js';
+import { daysSince, daysLeft, countdownText, newId, today, asMe, asMeList } from '../lib/format.js';
 import { tenderLimit, clampToTender } from '../lib/model.js';
 import { APPROVAL_KINDS, approvalHealth, kindLabel, followupOwners } from '../lib/model.js';
 
@@ -139,7 +139,7 @@ export function Approvals() {
                 </div>
 
                 <div className="ap-meta">
-                  {a.owner && <span><Icon name="user" /> <b>{a.owner}</b></span>}
+                  {a.owner && <span><Icon name="user" /> <b>{asMe(a.owner, me)}</b></span>}
                   {a.authority && <span>🏛 {a.authority}</span>}
                   {a.refNo && <span>Ref {a.refNo}</span>}
                   {a.projectId && projectName(a.projectId) && <span>📁 {projectName(a.projectId)}</span>}
@@ -157,7 +157,7 @@ export function Approvals() {
                         <span className="ap-fu-date">{f.date ? fmtDay(f.date) : 'no date'}</span>
                         <span className="ap-fu-text">{f.text}</span>
                         {!f.done && f.date && <span className="ap-fu-due">{dueText(f.date)}</span>}
-                        {who && <span className="ap-fu-who">{who}</span>}
+                        {who && <span className="ap-fu-who">{asMeList(whoList, me).join(', ')}</span>}
                         {!f.done && who && <WhatsAppButton names={whoList} message={n => 'Hi ' + n + ', following up on: ' + f.text + ' — ' + a.title + (f.date ? ' (due ' + fmtDay(f.date) + ')' : '') + '. Any update?'} />}
                         {!f.done && f.date && <button className="chev" title="Add this follow-up to my Google Calendar" onClick={() => addToCalendar(a, f)}><Icon name="calendar" /></button>}
                       </div>

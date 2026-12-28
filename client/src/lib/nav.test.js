@@ -78,3 +78,13 @@ describe('meeting about a project', () => {
     expect(normalizeMeeting({ title: 'Review' }).projectId).toBe('');
   });
 });
+
+import { asMe, asMeList } from './format.js';
+describe('"Myself" for your own name', () => {
+  it('shows only the signed-in person’s own name as Myself', () => {
+    const me = { name: 'Shubham Goyal' };
+    expect(asMe('shubham goyal', me)).toBe('Myself'); expect(asMe('Ravi', me)).toBe('Ravi');
+    expect(asMeList(['Ravi', 'Shubham Goyal'], me)).toEqual(['Ravi', 'Myself']);
+    expect(asMe('Ravi', null)).toBe('Ravi'); expect(asMeList(undefined, me)).toEqual([]);
+  });
+});

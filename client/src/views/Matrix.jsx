@@ -4,7 +4,7 @@ import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { formatINR, formatDueDate, today, isValidISO } from '../lib/format.js';
+import { formatINR, formatDueDate, today, isValidISO, asMe, asMeList } from '../lib/format.js';
 import { can } from '../lib/perms.js';
 import { clampToTender, STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
@@ -43,7 +43,7 @@ function ProjectTasks({ project: p, canEdit }) {
             <div className="step-row" key={t.id}>
               <button className="task-check" title="Mark done" disabled={!canEdit} onClick={() => finish(t.id)} />
               <div className="step-main"><div className="step-text">{t.title}</div>
-                <div className="step-meta">{[(t.assignees || []).length ? '👤 ' + t.assignees.join(', ') : 'Unassigned', dd ? dd.text : ''].filter(Boolean).join(' · ')}</div></div>
+                <div className="step-meta">{[(t.assignees || []).length ? '👤 ' + asMeList(t.assignees, me).join(', ') : 'Unassigned', dd ? dd.text : ''].filter(Boolean).join(' · ')}</div></div>
               <CalendarButton task={t} />
               {can(me).deleteTask(t) && <button className="chev" title="Delete task" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
             </div>
@@ -147,7 +147,7 @@ function Detail({ project: p }) {
       <div style={{ gridColumn: '1/-1', borderTop: '1px solid var(--line-soft)', paddingTop: 14 }}>
         {canEdit
           ? <OwnerEditor key={p.id + ':' + p.assignee} project={p} />
-          : <div style={{ marginBottom: 10, fontSize: 13 }}><span className="detail-label" style={{ color: 'var(--copper)', marginRight: 10 }}>Owner</span>{p.assignee || '—'}</div>}
+          : <div style={{ marginBottom: 10, fontSize: 13 }}><span className="detail-label" style={{ color: 'var(--copper)', marginRight: 10 }}>Owner</span>{asMe(p.assignee, me) || '—'}</div>}
         <TeamEditor key={p.id + ':' + (p.members || []).join('|') + ':' + (p.requests || []).length} project={p} canEdit={canEdit} />
         <ProjectTasks project={p} canEdit={canEdit} />
       </div>
@@ -240,7 +240,7 @@ export function Matrix({ pipelineKey }) {
                   {nt ? (
                     <>
                       <button className="task-check" title="Mark this task done" disabled={!canEdit} onClick={() => finishTask(nt.id)} />
-                      <span className="pm-who">{(nt.assignees || []).join(', ') || 'Unassigned'}</span>
+                      <span className="pm-who">{asMeList(nt.assignees, me).join(', ') || 'Unassigned'}</span>
                       <span className="pm-step" onClick={() => toggle(p.id)}>{nt.title}</span>
                       {dueInfo && <span className={'ns-item-due ' + dueInfo.status} title={dueInfo.full}>{dueInfo.text}</span>}
                       {more > 0 && <span className="pm-more" title={more + ' more open task' + (more === 1 ? '' : 's')}>+{more}</span>}

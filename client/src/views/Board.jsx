@@ -6,7 +6,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
-import { formatDueDate, fmtWhen } from '../lib/format.js';
+import { formatDueDate, fmtWhen, asMeList } from '../lib/format.js';
 import { BOARD_COLUMNS, taskColumn, nextTaskOrder, markDone, markOpen, seenOf } from '../lib/model.js';
 import { can } from '../lib/perms.js';
 import { TaskList } from './TaskList.jsx';
@@ -109,7 +109,7 @@ export function Board() {
                 const p = t.projectId ? projById.get(t.projectId) : null;
                 const d = t.due ? formatDueDate(t.due) : null;
                 const i = BOARD_COLUMNS.findIndex(x => x.id === col.id);
-                const who = t.assignees || [];
+                const who = asMeList(t.assignees, me);
                 return (
                   <article key={t.id} className={'kb-card kb-p-' + (t.priority || 'normal') + (canEdit ? ' can' : '')} draggable={canEdit}
                     onDragStart={e => { dragId.current = t.id; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); } }}

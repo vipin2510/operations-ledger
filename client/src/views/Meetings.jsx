@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
-import { today, formatDueDate } from '../lib/format.js';
+import { today, formatDueDate, asMeList } from '../lib/format.js';
 
 const fmtDT = s => {
   if (!s) return 'No time set';
@@ -53,7 +53,7 @@ export function Meetings() {
                     <div className="meeting-title">{m.title}{m.done && <> <span className="status-chip s-completed">✓ Completed{m.completedAt ? ' ' + m.completedAt : ''}</span></>}</div>
                     <div className="meeting-time"><IconDot name="calendar" size={12} /> {fmtDT(m.datetime)}{!m.done && m.datetime && <span className={'ns-item-due mt-count ' + (formatDueDate(m.datetime.slice(0, 10)) || {}).status}>{(formatDueDate(m.datetime.slice(0, 10)) || {}).text}</span>}</div>
                     {m.location && <div className="meeting-time">📍 {m.location}</div>}
-                    {(m.attendees || []).length > 0 && <div className="meeting-time">👥 {m.attendees.join(', ')}</div>}
+                    {(m.attendees || []).length > 0 && <div className="meeting-time">👥 {asMeList(m.attendees, me).join(', ')}</div>}
                   </div>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     {edit && <button className="btn-secondary" title="Paste transcript → AI extracts tasks" onClick={() => openModal('process', { id: m.id })}>
@@ -73,7 +73,7 @@ export function Meetings() {
                     <div className="detail-label">Action items ({tasks.length})</div>
                     {tasks.map(t => (
                       <div key={t.id} className={'task-mini ' + (t.status === 'done' ? 'done' : '')}>
-                        {t.status === 'done' ? '✓' : '○'} {t.title}{(t.assignees || []).length > 0 && ` — ${t.assignees.join(', ')}`}
+                        {t.status === 'done' ? '✓' : '○'} {t.title}{(t.assignees || []).length > 0 && ` — ${asMeList(t.assignees, me).join(', ')}`}
                       </div>
                     ))}
                   </div>

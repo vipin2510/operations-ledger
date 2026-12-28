@@ -37,6 +37,9 @@ export function indianGroup(digits) {
   return rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last3 : last3;
 }
 export function parseDigits(s) { const d = String(s == null ? '' : s).replace(/\D/g, ''); return d ? Number(d) : 0; }
+// Each person sees their own name as "Myself" on tasks, follow-ups and meetings.
+export const asMe = (name, me) => (me && me.name && String(name || '').trim().toLowerCase() === String(me.name).trim().toLowerCase() ? 'Myself' : name);
+export const asMeList = (names, me) => (Array.isArray(names) ? names : []).map(n => asMe(n, me));
 export function daysSince(dateStr) {
   if (!isValidISO(dateStr)) return null;
   return Math.floor((Date.now() - new Date(dateStr + 'T00:00:00').getTime()) / 86400000);

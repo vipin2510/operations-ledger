@@ -1,7 +1,7 @@
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { formatINR, formatDueDate, today } from '../lib/format.js';
+import { formatINR, formatDueDate, today, asMeList } from '../lib/format.js';
 import { STATUS_LABEL, nextTask, markDone } from '../lib/model.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { DashboardInsights } from './DashboardInsights.jsx';
@@ -99,7 +99,7 @@ export function Dashboard() {
                   <span className="dl-name">{t.title}</span>
                   {proj && <span className="dl-sub">{proj.name}</span>}
                 </div>
-                <span className="dl-owner">{(t.assignees || []).join(', ') || 'Unassigned'}</span>
+                <span className="dl-owner">{asMeList(t.assignees, me).join(', ') || 'Unassigned'}</span>
                 <span className={'ns-item-due ' + (due ? due.status : 'none')} title={due ? due.full : undefined}>{due ? due.text : 'No date'}</span>
               </div>
             );
