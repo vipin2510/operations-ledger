@@ -48,21 +48,63 @@ export function cleanPerms(raw) {
   };
 }
 
+const KEY = /^[a-z][a-z0-9_-]{0,23}$/;
+export const MAIN_CHAIN = 'main';        // the default chain (users whose `chain` is empty)
+// Parallel chains of people ("CA office", "Tender office" …). Stored next to the users: { key: { label } }.
+export function cleanChains(raw) {
+  const out = {};
+  for (const [key, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    if (!KEY.test(key) || key === MAIN_CHAIN || !v || typeof v !== 'object') continue;
+    out[key] = { label: str(v.label, 40).trim() || key };
+  }
+  return out;
+}
+
 export function cleanRoles(raw) {
   const out = {};
   for (const [key, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
-    if (!/^[a-z][a-z0-9_-]{0,23}$/.test(key) || !v || typeof v !== 'object') continue;
-    out[key] = { label: str(v.label, 40).trim() || key, perms: cleanPerms(v.perms) };
-    if (v.system) out[key].system = true;
+    if (!KEY.test(key) || !v || typeof v !== 'object') continue;
+    const r = { label: str(v.label, 40).trim() || key, perms: cleanPerms(v.perms) };
+    if (v.system) r.system = true;
+    if (!(key in ROLE_RANK)) { const n = Math.round(Number(v.rank)); r.rank = n >= 1 && n <= 4 ? n : 2; }       // a role you create sits between Intern (1) and Manager (3)… up to just under the CEO (4)
+    r.seeBelow = v.seeBelow !== false;                                                                      // may see the people at their own level and below (in their chain)
+    r.seeChains = [...new Set((Array.isArray(v.seeChains) ? v.seeChains : []).map(c => String(c)).filter(c => c === MAIN_CHAIN || KEY.test(c)))].slice(0, 30);   // other chains they are allowed to see
+    if (!(key in ROLE_RANK) || ROLE_RANK[key] < 5) r.perms.users = false;                                   // only Admin and CEO ever manage the team
+    out[key] = r;
   }
-  // The admin role is built in: always present, always full rights.
-  out.admin = { ...DEFAULT_ROLES.admin };
+  // The admin role is built in: always present, always full rights. So is the CEO — with the right to manage the team.
+  out.admin = { ...DEFAULT_ROLES.admin, seeBelow: true, seeChains: [] };
+  out.ceo = { ...(out.ceo || DEFAULT_ROLES.ceo), seeBelow: true, seeChains: [] };
+  out.ceo.perms = { ...out.ceo.perms, users: true };
   return out;
 }
 
 /* ── role ranks: nobody can put someone ABOVE their own role on their work — they can only raise a request ── */
 export const ROLE_RANK = { intern: 1, developer: 2, manager: 3, ceo: 5, admin: 5 };   // Admin & CEO at the top, Manager right below them
-export const roleRank = role => (role in ROLE_RANK ? ROLE_RANK[role] : 2);   // a custom role ranks like a developer
+let CUSTOM_RANK = {};     // ranks of the roles created in the panel (kept in step with the stored roles)
+export const setRoleRanks = roles => { CUSTOM_RANK = {}; for (const [k, r] of Object.entries(roles || {})) if (!(k in ROLE_RANK) && r && Number.isInteger(r.rank)) CUSTOM_RANK[k] = r.rank; };
+export const roleRank = role => (role in ROLE_RANK ? ROLE_RANK[role] : (role in CUSTOM_RANK ? CUSTOM_RANK[role] : 2));   // a custom role ranks as set in the panel (default: like a developer)
+
+// Which people may `viewer` see? Admin and CEO see everybody. Everyone else: themselves; their own chain (the people at their level
+// and below — only if their role allows "see people below"); and the other chains their role has been allowed to see.
+// withAbove: also the people ranked above them in their own chain and the top level (Admin/CEO) — needed to raise a request to them.
+export const chainKey = u => (u && u.chain) || MAIN_CHAIN;
+export function visiblePeople(viewer, users, roles, { withAbove = false } = {}) {
+  const myRank = roleRank(viewer.role);
+  const list = users || [];
+  if (myRank >= ROLE_RANK.ceo) return list;
+  const role = (roles && roles[viewer.role]) || {};
+  const below = role.seeBelow !== false;
+  const extra = new Set(Array.isArray(role.seeChains) ? role.seeChains : []);
+  const mine = chainKey(viewer);
+  return list.filter(u => {
+    if (u.email && u.email === viewer.email) return true;
+    const r = roleRank(u.role);
+    if (r >= ROLE_RANK.ceo) return withAbove;
+    if (chainKey(u) === mine) return r > myRank ? withAbove : below;
+    return extra.has(chainKey(u));
+  });
+}
 // Hard rule, whatever a role's settings say: anyone ranked below a developer can never create a project themselves.
 // Hard rule too: only the top level (Admin, CEO) can delete a project — Manager and below never can, whatever a role's settings say.
 export const canDeleteProjects = user => !!user.perms.projects.delete && roleRank(user.role) >= ROLE_RANK.ceo;
@@ -242,6 +284,19 @@ function guardAssign(n, old, noun, user, ctx, now, ev, requested) {
   const had = new Set(ownersOf(old || {}, noun).map(lc));
   const tooHigh = new Set();
   for (const nm of ownersOf(n, noun)) if (nm && !had.has(lc(nm)) && rankOf(nm) > myRank) tooHigh.add(lc(nm));
+  // People you cannot see (another chain you are not allowed into, or below you when your role does not see below) cannot be given work either.
+  if (ctx && ctx.roles) {
+    const seen = new Set(visiblePeople({ ...user, chain: ctx.chain }, users, ctx.roles, { withAbove: true }).map(u => lc(u.name)));
+    const hide = new Set();
+    for (const nm of ownersOf(n, noun)) if (nm && !had.has(lc(nm)) && !tooHigh.has(lc(nm)) && users.some(x => lc(x.name) === lc(nm)) && !seen.has(lc(nm))) hide.add(lc(nm));
+    if (hide.size) {
+      if (noun === 'project') {
+        if (hide.has(lc(n.assignee))) n.assignee = '';
+        n.members = names(n.members).filter(x => !hide.has(lc(x)));
+        if (Array.isArray(n.steps)) n.steps = n.steps.map(s => (s && hide.has(lc(s.assignee)) ? { ...s, assignee: '' } : s));
+      } else n.assignees = names(n.assignees).filter(x => !hide.has(lc(x)));
+    }
+  }
   // requests: the client may only dismiss existing ones; new ones come from here
   const incoming = new Set((Array.isArray(n.requests) ? n.requests : []).map(r => r && r.id));
   let reqs = (old && Array.isArray(old.requests) ? old.requests : []).filter(r => incoming.has(r.id));

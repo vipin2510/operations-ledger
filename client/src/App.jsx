@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { LedgerProvider, useLedger } from './context/LedgerContext.jsx';
@@ -6,6 +6,8 @@ import { UIProvider, useUI } from './context/UIContext.jsx';
 import { DialogProvider } from './context/DialogContext.jsx';
 import { PrefsProvider } from './context/PrefsContext.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
+import { Splash } from './components/Splash.jsx';
+import { useAuth } from './context/AuthContext.jsx';
 import { FloatingActions } from './components/FloatingActions.jsx';
 import { StatsStrip } from './views/StatsStrip.jsx';
 import { Dashboard } from './views/Dashboard.jsx';
@@ -33,6 +35,10 @@ import { isPipeline, TEAM_DEFAULTS, FIRM_DEFAULTS, allPeople } from './lib/model
 
 function Shell() {
   const { doc, view, setView, me } = useLedger();
+  const { gated, phase } = useAuth();
+  const [late, setLate] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setLate(true), 8000); return () => clearTimeout(t); }, []);      // never cover the app for ever if the server is slow
+  const waiting = gated && phase === 'open' && !me && !late;          // signed in, but the server has not yet said who you are and what you may see
   const { modal, notesOpen, voice } = useUI();
   useEffect(() => { if (!viewAllowed(view, me)) setView('dashboard', { replace: true }); }, [view, me, setView]);
   const team = useMemo(() => [...new Set([...TEAM_DEFAULTS, ...allPeople(doc)])], [doc]);
@@ -63,6 +69,7 @@ function Shell() {
 
       <FloatingActions />
       <ShortcutKeys />
+      <Splash show={waiting} />
 
       <datalist id="firmsList">{FIRM_DEFAULTS.map(f => <option key={f} value={f} />)}</datalist>
       <datalist id="teamList">{team.map(n => <option key={n} value={n} />)}</datalist>

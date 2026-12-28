@@ -8,8 +8,9 @@ import { api } from '../lib/api.js';
 import { RANK, can } from '../lib/perms.js';
 import { Select } from '../components/Select.jsx';
 import { Icon } from '../components/Icon.jsx';
+import { RolesEditor, ChainsEditor, MAIN } from './AccessPanel.jsx';
 
-const rankOf = k => (k in RANK ? RANK[k] : 2);
+const rankOf = (k, roles) => (k in RANK ? RANK[k] : (roles && roles[k] && roles[k].rank) || 2);
 const ORDER = ['admin', 'ceo', 'manager', 'developer', 'intern'];
 const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 
@@ -40,6 +41,8 @@ export function Team() {
   const admin = !!can(me).users;       // (no sign-in at all = the open local mode = full rights)
   const [users, setUsers] = useState(null);
   const [roles, setRoles] = useState({});
+  const [chains, setChains] = useState({});
+  const [tab, setTab] = useState('people');      // people | roles | chains (the last two: Admin and CEO)
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -57,7 +60,7 @@ export function Team() {
     }
     api('/api/access').then(r => {
       if (!r.ok) { setErr(r.data.error || 'Could not load the team.'); return; }
-      setUsers(r.data.users); setRoles(r.data.roles);
+      setUsers(r.data.users); setRoles(r.data.roles); setChains(r.data.chains || {});
     });
   }, [admin]);
 
@@ -93,7 +96,7 @@ export function Team() {
     const r = await api('/api/access', { method: 'POST', body: { users } });
     setSaving(false);
     if (!r.ok) { toast(r.data.error || 'Could not save.', 'error', 7000); return; }
-    setUsers(r.data.users); setDirty(false); toast('Team saved.', 'success');
+    setUsers(r.data.users); setChains(r.data.chains || chains); setDirty(false); toast('Team saved.', 'success');
   };
 
   const active = users.filter(u => u.active !== false).length;
@@ -101,13 +104,23 @@ export function Team() {
     <div className="rp">
       <div className="dash-section-head">
         <div className="dash-section-title">Team &amp; Roles</div>
-        {admin && <div className="tm-head-actions">
+        {admin && tab === 'people' && <div className="tm-head-actions">
           <button className="btn-secondary" onClick={() => setAdding(a => !a)}><Icon name="plus" /> Add person</button>
           <button className="btn-primary" disabled={saving || !dirty} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>}
       </div>
 
-      <div className="tm-card">
+      {admin && (
+        <div className="tm-tabs" role="tablist">
+          {[['people', 'People'], ['roles', 'Roles & access'], ['chains', 'Chains']].map(([k, t]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={'tm-tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t}</button>
+          ))}
+        </div>
+      )}
+      {admin && tab === 'roles' && <RolesEditor key={JSON.stringify(Object.keys(roles))} roles={roles} chains={chains} users={users} onSaved={d => { setRoles(d.roles); setUsers(d.users); setChains(d.chains); }} />}
+      {admin && tab === 'chains' && <ChainsEditor chains={chains} roles={roles} users={users} onSaved={d => { setRoles(d.roles); setUsers(d.users); setChains(d.chains); }} />}
+
+      {tab === 'people' && <div className="tm-card">
         <div className="tm-intro">
           <span><b>{active}</b> {active === 1 ? 'person' : 'people'} · one organisation. Ranked top to bottom: you can allot work to your own level or below; for anyone above, a request is raised.</span>
           {!admin && <span className="tm-ro">View only — an admin manages the team.</span>}
@@ -133,7 +146,7 @@ export function Team() {
               <header className="tm-sec-head">
                 <span className="tm-sec-name">{role.label}</span>
                 <span className="tm-count">{people.length}</span>
-                <span className="tm-lvl">Level {rankOf(rk)}</span>
+                <span className="tm-lvl">Level {rankOf(rk, roles)}</span>
                 <span className="tm-sum">{roleSummary(role).join(' · ')}</span>
               </header>
               <ul className="tm-list">
@@ -149,7 +162,7 @@ export function Team() {
                         <span className="tm-av" aria-hidden="true">{initials(u.name)}</span>
                         <span className="tm-who">
                           <span className="tm-name">{u.name}{linked && <span className="cal-linked" title="Connected their Google Calendar"> ✓</span>}{u.active === false && <span className="tm-off"> · inactive</span>}</span>
-                          <span className="tm-sub">{admin ? u.email : (boss ? 'Reports to ' + boss : '')}{admin && boss ? ' · reports to ' + boss : ''}</span>
+                          <span className="tm-sub">{admin ? u.email : (boss ? 'Reports to ' + boss : '')}{admin && boss ? ' · reports to ' + boss : ''}{u.chain && chains[u.chain] ? ' · ' + chains[u.chain].label : ''}</span>
                         </span>
                         {admin && <>
                           <Select className="field-input tm-sel" value={u.role} onChange={e => edit(u.email, { role: e.target.value })} aria-label={'Role of ' + u.name}>
@@ -163,6 +176,11 @@ export function Team() {
                         <div className="tm-detail">
                           <label className="tm-field"><span>Name</span>
                             <input className="field-input" value={u.name} onChange={e => edit(u.email, { name: e.target.value })} aria-label="Name" /></label>
+                          {Object.keys(chains).length > 0 && <label className="tm-field"><span>Chain <em>(who they can see)</em></span>
+                            <Select className="field-input" value={u.chain || MAIN} onChange={e => edit(u.email, { chain: e.target.value === MAIN ? '' : e.target.value })} aria-label="Chain">
+                              <option value={MAIN}>Main chain</option>
+                              {Object.entries(chains).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}
+                            </Select></label>}
                           <label className="tm-field"><span>Reports to <em>(sees their daily report)</em></span>
                             <Select className="field-input" value={u.reportsTo || ''} onChange={e => edit(u.email, { reportsTo: e.target.value })} aria-label="Reports to">
                               <option value="">— nobody —</option>
@@ -185,8 +203,8 @@ export function Team() {
             </section>
           );
         })}
-      </div>
-      {admin && <div className="tm-foot">
+      </div>}
+      {admin && tab === 'people' && <div className="tm-foot">
         {cal && !cal.configured && <>Google Calendar isn’t set up on the server — people can still connect their own under <b>Connectors</b>. </>}
         {cal && cal.configured && <>Shared calendars: share each with <code>{cal.serviceAccountEmail || 'the service account'}</code> (“Make changes to events”). </>}
         Press <b>Save changes</b> after editing.

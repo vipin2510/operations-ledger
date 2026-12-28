@@ -20,7 +20,7 @@ export default async function handler(req, res) {
       // An admin can use the app "as" another role: tell them which roles are on offer (highest rank first).
       let viewRoles = [];
       if (user.canSwitch) { const a = await loadAccess(); viewRoles = Object.entries(a.roles || {}).filter(([k]) => k !== 'admin').map(([k, r]) => ({ key: k, label: r.label })).sort((x, y) => roleRank(y.key) - roleRank(x.key)); }
-      return res.status(200).json({ data: filterDoc(doc, user), me: { email: user.email, name: user.name, role: user.role, roleLabel: user.roleLabel, perms: user.perms, canSwitch: !!user.canSwitch, viewAs: user.viewAs || null, viewRoles } });
+      return res.status(200).json({ data: filterDoc(doc, user), me: { email: user.email, name: user.name, role: user.role, roleLabel: user.roleLabel, rank: user.rank, perms: user.perms, canSwitch: !!user.canSwitch, viewAs: user.viewAs || null, viewRoles } });
     }
 
     if (req.method === 'POST') {
@@ -37,7 +37,7 @@ export default async function handler(req, res) {
         const patch = hasPatch ? body.patch : makePatch(filterDoc(current, user), body.data);
         if (isEmptyPatch(patch)) return { denied: [] };
         const access = await loadAccess();
-        const { doc, denied, requested } = applyPatch(current, patch, user, undefined, { users: access.users });
+        const { doc, denied, requested } = applyPatch(current, patch, user, undefined, { users: access.users, roles: access.roles, chain: user.chain });
         await writeRow('main', doc);
         return { denied, requested, before: current, after: doc };
       });

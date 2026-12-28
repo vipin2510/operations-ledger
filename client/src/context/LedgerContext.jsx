@@ -74,7 +74,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   const [roster, setTeam] = useState([]);   // the people in this organisation (Team & Roles): { name, role }
   const [me, setMe] = useState(initialMe);   // who is signed in + their rights (null until the server answers)
   // The only people work can be assigned to: members of the organisation who don't rank above you (an intern can't put a manager on a task).
-  const isAbove = x => !!me && rankOf(x.role) > rankOf(me.role) && !(me.name && x.name.toLowerCase() === me.name.toLowerCase());
+  const isAbove = x => !!me && rankOf(x.role, x.rank) > rankOf(me.role, me.rank) && !(me.name && x.name.toLowerCase() === me.name.toLowerCase());
   const team = useMemo(() => roster.filter(x => !isAbove(x)).map(x => x.name), [roster, me]);          // eslint-disable-line react-hooks/exhaustive-deps
   const rosterNames = useMemo(() => roster.map(x => x.name), [roster]);
   const above = useMemo(() => roster.filter(isAbove).map(x => x.name), [roster, me]);                    // eslint-disable-line react-hooks/exhaustive-deps

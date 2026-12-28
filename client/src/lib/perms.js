@@ -20,7 +20,7 @@ export function visiblePipelineKeys(doc, me) {
 
 // Mirrors the server's hard rule: anyone ranked below a developer can never create a project.
 export const RANK = { intern: 1, developer: 2, manager: 3, ceo: 5, admin: 5 };   // same as the server: Admin & CEO on top, Manager right below
-export const rankOf = role => (role in RANK ? RANK[role] : 2);
+export const rankOf = (role, rank) => (role in RANK ? RANK[role] : (Number.isInteger(rank) ? rank : 2));       // a role created in the panel brings its own level (me.rank)
 
 export function can(me) {
   if (!me) {
@@ -32,9 +32,9 @@ export function can(me) {
   const p = me.perms;
   return {
     money: p.financials === true,
-    createProject: !!p.projects.create && rankOf(me.role) >= RANK.developer,
+    createProject: !!p.projects.create && rankOf(me.role, me.rank) >= RANK.developer,
     editProject: x => scoped(p.projects.edit, x, mineProject, me),
-    deleteProject: x => !!p.projects.delete && rankOf(me.role) >= RANK.ceo && scoped(p.projects.edit, x, mineProject, me),   // only Admin and CEO
+    deleteProject: x => !!p.projects.delete && rankOf(me.role, me.rank) >= RANK.ceo && scoped(p.projects.edit, x, mineProject, me),   // only Admin and CEO
     createTask: p.tasks.create,
     editTask: x => scoped(p.tasks.edit, x, mineTask, me),
     deleteTask: x => p.tasks.delete && scoped(p.tasks.edit, x, mineTask, me),

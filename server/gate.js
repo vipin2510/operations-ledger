@@ -43,7 +43,7 @@ export async function verifyGate(req) {
 // Signing in with Google proves who you are; the "access" row decides what you may do.
 //   access = { users: [{ email, name, role, active, addedAt }], roles: { key: { label, perms } } }
 import { readRow, writeRow, withLock } from './store.js';
-import { DEFAULT_ROLES, cleanRoles } from './access.js';
+import { DEFAULT_ROLES, cleanRoles, cleanChains, roleRank, setRoleRanks } from './access.js';
 
 let cache = null;
 export const invalidateAccess = () => { cache = null; };
@@ -54,6 +54,8 @@ export async function loadAccess() {
     let a = await readRow('access', null);
     if (!a || typeof a !== 'object') a = { users: [], roles: {} };
     a.roles = cleanRoles(Object.keys(a.roles || {}).length ? a.roles : DEFAULT_ROLES);
+    a.chains = cleanChains(a.chains);
+    setRoleRanks(a.roles);
     if (!Array.isArray(a.users)) a.users = [];
     return a;
   });
@@ -66,7 +68,7 @@ export async function saveAccess(a) {
   invalidateAccess();
 }
 
-const LOCAL = { email: 'local@dev', name: 'Local admin', role: 'admin', roleLabel: 'Admin', open: true };
+const LOCAL = { email: 'local@dev', name: 'Local admin', role: 'admin', roleLabel: 'Admin', rank: 5, chain: '', open: true };
 
 // An admin can work "as" another role (header X-View-As: developer) to see and do exactly what that role can — same account, same login.
 // Only admins are ever downgraded this way; anyone else's header is ignored, and it can never raise rights.
@@ -75,7 +77,7 @@ function viewAs(user, req, access) {
   const want = String((req.headers && req.headers['x-view-as']) || '').trim().toLowerCase();
   const r = want && want !== 'admin' && access.roles[want];
   if (!r) return user;
-  return { ...user, role: want, roleLabel: r.label, perms: r.perms, viewAs: want };
+  return { ...user, role: want, roleLabel: r.label, perms: r.perms, rank: roleRank(want), viewAs: want };
 }
 
 // → { ok:true, user:{ email, name, role, roleLabel, perms } } or { ok:false, status, error }
@@ -90,7 +92,7 @@ export async function resolveUser(req) {
   if (!u && !access.users.length) return { ok: false, status: 403, error: 'No users are set up yet. Add the first admin in the database (db/0004_seed_admin.sql).', email: g.email, notAllowed: true };
   if (!u || u.active === false) return { ok: false, status: 403, error: 'Not authorized: ' + g.email + '. Ask an admin to add you.', email: g.email, notAllowed: true };
   const role = access.roles[u.role] || access.roles.intern || { label: u.role, perms: DEFAULT_ROLES.intern.perms };
-  const user = { email: u.email, name: u.name || u.email.split('@')[0], role: u.role, roleLabel: role.label, perms: role.perms };
+  const user = { email: u.email, name: u.name || u.email.split('@')[0], role: u.role, roleLabel: role.label, perms: role.perms, rank: roleRank(u.role), chain: access.chains && access.chains[u.chain] ? u.chain : '' };
   if (u.role === 'admin') user.canSwitch = true;
   return { ok: true, user: viewAs(user, req, access) };
 }
