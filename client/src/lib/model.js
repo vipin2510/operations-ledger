@@ -287,10 +287,10 @@ export const APPROVAL_STAGES = [
   { id: 'prep', label: 'Preparing papers' }, { id: 'submitted', label: 'Submitted' }, { id: 'review', label: 'Under review' },
   { id: 'query', label: 'Query raised' }, { id: 'done', label: 'Granted' }, { id: 'dropped', label: 'Dropped' },
 ];
-export const PAPER_STATES = [{ id: 'needed', label: 'Needed' }, { id: 'have', label: 'Have it' }, { id: 'submitted', label: 'Submitted' }];
 export const kindLabel = a => (a.kind === 'other' && a.kindLabel ? a.kindLabel : (APPROVAL_KINDS.find(k => k.id === a.kind) || APPROVAL_KINDS[3]).label);
 export const stageLabel = id => (APPROVAL_STAGES.find(x => x.id === id) || APPROVAL_STAGES[0]).label;
-// A starting checklist to edit — every office asks slightly different papers, so these are suggestions, not the official list.
+// The documents each office usually asks for. A new chain starts with one follow-up per document ("Get <document>") to date and hand out;
+// every office asks slightly different papers, so these are suggestions, not the official list.
 export const PAPER_TEMPLATES = {
   gem: ['Company registration / incorporation certificate', 'PAN card', 'GST registration', 'Udyam (MSME) certificate', 'Product catalogue / datasheet', 'OEM authorisation or self-declaration', 'Test report / compliance certificate', 'Cancelled cheque / bank details'],
   stqc: ['Application form', 'Product / software description document', 'Architecture & design document', 'User manual', 'Source code or build for testing', 'Test cases & results', 'Company registration proof', 'Authorised signatory letter', 'Fee payment proof'],
@@ -302,11 +302,15 @@ const isoOnly = v => (isValidISO(v) ? v : '');
 // (nextDate / nextAction) and impediments: they read as follow-ups with the same ids the server gives them.
 export function normalizeFollowups(raw) {
   const list = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
+  // The old "documents needed" rows are follow-ups too: "Get <document>", due date and person kept, done once the paper was in hand.
+  const fromPapers = have => list(raw.papers).map((p, i) => ({ id: 'fu_' + (str(p.id).trim() || 'p' + i), name: str(p.name).trim().slice(0, 160), date: isoOnly(p.due), owner: str(p.who).trim().slice(0, 120), done: p.state === 'have' || p.state === 'submitted', doneAt: '', doneBy: '' }))
+    .filter(f => f.name && !have.has(f.id)).map(({ name, ...f }) => ({ ...f, text: ('Get ' + name).slice(0, 300) }));
   if (Array.isArray(raw.followups)) {
-    return list(raw.followups).map(f => {
+    const base = list(raw.followups).map(f => {
       const date = isoOnly(f.date);
       return { id: str(f.id).trim() || newId(), text: str(f.text).trim().slice(0, 300) || (date ? 'Follow up' : ''), date, owner: str(f.owner).trim().slice(0, 120), done: !!f.done, doneAt: str(f.doneAt), doneBy: str(f.doneBy) };
     }).filter(f => f.text).slice(0, 60);
+    return [...base, ...fromPapers(new Set(base.map(f => f.id)))].slice(0, 100);
   }
   const out = [];
   if (isoOnly(raw.nextDate) || str(raw.nextAction).trim()) out.push({ id: 'fu_' + str(raw.id).trim() + '_n', text: str(raw.nextAction).trim().slice(0, 300) || 'Follow up', date: isoOnly(raw.nextDate), owner: '', done: false, doneAt: '', doneBy: '' });
@@ -314,7 +318,7 @@ export function normalizeFollowups(raw) {
     const text = str(b.text).trim();
     if (text) out.push({ id: 'fu_' + str(b.id).trim(), text: (text + (str(b.with).trim() ? ' — with ' + str(b.with).trim() : '')).slice(0, 300), date: '', owner: str(b.owner).trim().slice(0, 120), done: !!b.resolvedAt, doneAt: isoOnly(b.resolvedAt), doneBy: '' });
   }
-  return out.slice(0, 60);
+  return [...out, ...fromPapers(new Set(out.map(f => f.id)))].slice(0, 100);
 }
 export function normalizeApproval(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -334,7 +338,6 @@ export function normalizeApproval(raw) {
     stage: APPROVAL_STAGES.some(x => x.id === raw.stage) ? raw.stage : 'prep',
     followups: normalizeFollowups(raw),                     // the chain: parallel follow-ups, each with its own date and person
     lastFollowUp: isoOnly(raw.lastFollowUp),
-    papers: list(raw.papers).map(p => ({ id: str(p.id) || newId(), name: str(p.name).trim().slice(0, 160), state: PAPER_STATES.some(x => x.id === p.state) ? p.state : 'needed', who: str(p.who).trim().slice(0, 120), due: isoOnly(p.due), note: str(p.note).trim().slice(0, 300) })).filter(p => p.name),
     comments: Array.isArray(raw.comments) ? raw.comments : [],       // the follow-up log (the server stamps who + when)
     // Stamped by the server:
     stageAt: raw.stageAt ? str(raw.stageAt) : null, stageBy: str(raw.stageBy),
@@ -346,7 +349,7 @@ export function normalizeApproval(raw) {
 }
 const approvalOpen = a => a.stage !== 'done' && a.stage !== 'dropped';
 export const isActiveApproval = approvalOpen;
-// What needs attention on one chain: follow-ups that are late, papers still missing. "next" is the nearest open follow-up that has a date.
+// What needs attention on one chain: follow-ups that are late. "next" is the nearest open follow-up that has a date.
 export function approvalHealth(a, now = new Date()) {
   const day = toLocalISO(now);
   const active = approvalOpen(a);
@@ -354,8 +357,7 @@ export function approvalHealth(a, now = new Date()) {
   const overdue = active ? open.filter(f => f.date && f.date < day) : [];
   const dueToday = active ? open.filter(f => f.date === day) : [];
   const next = open.filter(f => f.date).sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))[0] || null;
-  const missing = (a.papers || []).filter(p => p.state === 'needed');
-  return { active, open, overdue, dueToday, next, missing, paperTotal: (a.papers || []).length,
+  return { active, open, overdue, dueToday, next,
     followOverdue: overdue.length > 0, followToday: dueToday.length > 0,
     noFollowUp: active && open.length === 0, allDone: active && (a.followups || []).length > 0 && open.length === 0,
     attention: overdue.length > 0 };

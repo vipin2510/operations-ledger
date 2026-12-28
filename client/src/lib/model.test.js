@@ -292,10 +292,11 @@ describe('approvals (GeM / STQC / copyright tracker)', () => {
   it('normalizes loosely and keeps the doc list', async () => {
     const { normalizeApproval, normalizeDoc, approvalHealth, PAPER_TEMPLATES } = await import('./model.js');
     expect(normalizeApproval({ title: ' ' })).toBeNull();
-    const a = normalizeApproval({ title: 'STQC', kind: 'nope', stage: 'zzz', papers: [{ name: 'Form', state: 'x' }, { name: '' }], followups: [{ text: 'Call lab', date: '2026-12-30', owner: 'Aman' }, { text: '' }, { date: '2027-01-02' }] });
+    const a = normalizeApproval({ title: 'STQC', kind: 'nope', stage: 'zzz', papers: [{ id: 'p1', name: 'Form', state: 'x', who: 'Aman', due: '2027-01-03' }, { name: '' }], followups: [{ text: 'Call lab', date: '2026-12-30', owner: 'Aman' }, { text: '' }, { date: '2027-01-02' }] });
     expect(a.kind).toBe('other'); expect(a.stage).toBe('prep');
-    expect(a.papers).toHaveLength(1); expect(a.papers[0].state).toBe('needed');
-    expect(a.followups).toHaveLength(2); expect(a.followups[0]).toMatchObject({ text: 'Call lab', owner: 'Aman', done: false }); expect(a.followups[1].text).toBe('Follow up');
+    // documents are follow-ups now ("Get Form", with the person and date it had)
+    expect(a.papers).toBeUndefined();
+    expect(a.followups).toHaveLength(3); expect(a.followups[2]).toMatchObject({ id: 'fu_p1', text: 'Get Form', owner: 'Aman', date: '2027-01-03', done: false }); expect(a.followups[0]).toMatchObject({ text: 'Call lab', owner: 'Aman', done: false }); expect(a.followups[1].text).toBe('Follow up');
     expect(normalizeDoc({ approvals: [{ title: 'A' }, { title: 'A', id: 'x' }, null] }).approvals).toHaveLength(2);
     expect(normalizeDoc({}).approvals).toEqual([]);
     expect(PAPER_TEMPLATES.gem.length).toBeGreaterThan(3);
@@ -304,7 +305,7 @@ describe('approvals (GeM / STQC / copyright tracker)', () => {
     const { normalizeApproval, approvalHealth } = await import('./model.js');
     const now = new Date('2026-12-27T09:00:00');
     const ok = approvalHealth(normalizeApproval({ title: 'x', followups: [{ text: 'a', date: '2026-12-30' }], papers: [{ name: 'p', state: 'have' }] }), now);
-    expect(ok.attention).toBe(false); expect(ok.missing).toHaveLength(0); expect(ok.next.date).toBe('2026-12-30');
+    expect(ok.attention).toBe(false); expect(ok.open).toHaveLength(1); expect(ok.next.date).toBe('2026-12-30');   // a paper we already "have" reads as a done follow-up
     // parallel follow-ups: one late is enough, a done one never counts, "next" is the nearest open dated one
     const mixed = approvalHealth(normalizeApproval({ title: 'x', followups: [{ text: 'late', date: '2026-12-20' }, { text: 'today', date: '2026-12-27' }, { text: 'later', date: '2027-02-01' }, { text: 'old', date: '2020-01-01', done: true }] }), now);
     expect(mixed.overdue).toHaveLength(1); expect(mixed.dueToday).toHaveLength(1); expect(mixed.attention).toBe(true); expect(mixed.next.text).toBe('late');

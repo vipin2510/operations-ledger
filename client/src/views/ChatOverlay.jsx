@@ -63,7 +63,6 @@ function buildContext(doc, team, me, above) {
     approvals: (doc.approvals || []).filter(a => a.stage !== 'done' && a.stage !== 'dropped').slice(0, 40).map(a => ({
       title: a.title, kind: a.kindLabel || a.kind, owner: a.owner, authority: a.authority,
       followUps: (a.followups || []).filter(f => !f.done).slice(0, 12).map(f => ({ text: f.text, date: f.date, with: f.owner || a.owner || '' })),
-      documentsNeeded: (a.papers || []).filter(p => p.state === 'needed').map(p => p.name),
     })),
     meetings: doc.meetings.filter(m => !m.done).slice(0, 20).map(m => ({ title: m.title, datetime: m.datetime, location: m.location })),
     people: doc.people.map(p => ({ name: p.name, role: p.role })),

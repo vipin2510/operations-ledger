@@ -51,7 +51,7 @@ export function Approvals() {
     active: active.length,
     late: active.reduce((n, r) => n + r.h.overdue.length, 0),
     today: active.reduce((n, r) => n + r.h.dueToday.length, 0),
-    papers: active.reduce((n, r) => n + r.h.missing.length, 0),
+    open: active.reduce((n, r) => n + r.h.open.length, 0),
   };
   // People who carry a chain or any of its follow-ups.
   const owners = [...new Set((doc.approvals || []).flatMap(a => [a.owner, ...(a.followups || []).map(f => f.owner)]).filter(Boolean))].sort();
@@ -91,7 +91,7 @@ export function Approvals() {
         <button className={'ap-stat' + (filter === 'active' ? ' on' : '')} onClick={() => setFilter('active')}><b>{stats.active}</b><span>Chains in progress</span></button>
         <button className={'ap-stat' + (stats.late ? ' bad' : '') + (filter === 'attention' ? ' on' : '')} onClick={() => setFilter('attention')}><b>{stats.late}</b><span>Late follow-ups</span></button>
         <button className={'ap-stat' + (stats.today ? ' warn' : '') + (filter === 'followup' ? ' on' : '')} onClick={() => setFilter('followup')}><b>{stats.today}</b><span>Due today</span></button>
-        <div className="ap-stat static"><b>{stats.papers}</b><span>Documents still needed</span></div>
+        <div className="ap-stat static"><b>{stats.open}</b><span>Open follow-ups</span></div>
       </div>
 
       <div className="ap-filters">
@@ -116,7 +116,6 @@ export function Approvals() {
         <div className="ap-list">
           {shown.map(({ a, h }) => {
             const canEdit = c.editApproval(a);
-            const gotPapers = h.paperTotal - h.missing.length;
             const fus = ordered(a.followups || []);
             const doneN = fus.filter(f => f.done).length;
             return (
@@ -165,13 +164,6 @@ export function Approvals() {
                 </div>
 
                 {h.allDone && <div className="ap-next ok"><Icon name="check" /> Every follow-up is done{canEdit ? ' — press Finished if there is nothing more to chase.' : '.'}</div>}
-
-                {h.paperTotal > 0 && (
-                  <div className="ap-papers">
-                    <div className="ap-bar"><i style={{ width: Math.round(100 * gotPapers / h.paperTotal) + '%' }} /></div>
-                    <div className="ap-papers-txt"><b>{gotPapers}/{h.paperTotal}</b> documents ready{h.missing.length > 0 && <> · <span className="ap-miss">needed: {h.missing.slice(0, 3).map(p => p.name).join('; ')}{h.missing.length > 3 ? ' +' + (h.missing.length - 3) + ' more' : ''}</span></>}</div>
-                  </div>
-                )}
 
                 {canEdit && h.active && <QuickAdd onAdd={(text, date) => addFollowup(a, text, date)} />}
               </div>

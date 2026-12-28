@@ -57,6 +57,12 @@ describe('follow-up chain reminders', () => {
   it('a date that is already past lands on today', () => {
     expect(newAssignments({ approvals: [] }, { approvals: [ap({ followups: [fu({ date: '2020-01-01' })] })] }, 'Boss', NOW)[0].date).toBe(todayIST(NOW));
   });
+  it('old "documents needed" rows become dated follow-ups without reminding anyone twice, and still remind when they are new', () => {
+    const legacy = { id: 'a1', title: 'GeM', owner: 'Dev', stage: 'prep', papers: [{ id: 'p1', name: 'PAN card', state: 'needed', who: 'Eve', due: '2026-12-30' }, { id: 'p2', name: 'GST', state: 'have' }] };
+    const migrated = { id: 'a1', title: 'GeM', owner: 'Dev', stage: 'prep', followups: [{ id: 'fu_p1', text: 'Get PAN card', date: '2026-12-30', owner: 'Eve', done: false }, { id: 'fu_p2', text: 'Get GST', date: '', owner: '', done: true }] };
+    expect(newAssignments({ approvals: [legacy] }, { approvals: [migrated] }, 'Boss', NOW)).toEqual([]);
+    expect(newAssignments({ approvals: [] }, { approvals: [migrated] }, 'Boss', NOW).map(e => [e.people[0], e.summary])).toEqual([['Eve', 'Follow-up: Get PAN card — GeM']]);
+  });
   it('an old item saved again as follow-ups does not remind anyone twice', () => {
     const legacy = { id: 'a1', title: 'STQC certificate', owner: 'Dev', stage: 'prep', nextDate: '2026-12-30', nextAction: 'Call lab' };
     const migrated = { ...legacy, nextDate: undefined, nextAction: undefined, followups: [{ id: 'fu_a1_n', text: 'Call lab', date: '2026-12-30', owner: '', done: false }] };

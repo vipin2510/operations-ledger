@@ -311,15 +311,16 @@ describe('task seen / done trail (stamped by the server)', () => {
 
 describe('approvals & certificates (GeM / STQC / copyright follow-up tracker)', () => {
   const NOW = '2026-12-27T10:00:00.000Z';
-  const gem = (over = {}) => ({ id: 'a1', title: 'GeM verification', kind: 'gem', owner: 'Dev', stage: 'prep', papers: [{ id: 'pp1', name: 'PAN', state: 'needed' }], followups: [], ...over });
+  const gem = (over = {}) => ({ id: 'a1', title: 'GeM verification', kind: 'gem', owner: 'Dev', stage: 'prep', followups: [], ...over });
   const withOne = () => ({ ...base(), approvals: [applyPatch(base(), { upsert: { approvals: [gem()] } }, mgr, NOW).doc.approvals[0]] });
 
   it('a manager creates one; the server cleans it and stamps stage + creator', () => {
-    const r = applyPatch(base(), { upsert: { approvals: [gem({ kind: 'weird', stage: 'nonsense', papers: [{ name: '  ' }, { name: 'GST', state: 'bad' }] })] } }, mgr, NOW);
+    const r = applyPatch(base(), { upsert: { approvals: [gem({ kind: 'weird', stage: 'nonsense', papers: [{ name: '  ' }, { id: 'p9', name: 'GST', state: 'bad', who: 'Inti', due: '2026-12-31' }] })] } }, mgr, NOW);
     const a = r.doc.approvals[0];
     expect(a.createdBy).toBe(mgr.email);
     expect(a.kind).toBe('other'); expect(a.stage).toBe('prep');
-    expect(a.papers.map(p => [p.name, p.state])).toEqual([['GST', 'needed']]);
+    // the old "documents needed" rows are follow-ups now: one per document, with its person and date
+    expect(a.papers).toBeUndefined(); expect(a.followups).toEqual([{ id: 'fu_p9', text: 'Get GST', date: '2026-12-31', owner: 'Inti', done: false, doneAt: '', doneBy: '' }]);
     expect(a.stageAt).toBe(NOW);
     expect(r.events.some(e => e.entity === 'approval' && e.kind === 'created')).toBe(true);
   });
@@ -339,7 +340,7 @@ describe('approvals & certificates (GeM / STQC / copyright follow-up tracker)', 
     expect(filterDoc(d, mgr).approvals).toHaveLength(1);
   });
 
-  it('the owner can update stage, papers and follow-ups, but cannot hand the chain to someone else', () => {
+  it('the owner can update the stage and follow-ups, but cannot hand the chain to someone else', () => {
     const d = withOne();
     const patch = edit(filterDoc(d, dev), c => { c.approvals[0].stage = 'submitted'; c.approvals[0].owner = 'Inti'; c.approvals[0].title = 'Hacked'; c.approvals[0].followups.push({ id: 'f1', text: 'Call the STQC lab', date: '2026-12-30', owner: 'Inti' }); });
     const r = applyPatch(d, patch, dev, NOW);

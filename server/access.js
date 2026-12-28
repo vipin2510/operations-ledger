@@ -153,7 +153,6 @@ function stampDone(n, old, user, now) {
 /* ── approvals & certificates (GeM verification, STQC, copyright…): a separate follow-up tracker ── */
 export const APPROVAL_STAGES = ['prep', 'submitted', 'review', 'query', 'done', 'dropped'];
 const APPROVAL_KINDS = ['gem', 'stqc', 'copyright', 'other'];
-const PAPER_STATES = ['needed', 'have', 'submitted'];
 // Managers (and above — whoever may edit People) see and run every approval; everyone else only the ones they are responsible for.
 export const canManageApprovals = user => user.perms.people === 'edit';
 export const isMyApproval = (a, u) => (!!lc(u.name) && (lc(a.owner) === lc(u.name) || followupsOf(a).some(f => lc(f.owner) === lc(u.name)))) || hasName(a.helpers, u) || a.createdBy === u.email;
@@ -164,11 +163,15 @@ const rid = (v, pre) => str(v, 40).trim() || pre + Math.random().toString(36).sl
 // (nextDate / nextAction) plus impediments — those read as follow-ups, with stable ids so saving them again is not mistaken for new work.
 export function followupsOf(a) {
   if (!a || typeof a !== 'object') return [];
+  // The old "documents needed" rows are follow-ups too: "Get <document>", due date and person kept, done once the paper was in hand.
+  const fromPapers = have => rows(a.papers, 80).map((p, i) => ({ id: 'fu_' + (str(p.id, 40).trim() || 'p' + i), text: ('Get ' + str(p.name, 160).trim()).slice(0, 300), name: str(p.name, 160).trim(), date: isoDay(p.due), owner: str(p.who, 120).trim(), done: p.state === 'have' || p.state === 'submitted', doneAt: '', doneBy: '' }))
+    .filter(f => f.name && !have.has(f.id)).map(({ name, ...f }) => f);
   if (Array.isArray(a.followups)) {
-    return rows(a.followups, 60).map(f => {
+    const base = rows(a.followups, 60).map(f => {
       const date = isoDay(f.date);
       return { id: rid(f.id, 'fu'), text: str(f.text, 300).trim() || (date ? 'Follow up' : ''), date, owner: str(f.owner, 120).trim(), done: !!f.done, doneAt: str(f.doneAt, 40), doneBy: str(f.doneBy, 120) };
     }).filter(f => f.text);
+    return [...base, ...fromPapers(new Set(base.map(f => f.id)))].slice(0, 100);
   }
   const out = [];
   if (isoDay(a.nextDate) || str(a.nextAction, 300).trim()) out.push({ id: 'fu_' + str(a.id, 60) + '_n', text: str(a.nextAction, 300).trim() || 'Follow up', date: isoDay(a.nextDate), owner: '', done: false, doneAt: '', doneBy: '' });
@@ -176,7 +179,7 @@ export function followupsOf(a) {
     const text = str(b.text, 400).trim();
     if (text) out.push({ id: 'fu_' + str(b.id, 40), text: text + (str(b.with, 160).trim() ? ' — with ' + str(b.with, 160).trim() : ''), date: '', owner: str(b.owner, 120).trim(), done: !!b.resolvedAt, doneAt: isoDay(b.resolvedAt), doneBy: '' });
   }
-  return out.slice(0, 60);
+  return [...out, ...fromPapers(new Set(out.map(f => f.id)))].slice(0, 100);
 }
 // Coerce whatever the browser sent into a well-formed approval (caps every text and list; drops empty rows).
 export function cleanApproval(raw) {
@@ -189,7 +192,6 @@ export function cleanApproval(raw) {
     stage: APPROVAL_STAGES.includes(r.stage) ? r.stage : 'prep',
     lastFollowUp: isoDay(r.lastFollowUp), followups: followupsOf(r),
     createdAt: isoDay(r.createdAt),
-    papers: rows(r.papers, 80).map(p => ({ id: rid(p.id, 'pp'), name: str(p.name, 160).trim(), state: PAPER_STATES.includes(p.state) ? p.state : 'needed', who: str(p.who, 120).trim(), due: isoDay(p.due), note: str(p.note, 300).trim() })).filter(p => p.name),
   };
 }
 // When the stage changed, who moved it and the trail — stamped here so "how long has it been stuck" can be trusted.
@@ -221,8 +223,6 @@ function describeApproval(old, n, ev) {
     if (!was) { if (!f.done) ev('next', 'approval', n, 'new follow-up: ' + str(f.text, 100) + (f.date ? ' (' + f.date + ')' : '') + (f.owner ? ' → ' + f.owner : '')); }
     else if (!was.done && f.done) ev('next', 'approval', n, 'follow-up done: ' + str(f.text, 100));
   }
-  const gotPapers = (n.papers || []).filter(x => x.state !== 'needed' && (old.papers || []).some(o => o.id === x.id && o.state === 'needed'));
-  gotPapers.forEach(x => ev('paper', 'approval', n, 'paper ready: ' + str(x.name, 80)));
   (n.comments || []).filter(c => !(old.comments || []).some(o => o.id === c.id)).forEach(c => ev('comment', 'approval', n, 'follow-up: ' + str(c.text, 120)));
 }
 

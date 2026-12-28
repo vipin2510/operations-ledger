@@ -55,14 +55,14 @@ const asDev = node => strip(renderToString(
 ));
 
 describe('views render with data', () => {
-  it('approvals tracker shows owner, impediment, missing paper and overdue follow-up (and escapes HTML)', () => {
+  it('approvals tracker shows owner, impediment, documents as follow-ups and overdue follow-up (and escapes HTML)', () => {
     const html = wrap(<Approvals />);
     expect(html).toContain('GeM verification &lt;b&gt;X&lt;/b&gt;');
-    expect(html).toContain('Test report pending'); expect(html).toContain('STQC lab'); expect(html).toContain('GST certificate'); expect(html).toContain('Call GeM helpdesk');
+    expect(html).toContain('Test report pending'); expect(html).toContain('STQC lab'); expect(html).toContain('Get GST certificate'); expect(html).toContain('Call GeM helpdesk');
     expect(html).toMatch(/days late/); expect(html).toContain('Add another follow-up'); expect(html).not.toContain('Query raised');
     const modal = wrap(<ApprovalModal editId="ap1" />);
-    expect(modal).toContain('Follow-ups'); expect(modal).toContain('Documents required'); expect(modal).toContain('what was done'); expect(modal).toContain('Called'); expect(modal).not.toContain('Impediments');
-    expect(wrap(<ApprovalModal kind="stqc" />)).toContain('Application form');
+    expect(modal).toContain('Follow-ups'); expect(modal).not.toContain('Documents required'); expect(modal).toContain('Get GST certificate'); expect(modal).toContain('what was done'); expect(modal).toContain('Called'); expect(modal).not.toContain('Impediments');
+    expect(wrap(<ApprovalModal kind="stqc" />)).toContain('Get Application form');
   });
   it('chrome', () => {
     expect(wrap(<><Sidebar /><FloatingActions /></>)).toMatch(/Dashboard[\s\S]*Chatbot[\s\S]*Add Project[\s\S]*Add Task[\s\S]*Add Meeting[\s\S]*Notes/);
