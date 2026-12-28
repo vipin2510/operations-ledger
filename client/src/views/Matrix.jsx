@@ -6,7 +6,7 @@ import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, formatDueDate, today, isValidISO } from '../lib/format.js';
 import { can } from '../lib/perms.js';
-import { STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
+import { clampToTender, STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useDeleteProject } from '../lib/useDeleteProject.js';
@@ -26,7 +26,7 @@ function ProjectTasks({ project: p, canEdit }) {
   const add = () => {
     if (!title.trim()) { toast('Type the task first.'); return; }
     commit(d => {
-      const t = normalizeTask({ title: title.trim(), assignee: who.trim(), due: isValidISO(due) ? due : '', projectId: p.id, pipeline: p.pipeline, source: 'project', order: nextTaskOrder(d.tasks) }, d.pipelines);
+      const t = normalizeTask({ title: title.trim(), assignee: who.trim(), due: clampToTender(p, due).date, projectId: p.id, pipeline: p.pipeline, source: 'project', order: nextTaskOrder(d.tasks) }, d.pipelines);
       if (t) d.tasks.push(t);
       const q = d.projects.find(x => x.id === p.id); if (q) q.updatedAt = today();
     });

@@ -7,7 +7,7 @@ import { MicButton } from '../components/MicButton.jsx';
 import { TenderPanel } from '../components/TenderPanel.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, indianGroup, parseDigits, today, isValidISO, newId } from '../lib/format.js';
-import { normalizeProject, normalizeTask, nextTaskOrder, isPipeline, allPeople } from '../lib/model.js';
+import { clampToTender, normalizeProject, normalizeTask, nextTaskOrder, isPipeline, allPeople } from '../lib/model.js';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
@@ -112,7 +112,7 @@ function ProjectForm({ editing, pipelineKey }) {
         d.projects.push(np);
         // An optional first task, linked to the new project.
         if (stepText) {
-          const t = normalizeTask({ title: stepText, assignee: np.assignee, due: stepDue, projectId: np.id, pipeline: np.pipeline, source: 'project', order: nextTaskOrder(d.tasks) }, d.pipelines);
+          const t = normalizeTask({ title: stepText, assignee: np.assignee, due: clampToTender(np, stepDue).date, projectId: np.id, pipeline: np.pipeline, source: 'project', order: nextTaskOrder(d.tasks) }, d.pipelines);
           if (t) d.tasks.push(t);
         }
       });

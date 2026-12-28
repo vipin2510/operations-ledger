@@ -9,6 +9,7 @@ import {
   emptyDoc, normalizeDoc, normalizeProject, isPipeline,
   personByName, nearestTask, nearestApproval, addMissingPeople, normalizeTask, nextTaskOrder, normalizeMeeting, markDone,
 } from '../lib/model.js';
+import { clampToTender } from '../lib/model.js';
 import { visiblePipelineKeys, can, rankOf } from '../lib/perms.js';
 import { useToast } from './ToastContext.jsx';
 import { useAuth } from './AuthContext.jsx';
@@ -296,7 +297,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       const sw = words(said);
       let pick = null, best = 0;
       for (const f of hit.followups.filter(q => !q.done)) { const n = [...words(f.text)].filter(w => sw.has(w)).length; if (n > best) { best = n; pick = f; } }
-      const due = action.due && isValidISO(action.due) ? action.due : '';
+      const due = clampToTender(d.projects.find(p => p.id === hit.projectId), action.due && isValidISO(action.due) ? action.due : '', false).date;
       if (!pick && !due) { toast('Couldn’t tell which follow-up you meant on “' + hit.title + '” — open it and tick it.', 'error', 7000); return; }
       commit(x => {
         const c = x.approvals.find(q => q.id === hit.id); if (!c) return;
@@ -324,7 +325,10 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       if (!hit) { toast('Couldn’t find an open task close to “' + (action.title || '?') + '”.', 'error', 7000); return; }
       if (!can(me).editTask(hit)) { toast('You can’t edit “' + hit.title + '”.', 'error', 6000); return; }
       const linked = action.targetProject ? findProject(action.targetProject) : null;
-      const due = action.due && isValidISO(action.due) ? action.due : '';
+      let due = action.due && isValidISO(action.due) ? action.due : '';
+      const tp = linked || d.projects.find(p => p.id === hit.projectId);
+      let pulled = false;
+      if (due || linked) { const cl = clampToTender(tp, due || hit.due); if (cl.date && (cl.moved || due)) { pulled = cl.moved; due = cl.date; } }
       commit(x => {
         const t = x.tasks.find(q => q.id === hit.id); if (!t) return;
         if (action.newTitle && String(action.newTitle).trim()) t.title = String(action.newTitle).trim().slice(0, 200);
@@ -333,7 +337,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
         if (['high', 'normal', 'low'].includes(action.priority)) t.priority = action.priority;
         if (linked) { t.projectId = linked.id; t.pipeline = linked.pipeline; t.source = 'project'; }
       });
-      toast('Task updated: ' + hit.title, 'success', 5000);
+      toast('Task updated: ' + hit.title + (pulled ? ' — due ' + due + ', 2 days before the tender closes' : ''), 'success', pulled ? 7000 : 5000);
       return;
     }
 
@@ -347,8 +351,10 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
         order: nextTaskOrder(d.tasks),
       }, d.pipelines);
       if (!t) { toast('Couldn’t add that task — it needs a title.', 'error', 6000); return; }
+      const cl = clampToTender(linked, t.due);        // on a tender, the person must finish 2 days before it closes
+      t.due = cl.date;
       commit(x => { x.tasks.push(t); addMissingPeople(x, t.assignees, rosterNames); });
-      toast('Task added: ' + t.title + (linked ? ' (' + linked.name + ')' : ''), 'success', 5000);
+      toast('Task added: ' + t.title + (linked ? ' (' + linked.name + ')' : '') + (cl.moved ? ' — due ' + cl.date + ', 2 days before the tender closes' : ''), 'success', cl.moved ? 7000 : 5000);
       return;
     }
 
@@ -359,7 +365,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
       const title = String(action.nextStep || '').trim();
       if (!title) { toast('Stages and steps are gone — ask me to add a task instead.', null, 6000); return; }
       commit(x => {
-        const t = normalizeTask({ title, assignee: action.assignee || target.assignee || '', due: action.nextDue || '', projectId: target.id, pipeline: target.pipeline, source: 'project', order: nextTaskOrder(x.tasks) }, x.pipelines);
+        const t = normalizeTask({ title, assignee: action.assignee || target.assignee || '', due: clampToTender(target, action.nextDue || '').date, projectId: target.id, pipeline: target.pipeline, source: 'project', order: nextTaskOrder(x.tasks) }, x.pipelines);
         if (t) x.tasks.push(t);
       });
       toast('Task added to ' + target.name, 'success', 5000);
