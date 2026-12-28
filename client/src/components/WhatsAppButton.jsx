@@ -1,0 +1,48 @@
+import { useEffect, useRef, useState } from 'react';
+import { useLedger } from '../context/LedgerContext.jsx';
+import { personByName } from '../lib/model.js';
+import { IconDot } from './Icon.jsx';
+
+// A WhatsApp "follow up" button. One person → opens the chat with the message ready. Several → a small list to pick who.
+// `names`: who it can go to; `message(name)`: the text to start the chat with. People without a saved number are marked
+// (picking one takes you to People to add it).
+export function WhatsAppButton({ names, message, className = 'chev', title = 'Follow up on WhatsApp', stop = false, label = '' }) {
+  const { doc, whatsappTo, me } = useLedger();
+  const [menu, setMenu] = useState(null);       // { top, left } of the open list
+  const btn = useRef(null);
+  const list = [...new Map((names || []).filter(Boolean).map(n => [String(n).trim().toLowerCase(), String(n).trim()])).values()]
+    .filter(n => !(me && me.name && n.toLowerCase() === me.name.toLowerCase()));      // you do not follow up with yourself
+
+  useEffect(() => {
+    if (!menu) return undefined;
+    const close = () => setMenu(null);
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('mousedown', close); window.addEventListener('scroll', close, true); document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', close); window.removeEventListener('scroll', close, true); document.removeEventListener('keydown', onKey); };
+  }, [menu]);
+
+  if (!list.length) return null;
+  const go = n => { setMenu(null); whatsappTo(n, message(n)); };
+  const click = e => {
+    if (stop) e.stopPropagation();
+    if (list.length === 1) { go(list[0]); return; }
+    const r = btn.current.getBoundingClientRect();
+    setMenu(m => (m ? null : { top: r.bottom + 4, left: Math.max(8, Math.min(r.right - 220, window.innerWidth - 228)) }));
+  };
+  return (
+    <>
+      <button ref={btn} type="button" className={className + ' wa-btn'} title={list.length === 1 ? title + ' — ' + list[0] : title} aria-label={title} aria-haspopup={list.length > 1 ? 'menu' : undefined} onClick={click}>
+        <IconDot name="whatsapp" size={15} color="#25D366" />{label && <span className="wa-lbl">{label}</span>}
+      </button>
+      {menu && (
+        <ul className="wa-menu" role="menu" style={{ top: menu.top, left: menu.left }} onMouseDown={e => e.stopPropagation()}>
+          <li className="wa-menu-head">Follow up with…</li>
+          {list.map(n => {
+            const has = !!(personByName(doc.people, n) || {}).phone;
+            return <li key={n} role="none"><button type="button" role="menuitem" onClick={e => { if (stop) e.stopPropagation(); go(n); }}>{n}{!has && <small>no number</small>}</button></li>;
+          })}
+        </ul>
+      )}
+    </>
+  );
+}

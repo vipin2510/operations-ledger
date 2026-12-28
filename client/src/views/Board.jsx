@@ -13,6 +13,7 @@ import { TaskList } from './TaskList.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useTaskCalendar } from '../lib/useTaskCalendar.js';
 import { CalendarButton } from '../components/CalendarButton.jsx';
+import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 
 const PRIO = { high: 'High', normal: 'Normal', low: 'Low' };
 const lc = s => String(s || '').trim().toLowerCase();
@@ -129,6 +130,7 @@ export function Board() {
                       <span className="kb-who" title={(t.createdByName ? 'Owner: ' + t.createdByName + ' · ' : '') + 'Assigned to: ' + (who.join(', ') || 'nobody') + (who.length ? ' · ' + who.map(a => { const s = seenOf(t, a); return a + (s ? ' saw it ' + fmtWhen(s.at) : ' has not opened it'); }).join('; ') : '')}>{who.length ? who[0] : 'Unassigned'}</span>
                       {d && <span className={'ns-item-due ' + d.status} title={d.full}>{d.text}</span>}
                       <span className="kb-acts" onClick={e => e.stopPropagation()}>
+                        <WhatsAppButton names={t.assignees} className="chev kb-act" stop message={n => 'Hi ' + n + ', following up on: ' + t.title + (t.due ? ' (due ' + t.due + ')' : '') + '. Any update?'} />
                         <CalendarButton task={t} className="chev kb-act" stop />
                         {canEdit && <button className="chev kb-act" title="Edit this task" aria-label={'Edit ' + t.title} onClick={() => openModal('task', { editId: t.id })}><Icon name="pencil" /></button>}
                         {c.deleteTask(t) && <button className="chev kb-act kb-del" title="Delete this task" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}

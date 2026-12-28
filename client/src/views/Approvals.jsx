@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { Icon } from '../components/Icon.jsx';
+import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
 import { daysSince, newId, today } from '../lib/format.js';
@@ -155,6 +156,7 @@ export function Approvals() {
                         <span className="ap-fu-text">{f.text}</span>
                         {!f.done && f.date && <span className="ap-fu-due">{dueText(f.date)}</span>}
                         {who && <span className="ap-fu-who">{who}</span>}
+                        {!f.done && who && <WhatsAppButton names={[who]} message={n => 'Hi ' + n + ', following up on: ' + f.text + ' — ' + a.title + (f.date ? ' (due ' + fmtDay(f.date) + ')' : '') + '. Any update?'} />}
                         {!f.done && f.date && <button className="chev" title="Add this follow-up to my Google Calendar" onClick={() => addToCalendar(a, f)}><Icon name="calendar" /></button>}
                       </div>
                     );

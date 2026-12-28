@@ -6,10 +6,11 @@ import { useDialog } from '../context/DialogContext.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useTaskCalendar } from '../lib/useTaskCalendar.js';
 import { CalendarButton } from '../components/CalendarButton.jsx';
-import { Icon, IconDot } from '../components/Icon.jsx';
+import { Icon } from '../components/Icon.jsx';
+import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { can } from '../lib/perms.js';
 import { formatDueDate, fmtWhen } from '../lib/format.js';
-import { personByName, markDone, markOpen, seenOf } from '../lib/model.js';
+import { markDone, markOpen, seenOf } from '../lib/model.js';
 
 const PRIO_LABEL = { high: 'High', normal: 'Normal', low: 'Low' };
 const NEXT_PRIO = { low: 'normal', normal: 'high', high: 'low' };
@@ -24,7 +25,7 @@ const trail = t => {
 };
 
 export function TaskList({ tasks }) {
-  const { doc, commit, whatsappTo, calendarAdd, me } = useLedger();
+  const { doc, commit, calendarAdd, me } = useLedger();
   const c = can(me);
   const { openModal } = useUI();
   const toast = useToast();
@@ -81,20 +82,12 @@ export function TaskList({ tasks }) {
     });
   };
 
-  const waTask = t => {
-    const who = (t.assignees || []).find(a => personByName(doc.people, a)?.phone);
-    if (!who) return;
-    const p = t.projectId ? doc.projects.find(x => x.id === t.projectId) : null;
-    whatsappTo(who, 'Hi ' + who + ', regarding: ' + t.title + (p ? ' — project "' + p.name + '"' : '') + (t.due ? '. Expected by ' + t.due : '') + '.');
-  };
-
   const row = t => {
     const p = t.projectId ? doc.projects.find(x => x.id === t.projectId) : null;
     const d = t.due ? formatDueDate(t.due) : null;
     const isDone = t.status === 'done';
     const who = (t.assignees || []).length ? '👤 ' + t.assignees.join(', ') : '';
     const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, p && p.name, t.source === 'meeting' && 'from meeting', trail(t)].filter(Boolean).join(' · ');
-    const canWa = (t.assignees || []).some(a => personByName(doc.people, a)?.phone);
     return (
       <div key={t.id} className={'task-row ' + (isDone ? 'done ' : '') + (dragOver === t.id ? 'drag-over' : '')} draggable={!isDone}
         onDragStart={e => { dragId.current = t.id; if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
@@ -117,7 +110,7 @@ export function TaskList({ tasks }) {
           )}
         </div>
         <div className={'ns-item-due ' + (t.due ? d.status : 'none')} title={t.due ? d.full : undefined}>{t.due ? d.text : 'No date'}</div>
-        {canWa && <button className="chev" title="WhatsApp assignee about this" onClick={() => waTask(t)}><IconDot name="whatsapp" size={15} color="#25D366" /></button>}
+        {t.status !== 'done' && <WhatsAppButton names={t.assignees} message={n => 'Hi ' + n + ', following up on: ' + t.title + (p ? ' — project "' + p.name + '"' : '') + (t.due ? ' (due ' + t.due + ')' : '') + '. Any update?'} />}
         <CalendarButton task={t} />
         {c.editTask(t) && <button className="chev" title="Edit" onClick={() => openModal('task', { editId: t.id })}><Icon name="pencil" /></button>}
         {c.deleteTask(t) && <button className="chev" title="Delete" onClick={() => deleteTask(t)}><Icon name="trash" /></button>}

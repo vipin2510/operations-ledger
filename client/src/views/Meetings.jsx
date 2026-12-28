@@ -4,6 +4,7 @@ import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
+import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { today } from '../lib/format.js';
 
 const fmtDT = s => {
@@ -59,6 +60,7 @@ export function Meetings() {
                       <IconDot name="spark" size={12} /> {m.processedAt ? 'Re-process' : 'Process with AI'}
                     </button>}
                     {edit && <button className="chev" title={m.done ? 'Reopen meeting' : 'Mark completed'} onClick={() => markDone(m)}><Icon name={m.done ? 'spark' : 'check'} /></button>}
+                    <WhatsAppButton names={m.attendees} title="Follow up with attendees on WhatsApp" message={n => { const mine = (doc.tasks || []).filter(t => (m.taskIds || []).includes(t.id) && t.status !== 'done' && (t.assignees || []).some(a => a.toLowerCase() === n.toLowerCase())); return 'Hi ' + n + ', following up on our meeting "' + m.title + '"' + (mine.length ? '. Pending for you: ' + mine.map(t => t.title).join('; ') : '') + '. Any update?'; }} />
                     <button className="chev" title="Add to Google Calendar" onClick={() => addCal(m)}><Icon name="calendar" /></button>
                     {edit && <button className="chev" title="Edit" onClick={() => openModal('meeting', { editId: m.id })}><Icon name="pencil" /></button>}
                     {edit && <button className="chev" title="Delete" onClick={() => del(m)}><Icon name="trash" /></button>}
