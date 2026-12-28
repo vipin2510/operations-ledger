@@ -178,14 +178,24 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, [view, doc, me, sync, setView]);
 
   /* ── helpers shared by several screens ── */
-  const whatsappTo = useCallback((name, msg) => {
+  // Someone's WhatsApp number: the one they connected themselves (Connectors), else the one saved for them under People.
+  const rosterRef = useRef([]);
+  rosterRef.current = roster;
+  const phoneOf = useCallback(name => {
+    const k = String(name || '').trim().toLowerCase();
+    const mine = rosterRef.current.find(x => x.name.toLowerCase() === k && x.phone);
+    if (mine) return mine.phone;
     const person = personByName(docRef.current.people, name);
-    if (!person || !person.phone) {
-      toast('No WhatsApp number saved for "' + name + '". Add it under People.');
+    return (person && person.phone) || '';
+  }, []);
+  const whatsappTo = useCallback((name, msg) => {
+    const phone = phoneOf(name);
+    if (!phone) {
+      toast('No WhatsApp number for "' + name + '". They can connect it under Connectors, or add it under People.');
       setView('people');
       return;
     }
-    const ph = person.phone.replace(/[^\d]/g, '');
+    const ph = phone.replace(/[^\d]/g, '');
     window.open('https://wa.me/' + ph + (msg ? '?text=' + encodeURIComponent(msg) : ''), '_blank', 'noopener');
   }, [toast]);
 
@@ -360,8 +370,8 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
 
   const value = useMemo(() => ({
     doc, commit, view, setView, expandedId, setExpandedId, sync, blockers, me, team, above, refreshTeam,
-    whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction,
-  }), [doc, commit, view, expandedId, sync, me, team, above, refreshTeam, whatsappTo, notifyTask, calendarAdd, openProject, applyVoiceAction]);
+    whatsappTo, phoneOf, notifyTask, calendarAdd, openProject, applyVoiceAction,
+  }), [doc, commit, view, expandedId, sync, me, team, above, refreshTeam, whatsappTo, phoneOf, roster, notifyTask, calendarAdd, openProject, applyVoiceAction]);
 
   return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
 }

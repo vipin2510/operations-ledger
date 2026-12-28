@@ -2,7 +2,7 @@
 //   GET  /api/access                  → { users, roles }
 //   POST /api/access { users, roles } → replaces both (validated)
 import { requireGate, loadAccess, saveAccess } from '../gate.js';
-import { cleanRoles, cleanChains, roleRank, setRoleRanks, visiblePeople, MAIN_CHAIN } from '../access.js';
+import { cleanRoles, cleanChains, cleanPhone, roleRank, setRoleRanks, visiblePeople, MAIN_CHAIN } from '../access.js';
 import { wouldCycle } from '../report.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -15,7 +15,7 @@ export default async function handler(req, res) {
       const a = await loadAccess();
       // …only the people this person may see (their chain, the chains they are allowed into, and those above them for requests).
       const live = (a.users || []).filter(u => u.active !== false);
-      const roster = visiblePeople(req.user, live, a.roles, { withAbove: true }).map(u => ({ name: u.name, role: u.role, rank: roleRank(u.role) }));
+      const roster = visiblePeople(req.user, live, a.roles, { withAbove: true }).map(u => ({ name: u.name, role: u.role, rank: roleRank(u.role), ...(u.phone ? { phone: u.phone } : {}) }));      // (their WhatsApp number, if they connected one — the follow-up buttons use it)
       return res.status(200).json({ roster });
     } catch (e) { return res.status(500).json({ error: e.message }); }
   }
@@ -65,7 +65,7 @@ export default async function handler(req, res) {
         if (!isAdmin && (role === 'admin') !== !!(prev && prev.role === 'admin')) return res.status(403).json({ error: 'Only an admin can make someone an admin, or change one.' });
         const chain = String(u.chain || '').trim();
         if (chain && chain !== MAIN_CHAIN && !chains[chain]) return res.status(400).json({ error: 'Unknown chain for ' + email });
-        users.push({ email, name: String(u.name || '').trim().slice(0, 80) || email.split('@')[0], role, active: u.active !== false, reportsTo: String(u.reportsTo || '').trim().toLowerCase(), calendarId: String(u.calendarId || '').trim().slice(0, 200), chain: chain === MAIN_CHAIN ? '' : chain, addedAt: (prev && prev.addedAt) || new Date().toISOString() });
+        users.push({ email, name: String(u.name || '').trim().slice(0, 80) || email.split('@')[0], role, active: u.active !== false, reportsTo: String(u.reportsTo || '').trim().toLowerCase(), calendarId: String(u.calendarId || '').trim().slice(0, 200), chain: chain === MAIN_CHAIN ? '' : chain, phone: u.phone === undefined ? ((prev && prev.phone) || '') : (cleanPhone(u.phone) || ''), addedAt: (prev && prev.addedAt) || new Date().toISOString() });
       }
       if (!isAdmin) {                                        // admins can't be dropped or changed by anyone but an admin
         for (const p of current.users.filter(x => x.role === 'admin')) {

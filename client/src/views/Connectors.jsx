@@ -119,6 +119,94 @@ function ClearCalendar({ account, connected }) {
   );
 }
 
+// +91 is always filled in: type only the 10 digits. Anything pasted with a country code or a leading 0 is tidied up.
+const tenDigits = v => { let d = String(v || '').replace(/[^\d]/g, ''); if (d.length > 10 && d.startsWith('91')) d = d.slice(2); if (d.length > 10 && d.startsWith('0')) d = d.slice(1); return d.slice(0, 10); };
+const showPhone = p => { const d = String(p || '').replace(/[^\d]/g, ''); return d.length === 12 && d.startsWith('91') ? '+91 ' + d.slice(2, 7) + ' ' + d.slice(7) : (p || ''); };
+
+function PhoneField({ value, onChange, onEnter, id, label }) {
+  return (
+    <div className="wa-field">
+      <span className="wa-cc">+91</span>
+      <input id={id} className="field-input" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" aria-label={label || 'Mobile number'}
+        value={value} onChange={e => onChange(tenDigits(e.target.value))} onKeyDown={e => { if (e.key === 'Enter' && onEnter) onEnter(); }} />
+    </div>
+  );
+}
+
+// WhatsApp: give your number and you are connected. The follow-up buttons then reach you on it. Admin and CEO can set anybody's.
+function WhatsAppCard({ info, reload }) {
+  const toast = useToast();
+  const { me } = useLedger();
+  const manager = !!(me && can(me).users);
+  const mine = (info.whatsapp && info.whatsapp.phone) || '';
+  const [num, setNum] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [team, setTeam] = useState(null);                 // admins: everybody + their numbers
+  const [drafts, setDrafts] = useState({});
+
+  const loadTeam = useCallback(async () => {
+    const [u, w] = await Promise.all([api('/api/access'), api('/api/connectors?all=1')]);
+    if (u.ok) setTeam({ users: (u.data.users || []).filter(x => x.active !== false), phones: (w.ok && w.data.whatsapp) || {} });
+  }, []);
+  useEffect(() => { if (manager) loadTeam(); }, [manager, loadTeam]);
+
+  const send = async (action, body, done) => {
+    setBusy(true);
+    const r = await api('/api/connectors', { method: 'POST', body: { action, ...body } });
+    setBusy(false);
+    if (!r.ok) { toast(r.data.error || 'Could not save.', 'error', 6000); return false; }
+    toast(done, 'success'); reload(); if (manager) loadTeam(); return true;
+  };
+  const connect = async () => { if (num.length !== 10) { toast('Enter your 10-digit mobile number.'); return; } if (await send('whatsapp-save', { phone: num }, 'WhatsApp connected.')) { setNum(''); setEditing(false); } };
+  const disconnect = async () => { if (await send('whatsapp-remove', {}, 'WhatsApp disconnected.')) setEditing(false); };
+
+  return (
+    <section className="dash-card cn-card">
+      <div className="cn-head">
+        <span className="cn-ic"><Icon name="whatsapp" /></span>
+        <div><div className="cn-title">WhatsApp</div><div className="cn-sub">Add your mobile number and you’re connected. Follow-up buttons across ledgeop then message you on it.</div></div>
+        <span className={'cn-badge ' + (mine ? 'on' : '')}>{mine ? 'Connected' : 'Not connected'}</span>
+      </div>
+      {mine && !editing && <div className="cn-detail">Connected as <b>{showPhone(mine)}</b></div>}
+      {(!mine || editing) && (
+        <div className="wa-connect">
+          <PhoneField id="wa_mine" value={num} onChange={setNum} onEnter={connect} label="Your WhatsApp number" />
+          <button className="btn-primary" disabled={busy || num.length !== 10} onClick={connect}>{busy ? 'Connecting…' : mine ? 'Save number' : 'Connect WhatsApp'}</button>
+          {editing && <button className="btn-ghost" onClick={() => { setEditing(false); setNum(''); }}>Cancel</button>}
+        </div>
+      )}
+      {mine && !editing && (
+        <div className="cn-actions">
+          <button className="btn-ghost" onClick={() => { setEditing(true); setNum(tenDigits(mine)); }}>Change number</button>
+          <button className="btn-ghost" disabled={busy} onClick={disconnect}>Disconnect</button>
+        </div>
+      )}
+
+      {manager && team && (
+        <div className="wa-team">
+          <div className="wa-team-title">Team numbers <small>— you can set anyone’s</small></div>
+          {team.users.map(u => {
+            const cur = team.phones[u.email] || '';
+            const v = drafts[u.email] !== undefined ? drafts[u.email] : tenDigits(cur);
+            const changed = v !== tenDigits(cur);
+            return (
+              <div key={u.email} className="wa-team-row">
+                <span className="wa-team-name">{u.name}<small>{cur ? 'Connected' : 'Not connected'}</small></span>
+                <PhoneField value={v} onChange={x => setDrafts(d => ({ ...d, [u.email]: x }))} label={'WhatsApp number of ' + u.name}
+                  onEnter={() => changed && v.length === 10 && send('whatsapp-save', { email: u.email, phone: v }, u.name + '’s WhatsApp saved.').then(ok => ok && setDrafts(d => { const n = { ...d }; delete n[u.email]; return n; }))} />
+                <button className="btn-secondary" disabled={busy || !changed || v.length !== 10}
+                  onClick={async () => { if (await send('whatsapp-save', { email: u.email, phone: v }, u.name + '’s WhatsApp saved.')) setDrafts(d => { const n = { ...d }; delete n[u.email]; return n; }); }}>Save</button>
+                {cur && <button className="chev" title="Disconnect" aria-label={'Disconnect ' + u.name} disabled={busy} onClick={() => send('whatsapp-remove', { email: u.email }, u.name + '’s WhatsApp disconnected.')}><Icon name="trash" /></button>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function Connectors() {
   const toast = useToast();
   const dialog = useDialog();
@@ -184,20 +272,7 @@ export function Connectors() {
           </div>
         </section>
 
-        <section className="dash-card cn-card cn-soon">
-          <div className="cn-head">
-            <span className="cn-ic"><Icon name="whatsapp" /></span>
-            <div><div className="cn-title">WhatsApp</div><div className="cn-sub">Sharing a task or project to WhatsApp already works with no connection. Automatic reminders will come here.</div></div>
-            <span className="cn-badge">Coming soon</span>
-          </div>
-        </section>
-        <section className="dash-card cn-card cn-soon">
-          <div className="cn-head">
-            <span className="cn-ic"><Icon name="export" /></span>
-            <div><div className="cn-title">Gmail</div><div className="cn-sub">Turn emails into tasks and send updates from your own address.</div></div>
-            <span className="cn-badge">Coming soon</span>
-          </div>
-        </section>
+        <WhatsAppCard info={info} reload={load} />
       </div>
       <div className="cn-legal">How your data is handled: <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> · <a href="/terms" target="_blank" rel="noopener">Terms of Service</a></div>
     </div>

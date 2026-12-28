@@ -48,6 +48,16 @@ export function cleanPerms(raw) {
   };
 }
 
+// A phone number as WhatsApp wants it: "+" and the digits. Ten digits are taken as Indian (+91…); anything else must be 8-15 digits with its country code.
+// → '' when there is none, or null when it is not a usable number.
+export function cleanPhone(raw) {
+  let d = String(raw == null ? '' : raw).replace(/[^\d]/g, '');
+  if (!d) return '';
+  if (d.length === 11 && d[0] === '0') d = d.slice(1);
+  if (d.length === 10) d = '91' + d;
+  return d.length >= 8 && d.length <= 15 ? '+' + d : null;
+}
+
 const KEY = /^[a-z][a-z0-9_-]{0,23}$/;
 export const MAIN_CHAIN = 'main';        // the default chain (users whose `chain` is empty)
 // Parallel chains of people ("CA office", "Tender office" …). Stored next to the users: { key: { label } }.

@@ -7,7 +7,7 @@ vi.mock('./store.js', () => ({
   withLock: (id, fn) => fn(),
 }));
 let USER = { email: 'me@x.com', name: 'Me', perms: { users: false } };
-vi.mock('./gate.js', () => ({ requireGate: async req => { req.user = USER; return true; } }));
+vi.mock('./gate.js', () => ({ requireGate: async req => { req.user = USER; return true; }, loadAccess: async () => JSON.parse(JSON.stringify(mem.get('access') || { users: [], roles: {}, chains: {} })), saveAccess: async a => { mem.set('access', JSON.parse(JSON.stringify(a))); } }));
 const { default: handler, googleCallback } = await import('./routes/connectors.js');
 const { signState, readState } = await import('./connectors.js');
 
@@ -69,5 +69,32 @@ describe('connectors route', () => {
     r = res(); await handler(req({ method: 'GET', query: { all: '1' } }), r); expect(Object.keys(r.body.people).sort()).toEqual(['me@x.com', 'you@x.com']);
     r = res(); await handler(req({ method: 'POST', body: { action: 'google-disconnect' } }), r); expect(r.body.ok).toBe(true);
     expect(Object.keys(mem.get('connectors'))).toEqual(['you@x.com']);
+  });
+});
+
+describe('WhatsApp number', () => {
+  const seed = () => mem.set('access', { users: [{ email: 'me@x.com', name: 'Me', role: 'intern' }, { email: 'you@x.com', name: 'You', role: 'intern' }], roles: {}, chains: {} });
+  const post = async (body, user) => { if (user) USER = user; const r = res(); await handler(req({ method: 'POST', body }), r); return r; };
+  it('connects with just your number: 10 digits become +91…', async () => {
+    seed();
+    let r = await post({ action: 'whatsapp-save', phone: '98765 43210' });
+    expect(r.code).toBe(200); expect(r.body.phone).toBe('+919876543210');
+    expect(mem.get('access').users[0].phone).toBe('+919876543210');
+    r = res(); await handler(req({ method: 'GET' }), r); expect(r.body.whatsapp.phone).toBe('+919876543210');
+    r = await post({ action: 'whatsapp-save', phone: '+91 98765-43210' }); expect(r.body.phone).toBe('+919876543210');
+    r = await post({ action: 'whatsapp-save', phone: '12' }); expect(r.code).toBe(400);
+  });
+  it('disconnects', async () => {
+    seed(); await post({ action: 'whatsapp-save', phone: '9876543210' });
+    const r = await post({ action: 'whatsapp-remove' }); expect(r.code).toBe(200);
+    expect(mem.get('access').users[0].phone).toBe('');
+  });
+  it('only an admin can set somebody else’s number', async () => {
+    seed();
+    let r = await post({ action: 'whatsapp-save', email: 'you@x.com', phone: '9123456789' }); expect(r.code).toBe(403);
+    r = await post({ action: 'whatsapp-save', email: 'you@x.com', phone: '9123456789' }, { email: 'me@x.com', name: 'Me', perms: { users: true } });
+    expect(r.code).toBe(200); expect(mem.get('access').users[1].phone).toBe('+919123456789');
+    r = await post({ action: 'whatsapp-save', email: 'nobody@x.com', phone: '9123456789' }); expect(r.code).toBe(404);
+    r = res(); await handler(req({ method: 'GET', query: { all: '1' } }), r); expect(r.body.whatsapp).toEqual({ 'you@x.com': '+919123456789' });
   });
 });

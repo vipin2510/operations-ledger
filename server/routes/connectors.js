@@ -4,7 +4,8 @@
 //   POST /api/connectors { action: 'google-start' }       → { url }  (send the browser there)
 //   POST /api/connectors { action: 'google-disconnect' }  → { ok }
 //   GET  /api/connectors/google/callback?code&state       → Google redirects here; stores the token, then returns to /connectors
-import { requireGate } from '../gate.js';
+import { requireGate, loadAccess, saveAccess } from '../gate.js';
+import { cleanPhone } from '../access.js';
 import { googleConfig, authUrl, redirectUri, readState, exchangeCode, accountFromIdToken, getGoogle, setGoogle, revokeGoogle, connectedEmails, GOOGLE_SCOPES } from '../connectors.js';
 
 export default async function handler(req, res) {
@@ -16,10 +17,13 @@ export default async function handler(req, res) {
       if (req.query && req.query.all) {
         if (!req.user.perms.users) return res.status(403).json({ error: 'Only users with the “manage users” right can see this.' });
         const set = await connectedEmails();
-        return res.status(200).json({ people: Object.fromEntries([...set].map(e => [e, { google: true }])) });
+        const a = await loadAccess();
+        return res.status(200).json({ people: Object.fromEntries([...set].map(e => [e, { google: true }])), whatsapp: Object.fromEntries((a.users || []).filter(u => u.phone).map(u => [u.email, u.phone])) });
       }
       const conn = await getGoogle(me);
+      const mine = ((await loadAccess()).users || []).find(u => u.email === me);
       return res.status(200).json({
+        whatsapp: { phone: (mine && mine.phone) || '' },
         google: { available: g.available, connected: !!(conn && conn.refreshToken), account: conn ? conn.account : '', connectedAt: conn ? conn.connectedAt : null },
         redirectUri: req.user.perms.users ? redirectUri(req) : undefined,
       });
@@ -31,6 +35,19 @@ export default async function handler(req, res) {
         return res.status(200).json({ url: authUrl(req, me) });
       }
       if (action === 'google-disconnect') { await revokeGoogle(me); return res.status(200).json({ ok: true }); }
+      // WhatsApp: you give your own number and you are connected. Whoever manages the team can set anybody's.
+      if (action === 'whatsapp-save' || action === 'whatsapp-remove') {
+        const target = String((req.body && req.body.email) || me).trim().toLowerCase();
+        if (target !== me.toLowerCase() && !req.user.perms.users) return res.status(403).json({ error: 'Only an admin or the CEO can set someone else’s WhatsApp number.' });
+        const phone = action === 'whatsapp-save' ? cleanPhone(req.body && req.body.phone) : '';
+        if (action === 'whatsapp-save' && !phone) return res.status(400).json({ error: 'Enter a valid mobile number — 10 digits (the +91 is added for you).' });
+        const a = await loadAccess();
+        const u = (a.users || []).find(x => x.email.toLowerCase() === target);
+        if (!u) return res.status(404).json({ error: target === me.toLowerCase() ? 'You are not on the team list yet — ask an admin to add you.' : 'That person is not on the team list.' });
+        u.phone = phone;
+        await saveAccess({ users: a.users, roles: a.roles, chains: a.chains });
+        return res.status(200).json({ ok: true, email: u.email, phone });
+      }
       return res.status(400).json({ error: 'Unknown action.' });
     }
     res.setHeader('Allow', 'GET, POST');
