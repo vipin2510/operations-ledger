@@ -11,7 +11,7 @@ export const allowedUrl = u => {
 };
 
 const unescapePdf = s => s.replace(/\\([()\\])/g, '$1').replace(/\\\r?\n/g, '');
-// The web addresses sitting in link annotations, in page order, without repeats. Generic GeM pages (terms of service, SLA viewer) are skipped.
+// The web addresses sitting in link annotations, in page order, without repeats. The standard GeM general terms (GTC) are skipped; the bid's own terms page (bidsla) is read as text.
 export function extractGemLinks(buf) {
   const text = Buffer.isBuffer(buf) ? buf.toString('latin1') : String(buf || '');
   const seen = new Set(); const out = [];
@@ -19,28 +19,44 @@ export function extractGemLinks(buf) {
     const url = unescapePdf(m[1]).trim();
     const x = allowedUrl(url);
     if (!x || seen.has(x.href)) continue;
-    if (/\/apis\/v1\/gtc\//i.test(x.pathname) || /\/bidsla\//i.test(x.pathname)) continue;
-    if (!/\.pdf$/i.test(x.pathname) && !/downloadBuyerDoc|slafds/i.test(x.pathname + x.search)) continue;
+    if (/\/apis\/v1\/gtc\//i.test(x.pathname)) continue;
+    if (!/\.pdf$/i.test(x.pathname) && !/downloadBuyerDoc|slafds|\/bidsla\//i.test(x.pathname + x.search)) continue;
     seen.add(x.href); out.push(x.href);
     if (out.length >= MAX_ATTACHMENTS) break;
   }
   return out;
 }
 
-// → { ok:true, data:base64, bytes } | { ok:false, error }
+// A web page as plain text (scripts, styles and the GeM site menu around the terms removed).
+export function htmlText(h) {
+  let t = String(h).replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]*>/g, ' ');
+  t = t.replace(/&nbsp;/g, ' ').replace(/&rsquo;|&lsquo;/g, "'").replace(/&ndash;/g, '-').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
+  const a = t.search(/PREAMBLE|Terms and Conditions governing|Service Level Agreement/i);
+  const b = t.search(/WEB INFO|ABOUT GeM/);
+  return t.slice(a > 0 ? a : 0, b > a ? b : undefined).slice(0, 60000);
+}
+
+// → { ok:true, data:base64, bytes } | { ok:true, text, bytes } | { ok:false, error }
 export async function fetchAttachment(url, fetchImpl = fetch) {
   let cur = url;
   try {
     for (let hop = 0; hop < 4; hop++) {
       if (!allowedUrl(cur)) return { ok: false, error: 'not a gem.gov.in address' };
-      const r = await fetchImpl(cur, { redirect: 'manual', signal: AbortSignal.timeout(25000), headers: { 'user-agent': 'Mozilla/5.0 (ledgeop tender reader)', accept: 'application/pdf,*/*' } });
+      const r = await fetchImpl(cur, { redirect: 'manual', signal: AbortSignal.timeout(25000), headers: { 'user-agent': 'Mozilla/5.0 (ledgeop tender reader)', accept: 'application/pdf,text/html;q=0.8,*/*;q=0.5' } });
       if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { cur = new URL(r.headers.get('location'), cur).href; continue; }
       if (!r.ok) return { ok: false, error: 'GeM answered ' + r.status };
       const len = Number(r.headers.get('content-length') || 0);
       if (len > MAX_ATTACH_BYTES) return { ok: false, error: 'file is too big (' + Math.round(len / 1048576) + ' MB)' };
       const buf = Buffer.from(await r.arrayBuffer());
       if (buf.length > MAX_ATTACH_BYTES) return { ok: false, error: 'file is too big' };
-      if (buf.slice(0, 5).toString('latin1') !== '%PDF-') return { ok: false, error: 'it is not a PDF (GeM may want a login)' };
+      if (buf.slice(0, 5).toString('latin1') !== '%PDF-') {
+        // The bid's own terms page is a web page, not a PDF: keep its text.
+        if (/\/bidsla\//i.test(cur) && /html/i.test(r.headers.get('content-type') || '')) {
+          const text = htmlText(buf.toString('utf8'));
+          return text.length > 200 ? { ok: true, text, bytes: buf.length } : { ok: false, error: 'the terms page was empty' };
+        }
+        return { ok: false, error: 'it is not a PDF (GeM may want a login)' };
+      }
       return { ok: true, data: buf.toString('base64'), bytes: buf.length };
     }
     return { ok: false, error: 'too many redirects' };

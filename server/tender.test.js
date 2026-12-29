@@ -88,7 +88,16 @@ describe('tender links', () => {
     expect(extractGemLinks(SAMPLE)).toEqual([
       'https://bidplus.gem.gov.in/resources/upload_nas/DecQ426/bidding/biddoc/bid-1/1797844798.pdf',
       'https://bidplus.gem.gov.in/bidding/bid/downloadBuyerDoc/1/2.pdf',
-      'https://bidplus.gem.gov.in/resources/x/1797844798.pdf']);
+      'https://bidplus.gem.gov.in/resources/x/1797844798.pdf',
+      'https://bidplus.gem.gov.in/bidding/bid/bidsla/99']);
+  });
+  it('keeps the text of the bid terms page (bidsla) and nothing else of the site', async () => {
+    const html = '<html><script>var x=1;</script><nav>Login Sign Up</nav>PREAMBLE: Payment Calculation would be as below : Formula (inclusive of all taxes)= Price as per Buyer&rsquo;s Requirement (Lumpsum). ' + 'Service levels apply. '.repeat(30) + '<footer>WEB INFO Terms of Use</footer></html>';
+    const f = async () => ({ ok: true, status: 200, headers: { get: k => (k === 'content-type' ? 'text/html; charset=UTF-8' : null) }, arrayBuffer: async () => Buffer.from(html) });
+    const r = await fetchAttachment('https://bidplus.gem.gov.in/bidding/bid/bidsla/99', f);
+    expect(r.ok).toBe(true); expect(r.text).toContain('Lumpsum'); expect(r.text).toContain('Buyer\'s Requirement'); expect(r.text).not.toContain('Login'); expect(r.text).not.toContain('Terms of Use'); expect(r.text).not.toContain('var x');
+    const other = await fetchAttachment('https://bidplus.gem.gov.in/resources/x/1.pdf', f);
+    expect(other.ok).toBe(false);
   });
   it('only https gem.gov.in addresses may be fetched', () => {
     expect(allowedUrl('https://bidplus.gem.gov.in/a.pdf')).toBeTruthy();

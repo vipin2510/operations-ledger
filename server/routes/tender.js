@@ -131,9 +131,16 @@ async function readAttachments(pdfBuffer, fetchImpl, onStep = () => {}) {
       onStep('reading', urls.length, finished);
       const got = await fetchAttachment(url, fetchImpl);
       if (!got.ok) { out[i] = { url, ok: false, error: got.error, title: decodeURIComponent(url.split('/').pop().split('?')[0] || 'document').slice(0, 80) }; continue; }
-      const h = createHash('sha256').update(got.data).digest('hex');
+      const h = createHash('sha256').update(got.data || got.text).digest('hex');
       if (same.has(h)) continue;
       same.add(h);
+      if (got.text) {      // a web page of terms (the bid's own SLA page): read as text
+        try {
+          const r = await callLLM(ATTACH_SYSTEM, 'Here is the text of the bid\'s terms page. Extract what the bidder must do and deliver, the payment terms, and any penalties.\n\n' + got.text, ATTACH_TOOL);
+          out[i] = { ...r, url, ok: true, kind: r.kind || 'atc', title: r.title || 'Bid terms page (GeM)' };
+        } catch (e) { out[i] = { url, ok: false, error: 'the AI could not read it: ' + String(e.message || e).slice(0, 80), title: 'Bid terms page' }; }
+        continue;
+      }
       try {
         const r = await callLLM(ATTACH_SYSTEM, 'Here is the document. Extract what the bidder must do and deliver.', ATTACH_TOOL, { mime: 'application/pdf', data: got.data, name: url.split('/').pop().split('?')[0].slice(0, 100) || 'document.pdf' });
         // A second, narrower pass: the first one summarises; this one goes through the whole document for who may bid.
