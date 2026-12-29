@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useLedger } from './LedgerContext.jsx';
 
-const UICtx = createContext(null);
+export const UICtx = createContext(null);
 export const useUI = () => useContext(UICtx);
 
 export function UIProvider({ children }) {

@@ -67,10 +67,10 @@ export function Shortcuts() {
           <div className="sc-row" key={s.id}>
             <KeyBox combo={s.combo} onChange={c => setCombo(s.id, c)} onProblem={setProblem} />
             <span className="sc-arrow" aria-hidden="true">→</span>
-            <select className="field-select sc-action" aria-label="What the shortcut does" value={actions.some(a => a.id === s.action) ? s.action : ''} onChange={e => patch(s.id, { action: e.target.value })}>
+            <Select className="field-select sc-action" aria-label="What the shortcut does" value={actions.some(a => a.id === s.action) ? s.action : ''} onChange={e => patch(s.id, { action: e.target.value })}>
               {!actions.some(a => a.id === s.action) && <option value="">(no longer available)</option>}
               {groups.map(g => <optgroup key={g} label={g}>{actions.filter(a => a.group === g).map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</optgroup>)}
-            </select>
+            </Select>
             <button className="btn-ghost sc-del" onClick={() => del(s.id)} aria-label="Delete this shortcut" title="Delete"><Icon name="trash" /></button>
           </div>
         ))}

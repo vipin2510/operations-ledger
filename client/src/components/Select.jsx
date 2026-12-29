@@ -4,13 +4,14 @@ import { createPortal } from 'react-dom';
 // Themed dropdown that replaces the browser's <select>. Use it exactly like one:
 //   <Select value={x} onChange={e => set(e.target.value)}><option value="a">A</option>…</Select>
 // (also supports defaultValue, disabled, id and aria-label). The list is drawn in a portal so modals can't clip it.
-function collect(children, out = []) {
+function collect(children, out = [], group = '') {
   Children.forEach(children, c => {
     if (!isValidElement(c)) return;
-    if (c.type === Fragment) collect(c.props.children, out);
+    if (c.type === Fragment) collect(c.props.children, out, group);
+    else if (c.type === 'optgroup') collect(c.props.children, out, String(c.props.label || ''));
     else if (c.type === 'option') {
       const label = Children.toArray(c.props.children).join('');
-      out.push({ value: c.props.value !== undefined ? String(c.props.value) : label, label, disabled: !!c.props.disabled });
+      out.push({ value: c.props.value !== undefined ? String(c.props.value) : label, label, disabled: !!c.props.disabled, group });
     }
   });
   return out;
@@ -100,12 +101,15 @@ export function Select({ value, defaultValue, onChange, children, className = ''
       {open && pos && createPortal(
         <ul ref={list} id={uid} role="listbox" className="sel-list" style={{ left: pos.left, width: Math.max(pos.width, 160), top: pos.top, bottom: pos.bottom, maxHeight: pos.maxH }}>
           {options.map((o, i) => (
-            <li key={o.value + ':' + i} role="option" aria-selected={o.value === current} aria-disabled={o.disabled || undefined}
+            <Fragment key={o.value + ':' + i}>
+            {o.group && (i === 0 || options[i - 1].group !== o.group) && <li role="presentation" className="sel-group">{o.group}</li>}
+            <li role="option" aria-selected={o.value === current} aria-disabled={o.disabled || undefined}
               className={'sel-opt' + (i === hi ? ' hi' : '') + (o.value === current ? ' on' : '') + (o.disabled ? ' off' : '')}
               onMouseEnter={() => setHi(i)} onMouseDown={e => { e.preventDefault(); choose(o); }}>
               <span>{o.label}</span>
               {o.value === current && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>}
             </li>
+            </Fragment>
           ))}
         </ul>,
         document.body,

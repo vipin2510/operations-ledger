@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Select } from '../components/Select.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { api } from '../lib/api.js';
@@ -75,10 +76,10 @@ function ClearCalendarModal({ account, connected, onClose }) {
       <div className="modal-body cn-clear">
       {admin && people.length > 0 && (
         <label className="cn-clear-who">Whose calendar
-          <select className="field-input" value={target} onChange={e => pickTarget(e.target.value)}>
+          <Select className="field-select" value={target} onChange={e => pickTarget(e.target.value)}>
             <option value="" disabled={!connected}>{connected ? 'Mine (' + account + ')' : 'Mine — connect Google Calendar first'}</option>
             {people.map(u => <option key={u.email} value={u.email}>{u.name} — {u.email}</option>)}
-          </select>
+          </Select>
         </label>
       )}
       <div className="cn-clear-sub">Deletes <b>every</b> event on {who ? <><b>{who.name}</b>’s</> : 'your'} Google Calendar (<b>{who ? who.email : account}</b>) between two dates — yours too, not only what ledgeop added. It can’t be undone from here.</div>

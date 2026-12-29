@@ -71,14 +71,17 @@ export const ATTACH_SYSTEM = `You read one document attached to an Indian govern
 Pull out exactly what the winning bidder must do and deliver, with every number, quantity, place, period and amount as written. Never invent anything that is not in the document. Keep each point short and plain. Call record_attachment.`;
 
 // Read the linked documents (at most three at a time) and say which could not be fetched.
-async function readAttachments(pdfBuffer, fetchImpl) {
+async function readAttachments(pdfBuffer, fetchImpl, onStep = () => {}) {
   const urls = extractGemLinks(pdfBuffer);
+  onStep('found', urls.length, 0);
+  let finished = 0;
   const out = new Array(urls.length);
   const same = new Set();      // GeM often links one bundle under several names — read each distinct file once
   let next = 0;
   const worker = async () => {
     while (next < urls.length) {
       const i = next++; const url = urls[i];
+      onStep('reading', urls.length, finished);
       const got = await fetchAttachment(url, fetchImpl);
       if (!got.ok) { out[i] = { url, ok: false, error: got.error, title: decodeURIComponent(url.split('/').pop().split('?')[0] || 'document').slice(0, 80) }; continue; }
       const h = createHash('sha256').update(got.data).digest('hex');
@@ -90,29 +93,68 @@ async function readAttachments(pdfBuffer, fetchImpl) {
       } catch (e) { out[i] = { url, ok: false, error: 'the AI could not read it: ' + String(e.message || e).slice(0, 80), title: 'document' }; }
     }
   };
-  await Promise.all([0, 1, 2].slice(0, Math.max(1, Math.min(3, urls.length))).map(worker));
+  const run = async () => { try { await worker(); } finally { finished++; } };
+  await Promise.all([0, 1, 2].slice(0, Math.max(1, Math.min(3, urls.length))).map(() => run()));
   return out.filter(Boolean);
 }
 
+// ── Background jobs: reading a tender takes a minute or two, so the upload returns at once with a job id and the work runs on.
+//    The browser asks for the job's progress now and then. Jobs live in memory (a restart forgets running ones) for two hours.
+const JOBS = new Map();
+const JOB_TTL = 2 * 3600 * 1000;
+const MAX_ACTIVE = 3;
+const sweep = () => { const t = Date.now(); for (const [id, j] of JOBS) if (t - j.at > JOB_TTL) JOBS.delete(id); };
+const view = j => ({ id: j.id, name: j.name, status: j.status, step: j.step, progress: j.progress, at: j.at, error: j.error, code: j.code, tender: j.status === 'done' ? j.tender : undefined });
+export const jobPromise = id => (JOBS.get(id) || {}).done;
+export const clearJobs = () => JOBS.clear();
+
+async function runJob(job, { mime, data, name, who }) {
+  const set = (step, progress) => { job.step = step; if (progress != null) job.progress = progress; };
+  try {
+    set('Reading the tender document…', 8);
+    const out = await callLLM(TENDER_SYSTEM, 'Here is the tender document. Extract what the bidder must satisfy and supply.', TENDER_TOOL, { mime, data, name: name.slice(0, 120) });
+    set('Looking for linked documents…', 40);
+    let scope = [];
+    if (mime === 'application/pdf') {
+      try {
+        scope = await readAttachments(Buffer.from(data, 'base64'), (...a) => net.fetch(...a), (what, total, done) => {
+          if (what === 'found') set(total ? 'Found ' + total + ' linked document' + (total === 1 ? '' : 's') + '…' : 'No linked documents in this PDF.', 45);
+          else set('Reading linked documents (' + Math.min(done + 1, total) + ' of ' + total + ')…', 45 + Math.round((done / Math.max(1, total)) * 50));
+        });
+      } catch { scope = []; }
+    }
+    const t = cleanTender({ ...out, scope, fileName: name.slice(0, 200), at: new Date().toISOString(), by: who });
+    if (!t) { job.status = 'error'; job.code = 422; job.error = 'I could not find any tender conditions in that file. Is it the tender / bid document?'; return; }
+    job.tender = t; job.status = 'done'; set('Done', 100);
+  } catch (e) {
+    job.status = 'error'; job.code = 502; job.error = 'The AI could not read it: ' + String(e.message || e).slice(0, 200);
+  }
+}
+
+//   POST /api/tender { name, mime, data }  → 202 { job }        start reading in the background
+//   GET  /api/tender?job=<id>             → { job }             progress, and the tender once done
+//   GET  /api/tender                      → { jobs: [...] }     your recent jobs (so a reloaded page can pick them up again)
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
+  if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).json({ error: 'Use POST or GET.' });
   if (!(await requireGate(req, res))) return;
   const pj = req.user.perms && req.user.perms.projects;
   if (!pj || (pj.edit === 'none' && !pj.create)) return res.status(403).json({ error: 'You can’t change projects, so you can’t analyse a tender for one.' });
+  const owner = String(req.user.email || req.user.name || '').toLowerCase();
+  sweep();
+  if (req.method === 'GET') {
+    const id = String((req.query && req.query.job) || '');
+    if (id) { const j = JOBS.get(id); if (!j || j.owner !== owner) return res.status(404).json({ error: 'That tender job is gone (the server may have restarted). Upload the file again.' }); return res.status(200).json({ job: view(j) }); }
+    return res.status(200).json({ jobs: [...JOBS.values()].filter(j => j.owner === owner).map(view) });
+  }
   const b = req.body || {};
   const mime = String(b.mime || '').toLowerCase();
   const data = String(b.data || '').replace(/^data:[^,]*,/, '');
   if (!MIMES.includes(mime)) return res.status(400).json({ error: 'Upload the tender as a PDF, or a PNG / JPG photo of it.' });
   if (!data) return res.status(400).json({ error: 'The file was empty.' });
   if (data.length > MAX_BASE64) return res.status(413).json({ error: 'That file is too big (limit about 13 MB). Upload only the pages with the eligibility and scope.' });
-  try {
-    const out = await callLLM(TENDER_SYSTEM, 'Here is the tender document. Extract what the bidder must satisfy and supply.', TENDER_TOOL, { mime, data, name: String(b.name || 'tender.pdf').slice(0, 120) });
-    let scope = [];
-    if (mime === 'application/pdf') { try { scope = await readAttachments(Buffer.from(data, 'base64'), (...a) => net.fetch(...a)); } catch { scope = []; } }
-    const t = cleanTender({ ...out, scope, fileName: String(b.name || '').slice(0, 200), at: new Date().toISOString(), by: req.user.name || req.user.email });
-    if (!t) return res.status(422).json({ error: 'I could not find any tender conditions in that file. Is it the tender / bid document?' });
-    return res.status(200).json({ tender: t });
-  } catch (e) {
-    return res.status(502).json({ error: 'The AI could not read it: ' + String(e.message || e).slice(0, 200) });
-  }
+  if ([...JOBS.values()].filter(j => j.owner === owner && j.status === 'running').length >= MAX_ACTIVE) return res.status(429).json({ error: 'Three tenders are already being read for you. Wait for one to finish.' });
+  const job = { id: 'tj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), owner, name: String(b.name || 'tender.pdf').slice(0, 200), status: 'running', step: 'Starting…', progress: 2, at: Date.now() };
+  JOBS.set(job.id, job);
+  Object.defineProperty(job, 'done', { value: runJob(job, { mime, data, name: job.name, who: req.user.name || req.user.email }), enumerable: false });
+  return res.status(202).json({ job: view(job) });
 }

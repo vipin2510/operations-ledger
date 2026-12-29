@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { Select } from './Select.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { arrangeNav, availableNav, PEOPLE_VIEWS, SETTINGS_VIEWS } from '../lib/nav.js';
 import { useLedger } from '../context/LedgerContext.jsx';
@@ -153,11 +154,11 @@ export function Sidebar() {
             ? <button className="btn-ghost side-switch on" onClick={() => { viewAs.set(null); window.location.reload(); }} title="Go back to your Admin rights">
                 <Icon name="arrow" /> <span className="tab-label">Back to Admin (now: {me.roleLabel})</span>
               </button>
-            : <select className="side-viewas" aria-label="Use the app as another role" value="" title="Use the app exactly as someone in another role would see it"
+            : <Select className="side-viewas" aria-label="Use the app as another role" value="" title="Use the app exactly as someone in another role would see it"
                 onChange={e => { if (e.target.value) { viewAs.set(e.target.value); window.location.reload(); } }}>
                 <option value="">View as…</option>
                 {(me.viewRoles && me.viewRoles.length ? me.viewRoles : [{ key: 'manager', label: 'Manager' }, { key: 'developer', label: 'Developer' }, { key: 'intern', label: 'Intern' }]).map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
-              </select>
+              </Select>
         )}
         {gated && (me?.email || email) && <div className="side-user-id" title={me?.email || email}>{me?.name || me?.email || email}{me?.viewAs ? ' · as ' + me.roleLabel : ''}</div>}
         <div className="side-user-btns">

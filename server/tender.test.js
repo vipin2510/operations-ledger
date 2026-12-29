@@ -4,13 +4,22 @@ let USER = { email: 'm@x.com', name: 'Mina', perms: { projects: { edit: 'all', c
 vi.mock('./gate.js', () => ({ requireGate: async req => { req.user = USER; return true; } }));
 let LLM = null; const calls = [];
 vi.mock('./routes/voice.js', () => ({ callLLM: async (...a) => { calls.push(a); return typeof LLM === 'function' ? LLM(...a) : LLM; } }));
-const { default: tender } = await import('./routes/tender.js');
+const { default: tenderRaw, jobPromise, clearJobs } = await import('./routes/tender.js');
 const { default: docs, cleanRequirements } = await import('./routes/approvalDocs.js');
 const { cleanTender } = await import('../shared/tender.js');
 const { applyPatch } = await import('./access.js');
 
 const res = () => { const r = { code: 200, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
-beforeEach(() => { calls.length = 0; USER = { email: 'm@x.com', name: 'Mina', perms: { projects: { edit: 'all', create: true }, people: 'edit' } }; });
+// The tender is read as a background job; this drives it to the end and answers in the old one-shot shape.
+const tender = async (req, r) => {
+  const a = res(); await tenderRaw(req, a);
+  if (a.code !== 202) { r.code = a.code; r.body = a.body; return; }
+  await jobPromise(a.body.job.id);
+  const g = res(); await tenderRaw({ method: 'GET', query: { job: a.body.job.id } }, g);
+  const j = g.body.job;
+  r.code = j.status === 'done' ? 200 : j.code; r.body = j.status === 'done' ? { tender: j.tender } : { error: j.error };
+};
+beforeEach(() => { clearJobs(); calls.length = 0; USER = { email: 'm@x.com', name: 'Mina', perms: { projects: { edit: 'all', create: true }, people: 'edit' } }; });
 
 describe('tender analysis', () => {
   it('reads a PDF and returns cleaned criteria, items and documents', async () => {
@@ -134,5 +143,32 @@ describe('tender links: same file under several names', () => {
       const r = res(); await tender({ method: 'POST', body: { mime: 'application/pdf', data: pdf.toString('base64') } }, r);
       expect(r.body.tender.scope).toHaveLength(2); expect(calls).toHaveLength(3);
     } finally { net.fetch = real; LLM = null; }
+  });
+});
+
+describe('tender background job', () => {
+  it('answers at once with a job, shows progress, then the tender; only its owner can see it', async () => {
+    let release; const gate = new Promise(r => { release = r; });
+    LLM = async () => { await gate; return { criteria: [{ kind: 'other', short: 'a', text: 'a' }], items: [], documents: [] }; };
+    const a = res(); await tenderRaw({ method: 'POST', body: { name: 'x.pdf', mime: 'application/pdf', data: 'JVBERi0=' } }, a);
+    expect(a.code).toBe(202); expect(a.body.job).toMatchObject({ name: 'x.pdf', status: 'running' }); expect(a.body.job.tender).toBeUndefined();
+    const id = a.body.job.id;
+    let g = res(); await tenderRaw({ method: 'GET', query: { job: id } }, g); expect(g.body.job.status).toBe('running'); expect(g.body.job.step).toMatch(/Reading/);
+    let l = res(); await tenderRaw({ method: 'GET', query: {} }, l); expect(l.body.jobs.map(j => j.id)).toEqual([id]);
+    release(); await jobPromise(id);
+    g = res(); await tenderRaw({ method: 'GET', query: { job: id } }, g); expect(g.body.job).toMatchObject({ status: 'done', progress: 100 }); expect(g.body.job.tender.criteria).toHaveLength(1);
+    const real = USER; USER = { ...USER, email: 'other@x.com' };
+    g = res(); await tenderRaw({ method: 'GET', query: { job: id } }, g); expect(g.code).toBe(404);
+    l = res(); await tenderRaw({ method: 'GET', query: {} }, l); expect(l.body.jobs).toEqual([]);
+    USER = real;
+  });
+  it('a failed read ends as an error job, and no more than three run at once', async () => {
+    LLM = async () => { throw new Error('boom'); };
+    const r = res(); await tender({ method: 'POST', body: { mime: 'application/pdf', data: 'JVBERi0=' } }, r); expect(r.code).toBe(502); expect(r.body.error).toMatch(/boom/);
+    let release; const gate = new Promise(x => { release = x; }); LLM = async () => { await gate; return { criteria: [], items: [], documents: [] }; };
+    const ids = [];
+    for (let i = 0; i < 3; i++) { const a = res(); await tenderRaw({ method: 'POST', body: { mime: 'application/pdf', data: 'JVBERi0=' } }, a); expect(a.code).toBe(202); ids.push(a.body.job.id); }
+    const x = res(); await tenderRaw({ method: 'POST', body: { mime: 'application/pdf', data: 'JVBERi0=' } }, x); expect(x.code).toBe(429);
+    release(); await Promise.all(ids.map(jobPromise));
   });
 });

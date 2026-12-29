@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTenderJobs } from '../context/TenderJobsContext.jsx';
+import { TenderManual } from './TenderManual.jsx';
 import { api } from '../lib/api.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
@@ -68,8 +70,25 @@ function Detail({ t, id }) {
   return null;
 }
 
-export function TenderPanel({ tender, onChange, canEdit = true }) {
+// `ctx` says which project this panel belongs to ('p:<id>' or 'new:<n>'): that is how a tender read in the background finds its way back.
+// onChange gets a tender the AI just read (the form fills itself from it); onEdit gets hand-made changes.
+export function TenderPanel({ tender, onChange, onEdit, canEdit = true, ctx = 'new:0', who = '' }) {
   const toast = useToast();
+  const { jobs, start, take, watch } = useTenderJobs();
+  const [view, setView] = useState('ai');            // 'ai' (upload, the default) | 'manual'
+  const job = jobs.find(j => j.ctx === ctx);
+  const latest = useRef({ onChange, take, toast });
+  latest.current = { onChange, take, toast };
+  useEffect(() => watch(ctx), [ctx, watch]);          // while this panel is open the job is shown here, not in the tray
+  useEffect(() => {
+    if (!job) return;
+    const L = latest.current;
+    if (job.status === 'done' && job.tender) {
+      L.onChange(job.tender); L.take(job.id); setOpen('');
+      const sc = job.tender.scope || [];
+      L.toast('Tender read — ' + job.tender.criteria.length + ' conditions found' + (sc.length ? ', ' + sc.filter(a => a.ok).length + ' of ' + sc.length + ' linked documents read' : '') + '. Check them against the document, then save the project.', 'success', 8000);
+    } else if (job.status === 'error') { L.toast(job.error || 'Could not read the tender.', 'error', 9000); L.take(job.id); }
+  }, [job && job.status]);   // eslint-disable-line react-hooks/exhaustive-deps
   const dialog = useDialog();
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -83,11 +102,9 @@ export function TenderPanel({ tender, onChange, canEdit = true }) {
     setBusy(true);
     try {
       const data = await toBase64(file);
-      const r = await api('/api/tender', { method: 'POST', body: { name: file.name, mime, data } });
-      if (!r.ok) { toast(r.data.error || 'Could not read the tender.', 'error', 8000); return; }
-      onChange(r.data.tender); setOpen('');
-      const sc = r.data.tender.scope || [];
-      toast('Tender read — ' + r.data.tender.criteria.length + ' conditions found' + (sc.length ? ', ' + sc.filter(a => a.ok).length + ' of ' + sc.length + ' linked documents read (scope of work etc.)' : '') + '. Check them against the document, then save the project.', 'success', 8000);
+      const r = await start(ctx, file.name, mime, data);
+      if (!r.ok) { toast(r.error, 'error', 8000); return; }
+      toast('Reading the tender in the background — you can keep working.', 'success', 5000);
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   const remove = async () => {
@@ -96,10 +113,24 @@ export function TenderPanel({ tender, onChange, canEdit = true }) {
   };
 
   const badges = tenderBadges(tender);
+  const running = job && job.status === 'running';
   return (
     <div className="tn">
+      {canEdit && (
+        <div className="tn-mode" role="group" aria-label="How to fill the tender details">
+          <button type="button" className={view === 'ai' ? 'on' : ''} aria-pressed={view === 'ai'} onClick={() => setView('ai')}>AI uploader</button>
+          <button type="button" className={view === 'manual' ? 'on' : ''} aria-pressed={view === 'manual'} onClick={() => setView('manual')}>Manual filler</button>
+        </div>
+      )}
+      {view === 'manual' && canEdit ? <TenderManual key={(tender && tender.at) || 'blank'} tender={tender} who={who} onChange={onEdit || onChange} /> : <>
       <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp,.pdf" style={{ display: 'none' }} onChange={e => { upload(e.target.files[0]); e.target.value = ''; }} />
-      {!tender ? (
+      {running ? (
+        <div className="tn-run">
+          <b>Reading “{job.name}”…</b>
+          <div className="tj-bar"><i style={{ width: Math.max(4, job.progress || 0) + '%' }} /></div>
+          <div className="tj-step">{job.step || 'Working…'} <span>This runs in the background — you can close this window and carry on. It will show up in the box at the bottom right when ready.</span></div>
+        </div>
+      ) : !tender ? (
         <button type="button" className="tn-drop" disabled={busy || !canEdit} onClick={() => fileRef.current && fileRef.current.click()}
           onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); upload(e.dataTransfer.files[0]); }}>
           <Icon name="spark" />
@@ -137,6 +168,7 @@ export function TenderPanel({ tender, onChange, canEdit = true }) {
           <div className="tn-hint">Read by AI — always check the figures against the tender itself.</div>
         </>
       )}
+      </>}
     </div>
   );
 }

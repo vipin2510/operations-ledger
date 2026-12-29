@@ -67,10 +67,10 @@ export function Settings() {
 
       <div className="set-card">
         <label className="field-label" htmlFor="set_provider">Provider in use</label>
-        <select className="field-select" id="set_provider" value={provider} onChange={e => setProvider(e.target.value)}>
+        <Select className="field-select" id="set_provider" value={provider} onChange={e => setProvider(e.target.value)}>
           <option value="">Server default ({(PROVIDERS.find(p => p.id === s.activeProvider) || PROVIDERS[0]).label})</option>
           {PROVIDERS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-        </select>
+        </Select>
       </div>
 
       {PROVIDERS.map(p => (

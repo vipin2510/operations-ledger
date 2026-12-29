@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTenderJobs } from '../context/TenderJobsContext.jsx';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -20,7 +21,7 @@ const PLACEHOLDERS = {
 };
 const FALLBACK_PH = { name: 'e.g. New engagement', client: 'e.g. Client / Department', clientLabel: 'Client / Department' };
 
-export function ProjectModal({ editingId, pipeline }) {
+export function ProjectModal({ editingId, pipeline, tenderJobId }) {
   const { doc } = useLedger();
   const { closeModal } = useUI();
   const editing = editingId ? doc.projects.find(p => p.id === editingId) : null;
@@ -43,14 +44,16 @@ export function ProjectModal({ editingId, pipeline }) {
       </Modal>
     );
   }
-  return <ProjectForm editing={editing} pipelineKey={target} />;
+  return <ProjectForm editing={editing} pipelineKey={target} tenderJobId={tenderJobId} />;
 }
 
-function ProjectForm({ editing, pipelineKey }) {
+function ProjectForm({ editing, pipelineKey, tenderJobId }) {
   const { doc, commit, setView, me } = useLedger();
   const deleteProject = useDeleteProject();
   const { closeModal } = useUI();
   const toast = useToast();
+  const tj = useTenderJobs();
+  const [formId] = useState(() => newId());
   const pipe = doc.pipelines[pipelineKey];
   const ph = PLACEHOLDERS[pipelineKey] || FALLBACK_PH;
   const nameRef = useAutoFocus();
@@ -89,6 +92,14 @@ function ProjectForm({ editing, pipelineKey }) {
     if (t.estimatedValue && !firms.some(x => parseDigits(x.value) > 0)) { setFirms(list => list.map((x, i) => (i === 0 ? { ...x, value: indianGroup(t.estimatedValue) } : x))); filled.push('value'); }
     if (filled.length) toast('Filled from the tender: ' + filled.join(', ') + '. Check them.', 'success', 7000);
   };
+
+  // Opened from the "tender is ready" box for a project that does not exist yet: load what was read in the background.
+  const picked = useRef(false);
+  useEffect(() => {
+    if (picked.current || !tenderJobId || editing) return;
+    const j = tj.jobs.find(x => x.id === tenderJobId);
+    if (j && j.status === 'done' && j.tender) { picked.current = true; fillFromTender(j.tender); tj.take(j.id); }
+  });   // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = () => {
     const name = f.name.trim();
@@ -226,7 +237,7 @@ function ProjectForm({ editing, pipelineKey }) {
           {(f.section === 'gem' || pipelineKey === 'gem') && (
             <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 14, marginTop: 4 }}>
               <div className="field-label">Tender document</div>
-              <TenderPanel tender={tender} canEdit onChange={fillFromTender} />
+              <TenderPanel tender={tender} canEdit ctx={editing ? 'p:' + editing.id : 'new:' + formId} who={me && me.name} onChange={fillFromTender} onEdit={setTender} />
             </div>
           )}
 

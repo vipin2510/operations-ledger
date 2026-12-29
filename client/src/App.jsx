@@ -3,6 +3,8 @@ import { ToastProvider } from './context/ToastContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { LedgerProvider, useLedger } from './context/LedgerContext.jsx';
 import { UIProvider, useUI } from './context/UIContext.jsx';
+import { TenderJobsProvider } from './context/TenderJobsContext.jsx';
+import { TenderTray } from './components/TenderTray.jsx';
 import { DialogProvider } from './context/DialogContext.jsx';
 import { PrefsProvider } from './context/PrefsContext.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
@@ -62,6 +64,7 @@ function Shell() {
       </div>
 
       <FloatingActions />
+      <TenderTray />
       <ShortcutKeys />
       <Splash show={waiting} />
 
@@ -89,7 +92,9 @@ export function App() {
         <LedgerProvider>
           <PrefsProvider>
           <UIProvider>
+          <TenderJobsProvider>
             <Shell />
+          </TenderJobsProvider>
           </UIProvider>
           </PrefsProvider>
         </LedgerProvider>
