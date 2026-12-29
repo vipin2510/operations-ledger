@@ -227,7 +227,7 @@ function ClaudeCard() {
             <button className="chev" title="Remove" aria-label={'Remove ' + e} disabled={busy} onClick={() => save(info.emails.filter(x => x !== e))}><Icon name="close" /></button></div>
         ))}
         <div className="wa-connect">
-          <input type="email" value={email} placeholder="name@gmail.com" aria-label="Google account to allow" onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
+          <input className="field-input" style={{ flex: 1, minWidth: 180 }} type="email" value={email} placeholder="name@gmail.com" aria-label="Google account to allow" onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
           <button className="btn-secondary" disabled={busy || !email.trim()} onClick={add}>Allow</button>
         </div>
       </div>

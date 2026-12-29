@@ -1797,7 +1797,8 @@ main { padding: 12px 0 40px; }
 @media (max-width: 860px) { .cal-row { grid-template-columns: 1fr; } }
 
 /* Connectors page */
-.cn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; }
+.cn-grid { column-width: 340px; column-gap: 12px; }      /* cards of different heights pack under each other, no empty gaps */
+.cn-grid > .cn-card { break-inside: avoid; margin-bottom: 12px; display: block; }
 .cn-card { margin: 0; padding: 14px 16px; }
 .cn-head { display: flex; gap: 12px; align-items: flex-start; }
 .cn-head > div:nth-child(2) { flex: 1; min-width: 0; }
@@ -2118,7 +2119,8 @@ body.drawer-on .fab-menu, body.drawer-on .fab-stack { display: none !important; 
 }
 @media (max-width: 860px) { .kb-col { width: min(270px, 80vw); } .kb { grid-template-columns: repeat(3, min(270px, 80vw)) !important; } }
 @media (max-width: 700px) {
-  .meeting-grid, .cn-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .meeting-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .cn-grid { column-width: auto; column-count: 1; }
   .meeting-card, .cn-card { min-width: 0; max-width: 100%; box-sizing: border-box; }
   .meeting-card *, .cn-card * { max-width: 100%; overflow-wrap: anywhere; }
 }
