@@ -1,11 +1,14 @@
 // GeM tenders: upload the tender document (PDF or a photo of it) and the AI reads out what it asks for —
 // who may bid (turnover, experience, company age, certificates), what is to be supplied, the papers to attach, the dates and fees.
 //   POST /api/tender { name, mime, data: <base64> }  → { tender }   (the browser then saves it on the project)
+import { createHash } from 'node:crypto';
 import { requireGate } from '../gate.js';
 import { callLLM } from './voice.js';
 import { cleanTender, CRITERIA_KINDS } from '../../shared/tender.js';
+import { extractGemLinks, fetchAttachment } from '../tenderLinks.js';
 
 const MIMES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+export const net = { fetch: (...a) => globalThis.fetch(...a) };     // swapped out in tests
 export const MAX_BASE64 = 18 * 1024 * 1024;      // ≈ 13 MB of file; the proxy allows 25 MB bodies
 
 export const TENDER_TOOL = {
@@ -35,7 +38,8 @@ export const TENDER_TOOL = {
       },
       items: { type: 'array', description: 'Goods or services to be supplied', items: { type: 'object', properties: { name: { type: 'string' }, quantity: { type: 'string' }, spec: { type: 'string', description: 'Key specification, short' } }, required: ['name'] } },
       documents: { type: 'array', description: 'Documents the bidder must upload or attach', items: { type: 'string' } },
-      dates: { type: 'array', description: 'Key dates: bid end, opening, validity, delivery period', items: { type: 'object', properties: { label: { type: 'string' }, date: { type: 'string', description: 'Date as written (YYYY-MM-DD if clear) or a period such as "45 days"' } }, required: ['label', 'date'] } },
+      dates: { type: 'array', description: 'Key dates: bid end, bid opening, offer validity, PRE-BID MEETING (date, time and venue in the label), technical clarification period, contract / delivery period', items: { type: 'object', properties: { label: { type: 'string' }, date: { type: 'string', description: 'Date as written (YYYY-MM-DD if clear) or a period such as "45 days"' } }, required: ['label', 'date'] } },
+      info: { type: 'array', description: 'Buyer & terms worth knowing: contract period, evaluation method (QCBS weightage and marks), type of bid, MII compliance, MSE / startup relaxation, buyer / HOD e-mail ids, consignee and delivery address, beneficiary, pre-bid meeting venue, option clause', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] } },
       fees: { type: 'array', description: 'Money terms: EMD, tender fee, estimated value, performance security, payment terms', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] } },
     },
     required: ['criteria', 'items', 'documents'],
@@ -45,6 +49,50 @@ export const TENDER_TOOL = {
 export const TENDER_SYSTEM = `You read Indian government tender documents (GeM bids and similar) for a small software company and pull out what a bidder must satisfy.
 Be exact: copy numbers, years and rupee amounts as the document states them (₹1 Cr, 10 years, 3 orders). Never invent a condition that is not in the document.
 Split the eligibility into separate criteria, one per condition, and give each a short badge label. If the document does not say, leave it out. Keep every text short and plain. Call record_tender.`;
+
+export const ATTACH_TOOL = {
+  name: 'record_attachment',
+  description: 'Record what this document attached to a tender asks of the winning bidder.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      kind: { type: 'string', enum: ['scope', 'specification', 'atc', 'other'], description: 'scope = Scope of Work; specification = detailed technical / premise / hardware / software / training specifications; atc = the buyer\'s additional terms and conditions' },
+      title: { type: 'string', description: 'What this document is, in a few words' },
+      summary: { type: 'string', description: 'Three plain sentences: what work is to be done and what the winner must deliver' },
+      deliverables: { type: 'array', items: { type: 'string' }, description: 'Each thing to be delivered or done, with quantities and numbers (e.g. "Smart class lab at 12 schools", "20 trainers for 10 days")' },
+      penalties: { type: 'array', items: { type: 'string' }, description: 'Penalties, liquidated damages, SLA breaches, security deposit, blacklisting conditions' },
+      schedule: { type: 'array', description: 'Delivery, installation, training, warranty or maintenance timelines', items: { type: 'object', properties: { label: { type: 'string' }, when: { type: 'string' } }, required: ['label', 'when'] } },
+      conditions: { type: 'array', items: { type: 'string' }, description: 'Other terms the bidder must accept: payment terms, site conditions, who provides what, eligibility or experience asked here' },
+    },
+    required: ['kind', 'summary', 'deliverables'],
+  },
+};
+export const ATTACH_SYSTEM = `You read one document attached to an Indian government GeM tender (Scope of Work, specifications, or the buyer's additional terms) for a small software company deciding whether and how to bid.
+Pull out exactly what the winning bidder must do and deliver, with every number, quantity, place, period and amount as written. Never invent anything that is not in the document. Keep each point short and plain. Call record_attachment.`;
+
+// Read the linked documents (at most three at a time) and say which could not be fetched.
+async function readAttachments(pdfBuffer, fetchImpl) {
+  const urls = extractGemLinks(pdfBuffer);
+  const out = new Array(urls.length);
+  const same = new Set();      // GeM often links one bundle under several names — read each distinct file once
+  let next = 0;
+  const worker = async () => {
+    while (next < urls.length) {
+      const i = next++; const url = urls[i];
+      const got = await fetchAttachment(url, fetchImpl);
+      if (!got.ok) { out[i] = { url, ok: false, error: got.error, title: decodeURIComponent(url.split('/').pop().split('?')[0] || 'document').slice(0, 80) }; continue; }
+      const h = createHash('sha256').update(got.data).digest('hex');
+      if (same.has(h)) continue;
+      same.add(h);
+      try {
+        const r = await callLLM(ATTACH_SYSTEM, 'Here is the document. Extract what the bidder must do and deliver.', ATTACH_TOOL, { mime: 'application/pdf', data: got.data, name: url.split('/').pop().split('?')[0].slice(0, 100) || 'document.pdf' });
+        out[i] = { ...r, url, ok: true };
+      } catch (e) { out[i] = { url, ok: false, error: 'the AI could not read it: ' + String(e.message || e).slice(0, 80), title: 'document' }; }
+    }
+  };
+  await Promise.all([0, 1, 2].slice(0, Math.max(1, Math.min(3, urls.length))).map(worker));
+  return out.filter(Boolean);
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
@@ -59,7 +107,9 @@ export default async function handler(req, res) {
   if (data.length > MAX_BASE64) return res.status(413).json({ error: 'That file is too big (limit about 13 MB). Upload only the pages with the eligibility and scope.' });
   try {
     const out = await callLLM(TENDER_SYSTEM, 'Here is the tender document. Extract what the bidder must satisfy and supply.', TENDER_TOOL, { mime, data, name: String(b.name || 'tender.pdf').slice(0, 120) });
-    const t = cleanTender({ ...out, fileName: String(b.name || '').slice(0, 200), at: new Date().toISOString(), by: req.user.name || req.user.email });
+    let scope = [];
+    if (mime === 'application/pdf') { try { scope = await readAttachments(Buffer.from(data, 'base64'), (...a) => net.fetch(...a)); } catch { scope = []; } }
+    const t = cleanTender({ ...out, scope, fileName: String(b.name || '').slice(0, 200), at: new Date().toISOString(), by: req.user.name || req.user.email });
     if (!t) return res.status(422).json({ error: 'I could not find any tender conditions in that file. Is it the tender / bid document?' });
     return res.status(200).json({ tender: t });
   } catch (e) {

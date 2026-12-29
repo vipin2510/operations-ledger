@@ -17,6 +17,8 @@ const toBase64 = file => new Promise((resolve, reject) => {
 });
 
 // The badges for a tender: one per criterion, then the four groups. → [{ id, label, cls, count? }]
+const okDocs = t => (t.scope || []).filter(a => a.ok);
+const allOf = (t, k) => okDocs(t).flatMap(a => (a[k] || []).map(x => ({ x, from: a.title })));
 export function tenderBadges(t) {
   if (!t) return [];
   const b = (t.criteria || []).map((c, i) => ({ id: 'c' + i, label: c.short, cls: c.kind, mandatory: c.mandatory }));
@@ -24,6 +26,11 @@ export function tenderBadges(t) {
   if ((t.documents || []).length) b.push({ id: 'docs', label: 'Documents to attach', cls: 'group', count: t.documents.length });
   if ((t.fees || []).length) b.push({ id: 'fees', label: 'Fees & money', cls: 'group', count: t.fees.length });
   if ((t.dates || []).length) b.push({ id: 'dates', label: 'Dates', cls: 'group', count: t.dates.length });
+  if ((t.info || []).length) b.push({ id: 'info', label: 'Buyer & terms', cls: 'group', count: t.info.length });
+  if (okDocs(t).length) b.push({ id: 'scope', label: 'Scope of work', cls: 'scope', count: allOf(t, 'deliverables').length || okDocs(t).length });
+  if (allOf(t, 'penalties').length) b.push({ id: 'penalties', label: 'Penalties & SLA', cls: 'scope', count: allOf(t, 'penalties').length });
+  if (allOf(t, 'schedule').length) b.push({ id: 'schedule', label: 'Delivery schedule', cls: 'scope', count: allOf(t, 'schedule').length });
+  if (allOf(t, 'conditions').length) b.push({ id: 'terms', label: 'Buyer’s conditions', cls: 'scope', count: allOf(t, 'conditions').length });
   return b;
 }
 
@@ -42,6 +49,22 @@ function Detail({ t, id }) {
   if (id === 'docs') return <div className="tn-detail"><div className="tn-detail-h"><b>Documents the bidder must attach</b></div><ul>{t.documents.map((d, k) => <li key={k}>{d}</li>)}</ul></div>;
   if (id === 'fees') return <div className="tn-detail"><div className="tn-detail-h"><b>Fees & money</b></div><ul>{t.fees.map((d, k) => <li key={k}>{d.label}: <b>{d.value}</b></li>)}</ul></div>;
   if (id === 'dates') return <div className="tn-detail"><div className="tn-detail-h"><b>Key dates</b></div><ul>{t.dates.map((d, k) => <li key={k}>{d.label}: <b>{d.date}</b></li>)}</ul></div>;
+  if (id === 'info') return <div className="tn-detail"><div className="tn-detail-h"><b>Buyer & terms</b></div><ul>{t.info.map((d, k) => <li key={k}>{d.label}: <b>{d.value}</b></li>)}</ul></div>;
+  if (id === 'scope') return (
+    <div className="tn-detail">
+      <div className="tn-detail-h"><b>Scope of work</b> <span className="tn-sub">read from the documents linked in the tender</span></div>
+      {okDocs(t).map((a, k) => (
+        <div key={k} className="tn-doc">
+          <div><b>{a.title || 'Document'}</b> <a className="tn-link" href={a.url} target="_blank" rel="noreferrer noopener">open</a></div>
+          {a.summary && <p>{a.summary}</p>}
+          {a.deliverables.length > 0 && <ul>{a.deliverables.map((d, j) => <li key={j}>{d}</li>)}</ul>}
+        </div>
+      ))}
+    </div>
+  );
+  const LISTS = { penalties: ['Penalties, damages & SLA', 'penalties'], terms: ['Buyer’s conditions', 'conditions'] };
+  if (LISTS[id]) return <div className="tn-detail"><div className="tn-detail-h"><b>{LISTS[id][0]}</b></div><ul>{allOf(t, LISTS[id][1]).map((r, k) => <li key={k}>{r.x}{r.from ? <span className="tn-sub"> — {r.from}</span> : null}</li>)}</ul></div>;
+  if (id === 'schedule') return <div className="tn-detail"><div className="tn-detail-h"><b>Delivery, installation & training schedule</b></div><ul>{allOf(t, 'schedule').map((r, k) => <li key={k}>{r.x.label}: <b>{r.x.when}</b></li>)}</ul></div>;
   return null;
 }
 
@@ -63,7 +86,8 @@ export function TenderPanel({ tender, onChange, canEdit = true }) {
       const r = await api('/api/tender', { method: 'POST', body: { name: file.name, mime, data } });
       if (!r.ok) { toast(r.data.error || 'Could not read the tender.', 'error', 8000); return; }
       onChange(r.data.tender); setOpen('');
-      toast('Tender read — ' + r.data.tender.criteria.length + ' conditions found. Check them against the document, then save the project.', 'success', 7000);
+      const sc = r.data.tender.scope || [];
+      toast('Tender read — ' + r.data.tender.criteria.length + ' conditions found' + (sc.length ? ', ' + sc.filter(a => a.ok).length + ' of ' + sc.length + ' linked documents read (scope of work etc.)' : '') + '. Check them against the document, then save the project.', 'success', 8000);
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   const remove = async () => {
@@ -79,8 +103,8 @@ export function TenderPanel({ tender, onChange, canEdit = true }) {
         <button type="button" className="tn-drop" disabled={busy || !canEdit} onClick={() => fileRef.current && fileRef.current.click()}
           onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); upload(e.dataTransfer.files[0]); }}>
           <Icon name="spark" />
-          <b>{busy ? 'Reading the tender… this can take up to a minute' : 'Upload the tender — the AI finds its criteria'}</b>
-          <span>PDF or photo, up to 13 MB. Turnover, company age, experience, certificates, items, documents, dates and fees show up as badges.</span>
+          <b>{busy ? 'Reading the tender and its linked documents… this can take a minute or two' : 'Upload the tender — the AI finds its criteria'}</b>
+          <span>PDF or photo, up to 13 MB. Turnover, company age, experience, certificates, items, documents, dates and fees show up as badges. For a GeM bid PDF the linked Scope of Work, specifications and buyer terms are downloaded and read too.</span>
         </button>
       ) : (
         <>
@@ -96,6 +120,11 @@ export function TenderPanel({ tender, onChange, canEdit = true }) {
             </div>}
           </div>
           {tender.summary && <p className="tn-summary">{tender.summary}</p>}
+          {(tender.scope || []).some(a => !a.ok) && (
+            <div className="tn-warn">Could not read {(tender.scope || []).filter(a => !a.ok).length} linked document(s) — open them yourself or upload them:
+              {(tender.scope || []).filter(a => !a.ok).map((a, k) => <div key={k}><a className="tn-link" href={a.url} target="_blank" rel="noreferrer noopener">{a.title || 'document'}</a> <span className="tn-sub">({a.error})</span></div>)}
+            </div>
+          )}
           <div className="tn-badges" role="group" aria-label="Tender conditions">
             {badges.map(b => (
               <button type="button" key={b.id} className={'tn-b ' + b.cls + (open === b.id ? ' on' : '') + (b.mandatory === false ? ' soft' : '')} aria-pressed={open === b.id} onClick={() => setOpen(o => (o === b.id ? '' : b.id))}>

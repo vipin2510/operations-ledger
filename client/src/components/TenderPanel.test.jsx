@@ -23,3 +23,13 @@ describe('GeM tender panel', () => {
     expect(h).toContain('Turnover ₹1 Cr+'); expect(h).toContain('Company 10+ yrs old'); expect(h).toContain('Click a badge'); expect(h).toContain('Forest Dept');
   });
 });
+
+describe('badges for the linked documents', () => {
+  it('adds scope, penalties, schedule, buyer conditions and buyer & terms badges, and ignores unreadable documents', () => {
+    const ok = { ok: true, kind: 'scope', title: 'Scope of Work', url: 'https://x', summary: 's', deliverables: ['a', 'b'], penalties: ['p'], conditions: ['c1', 'c2'], schedule: [{ label: 'Install', when: '30 days' }] };
+    const bad = { ok: false, kind: 'other', title: 'bad', url: 'https://y', error: '404', deliverables: ['zzz'], penalties: ['zzz'], conditions: [], schedule: [] };
+    const b = tenderBadges({ criteria: [], items: [], documents: [], dates: [], fees: [], info: [{ label: 'Pre-bid', value: 'x' }], scope: [ok, bad] });
+    expect(b.map(x => x.label)).toEqual(['Buyer & terms', 'Scope of work', 'Penalties & SLA', 'Delivery schedule', 'Buyer’s conditions']);
+    expect(b.find(x => x.id === 'scope').count).toBe(2); expect(b.find(x => x.id === 'penalties').count).toBe(1);
+  });
+});
