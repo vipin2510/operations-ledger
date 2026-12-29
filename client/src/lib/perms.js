@@ -50,7 +50,7 @@ export function can(me) {
 export function viewAllowed(view, me) {
   const c = can(me);
   if (view === 'meetings') return c.meetings !== 'none';
-  if (view === 'people') return c.people !== 'none';
-  if (view === 'team' || view === 'settings') return c.users;
+  if (view === 'people') return c.people !== 'none' || !!c.users;      // People & Team: contacts, and (Admin / CEO) the team tabs
+  if (view === 'team' || view === 'ai') return !!c.users;
   return true;
 }

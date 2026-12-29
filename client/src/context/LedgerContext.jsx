@@ -36,7 +36,7 @@ function loadLocal() {
   }
 }
 
-const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'followups', 'report', 'team', 'connectors', 'settings', 'shortcuts'];
+const FIXED_VIEWS = ['dashboard', 'board', 'meetings', 'people', 'followups', 'report', 'team', 'connectors', 'settings', 'shortcuts', 'sidebar', 'ai'];
 const pathToView = p => {
   const clean = String(p || '/').replace(/\/+$/, '');
   const m = clean.match(/^\/pipelines\/([^/]+)$/);

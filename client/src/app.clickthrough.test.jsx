@@ -49,7 +49,7 @@ describe('click through every screen', () => {
     await act(async () => { root.render(<App />); }); await settle();
     const tabs = () => [...el.querySelectorAll('nav.tabs button.tab')];
     const labels = tabs().map(b => b.textContent.replace(/\d+$/, '').trim());
-    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Todo', 'Meetings', 'People', 'Daily Report']));
+    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Todo', 'Meetings', 'People & Team', 'Daily Report', 'Settings']));
     for (let i = 0; i < labels.length; i++) {
       const btn = tabs()[i];
       if (!btn || /^\+/.test(btn.textContent.trim()) || /Pipeline/.test(btn.textContent) && !btn.className.includes('tab-add') && btn.getAttribute('aria-expanded') !== null) continue;
@@ -162,7 +162,7 @@ describe('click through every screen', () => {
     expect([...el.querySelectorAll('.oc-node-name')].map(x => x.textContent)).toEqual(['Admin', 'Manager', 'Developer']);
     await click(el.querySelector('.oc-node:not(.empty)')); await settle();          // clicking a level opens its people on the right
     expect(el.querySelector('.oc-side .oc-people')).toBeTruthy();
-    await click([...el.querySelectorAll('.tm-tab')].find(b => b.textContent === 'People')); await settle();
+    await click([...el.querySelectorAll('.tm-tab')].find(b => b.textContent === 'Team members')); await settle();
     expect(el.querySelectorAll('.tm-card').length, 'a single card').toBe(1);
     expect([...el.querySelectorAll('.tm-sec-name')].map(x => x.textContent)).toEqual(['Admin', 'Manager', 'Developer']);
     expect(el.querySelector('.tm-r-manager').textContent).not.toContain('Manages team');   // Manager ≠ Admin

@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { usePrefs } from '../context/PrefsContext.jsx';
-import { NavCustomize } from './NavCustomize.jsx';
-import { arrangeNav } from '../lib/nav.js';
+import { arrangeNav, availableNav, PEOPLE_VIEWS, SETTINGS_VIEWS } from '../lib/nav.js';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -20,8 +19,7 @@ export function Sidebar() {
   const toast = useToast();
   const { gated, email, signOut } = useAuth();
   const fileRef = useRef(null);
-  const { prefs, setPref } = usePrefs();
-  const [customizing, setCustomizing] = useState(false);
+  const { prefs } = usePrefs();
   const [pipesOpen, setPipesOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ops_sidebar_collapsed') === '1'; } catch { return false; } });
   // Phones: the sidebar is an off-canvas drawer opened by the top-left menu button.
@@ -84,8 +82,8 @@ export function Sidebar() {
 
   const pipeActive = pipeKeys.includes(view) || view === 'all';
   const go = key => { setView(key); setExpandedId(null); setDrawer(false); };
-  const Tab = ({ k, icon, label, badge }) => (
-    <button className={'tab' + (view === k ? ' active' : '')} onClick={() => go(k)} title={isCollapsed ? label : undefined}>
+  const Tab = ({ k, icon, label, badge, on }) => (
+    <button className={'tab' + ((on || [k]).includes(view) ? ' active' : '')} onClick={() => go(k)} title={isCollapsed ? label : undefined}>
       <span className="tab-ic"><Icon name={icon} /></span><span className="tab-label">{label}</span>
       {badge != null && <span className="badge">{badge}</span>}
     </button>
@@ -119,15 +117,12 @@ export function Sidebar() {
     ),
     board: <Tab k="board" icon="board" label="Todo" badge={openTasks || null} />,
     meetings: c.meetings !== 'none' ? <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} /> : null,
-    people: c.people !== 'none' ? <Tab k="people" icon="user" label="People" badge={doc.people.length || null} /> : null,
+    people: <Tab k={c.people !== 'none' ? 'people' : 'team'} on={PEOPLE_VIEWS} icon="user" label="People & Team" badge={c.people !== 'none' ? (doc.people.length || null) : null} />,
     followups: (c.manageApprovals || (doc.approvals || []).length > 0) ? <Tab k="followups" icon="check" label="Follow-ups" badge={approvalsAttention || null} /> : null,
     report: <Tab k="report" icon="clock" label="Daily Report" badge={null} />,
-    connectors: <Tab k="connectors" icon="layers" label="Connectors" badge={null} />,
-    shortcuts: <Tab k="shortcuts" icon="target" label="My shortcuts" badge={null} />,
-    team: <Tab k="team" icon="gear" label="Team & Roles" badge={null} />,
-    settings: c.users ? <Tab k="settings" icon="spark" label="AI settings" badge={null} /> : null,
+    settings: <Tab k="connectors" on={SETTINGS_VIEWS} icon="gear" label="Settings" badge={null} />,
   };
-  const available = Object.keys(entries).filter(id => entries[id]);
+  const available = availableNav(c, doc);
   const { order } = arrangeNav(available, prefs.nav);
 
   return (
@@ -150,9 +145,6 @@ export function Sidebar() {
 
       <div className="tabs-row">
         {order.map(id => <Fragment key={id}>{entries[id]}</Fragment>)}
-        <button className="tab tab-custom" onClick={() => setCustomizing(true)} title="Put the sidebar in your own order">
-          <span className="tab-ic"><Icon name="gear" /></span><span className="tab-label">Customise sidebar</span>
-        </button>
       </div>
 
       <div className="side-user">
@@ -183,7 +175,6 @@ export function Sidebar() {
         </div>
       </div>}
     </nav>
-    {customizing && <NavCustomize available={available} nav={prefs.nav} onSave={v => setPref({ nav: v })} onClose={() => setCustomizing(false)} />}
     </>
   );
 }

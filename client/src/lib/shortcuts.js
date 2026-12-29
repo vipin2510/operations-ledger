@@ -28,7 +28,7 @@ export function comboProblem(combo) {
   return '';
 }
 
-const PAGES = [['dashboard', 'Dashboard'], ['board', 'Todo'], ['meetings', 'Meetings'], ['people', 'People'], ['report', 'Daily Report'], ['connectors', 'Connectors'], ['shortcuts', 'My shortcuts']];
+const PAGES = [['dashboard', 'Dashboard'], ['board', 'Todo'], ['meetings', 'Meetings'], ['people', 'People & Team'], ['report', 'Daily Report'], ['connectors', 'Connectors'], ['shortcuts', 'My shortcuts'], ['sidebar', 'Customise sidebar']];
 
 // Everything a shortcut can do, for the picker. Only what this person is allowed to do is offered.
 export function shortcutActions(doc, me) {
@@ -41,7 +41,7 @@ export function shortcutActions(doc, me) {
     c.createProject && { id: 'notes', label: 'Notes → projects', group: 'Do' },
     ...PAGES.filter(([k]) => k !== 'meetings' || c.meetings !== 'none').filter(([k]) => k !== 'people' || c.people !== 'none').map(([k, l]) => ({ id: 'go:' + k, label: 'Open ' + l, group: 'Go to' })),
     c.users && { id: 'go:team', label: 'Open Team & Roles', group: 'Go to' },
-    c.users && { id: 'go:settings', label: 'Open AI settings', group: 'Go to' },
+    c.users && { id: 'go:ai', label: 'Open AI settings', group: 'Go to' },
     { id: 'go:all', label: 'Open All projects', group: 'Go to' },
     ...visiblePipelineKeys(doc, me).map(k => ({ id: 'go:' + k, label: 'Open pipeline: ' + doc.pipelines[k].label, group: 'Go to' })),
   ];

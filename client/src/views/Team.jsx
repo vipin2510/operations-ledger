@@ -35,7 +35,7 @@ export const sortRoleKeys = keys => [...keys].sort((a, b) => {
   return a.localeCompare(b);
 });
 
-export function Team() {
+export function Team({ embedded = false, tab: tabProp, onTab } = {}) {
   const toast = useToast();
   const dialog = useDialog();
   const { me } = useLedger();
@@ -43,7 +43,9 @@ export function Team() {
   const [users, setUsers] = useState(null);
   const [roles, setRoles] = useState({});
   const [chains, setChains] = useState({});
-  const [tab, setTab] = useState('chart');       // chart | people | roles | chains (the last two: Admin and CEO)
+  const [tabState, setTabState] = useState('chart');       // chart | people | roles | chains (the last two: Admin and CEO)
+  const tab = embedded && tabProp ? tabProp : tabState;      // inside People & Team the hub owns the tabs
+  const setTab = embedded && onTab ? onTab : setTabState;
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -107,14 +109,14 @@ export function Team() {
   return (
     <div className="rp">
       <div className="dash-section-head">
-        <div className="dash-section-title">Team &amp; Roles</div>
+        {embedded ? <span /> : <div className="dash-section-title">Team &amp; Roles</div>}
         {admin && tab === 'people' && <div className="tm-head-actions">
           <button className="btn-secondary" onClick={() => setAdding(a => !a)}><Icon name="plus" /> Add person</button>
           <button className="btn-primary" disabled={saving || !dirty} onClick={save}>{saving ? 'Saving…' : 'Save changes'}</button>
         </div>}
       </div>
 
-      {(
+      {!embedded && (
         <div className="tm-tabs" role="tablist">
           {[['chart', 'Structure'], ['people', 'People'], ...(admin ? [['roles', 'Roles & access'], ['chains', 'Chains']] : [])].map(([k, t]) => (
             <button key={k} role="tab" aria-selected={tab === k} className={'tm-tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{t}</button>

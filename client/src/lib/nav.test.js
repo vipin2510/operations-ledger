@@ -1,19 +1,24 @@
 import { describe, it, expect } from 'vitest';
-import { arrangeNav, NAV_DEFAULT } from './nav.js';
+import { arrangeNav, availableNav, NAV_DEFAULT } from './nav.js';
 import { normalizeApproval, normalizeProject, sanitizePipelines, followupOwners } from './model.js';
 
 describe('sidebar order', () => {
-  const avail = ['dashboard', 'pipelines', 'board', 'people', 'report', 'team'];
+  const avail = ['dashboard', 'pipelines', 'board', 'people', 'report', 'settings'];
   it('starts in the default order, only with what the person may see', () => {
-    expect(arrangeNav(avail, null).order).toEqual(['dashboard', 'pipelines', 'board', 'people', 'report', 'team']);
+    expect(arrangeNav(avail, null).order).toEqual(['dashboard', 'pipelines', 'board', 'people', 'report', 'settings']);
   });
   it('follows the person’s own order; new entries land at the end; hidden ones go (never the dashboard)', () => {
-    const r = arrangeNav(avail, { order: ['team', 'board', 'gone'], hidden: ['report', 'dashboard', 'nope'] });
-    expect(r.order).toEqual(['team', 'board', 'dashboard', 'pipelines', 'people']);
-    expect(r.all).toEqual(['team', 'board', 'dashboard', 'pipelines', 'people', 'report']);
+    const r = arrangeNav(avail, { order: ['people', 'board', 'gone'], hidden: ['report', 'dashboard', 'settings', 'nope'] });
+    expect(r.order).toEqual(['people', 'board', 'dashboard', 'pipelines', 'settings']);
+    expect(r.all).toEqual(['people', 'board', 'dashboard', 'pipelines', 'report', 'settings']);
     expect([...r.hidden]).toEqual(['report']);
   });
-  it('knows every entry', () => { expect(NAV_DEFAULT).toContain('followups'); });
+  it('knows every entry; People & Team and Settings replace the old separate ones', () => { expect(NAV_DEFAULT).toContain('followups'); expect(NAV_DEFAULT).not.toContain('team'); expect(NAV_DEFAULT).not.toContain('connectors'); });
+  it('only offers what the person may use', () => {
+    const doc = { approvals: [] };
+    expect(availableNav({ meetings: 'none', people: 'none', users: false, manageApprovals: false }, doc)).toEqual(['dashboard', 'pipelines', 'board', 'report', 'settings']);
+    expect(availableNav({ meetings: 'edit', people: 'none', users: true, manageApprovals: true }, doc)).toEqual(['dashboard', 'pipelines', 'board', 'meetings', 'people', 'followups', 'report', 'settings']);
+  });
 });
 
 describe('follow-up with several people', () => {

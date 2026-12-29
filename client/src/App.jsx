@@ -13,7 +13,6 @@ import { StatsStrip } from './views/StatsStrip.jsx';
 import { Dashboard } from './views/Dashboard.jsx';
 import { Matrix } from './views/Matrix.jsx';
 import { Meetings } from './views/Meetings.jsx';
-import { People } from './views/People.jsx';
 import { ProjectModal } from './views/ProjectModal.jsx';
 import { SectionModal } from './views/SectionModal.jsx';
 import { TaskModal } from './views/TaskModal.jsx';
@@ -25,11 +24,9 @@ import { Report } from './views/Report.jsx';
 import { Board } from './views/Board.jsx';
 import { Approvals } from './views/Approvals.jsx';
 import { ApprovalModal } from './views/ApprovalModal.jsx';
-import { Team } from './views/Team.jsx';
-import { Settings } from './views/Settings.jsx';
-import { Shortcuts } from './views/Shortcuts.jsx';
 import { ShortcutKeys } from './components/ShortcutKeys.jsx';
-import { Connectors } from './views/Connectors.jsx';
+import { PeopleHub } from './views/PeopleHub.jsx';
+import { SettingsHub } from './views/SettingsHub.jsx';
 import { viewAllowed } from './lib/perms.js';
 import { isPipeline, TEAM_DEFAULTS, FIRM_DEFAULTS, allPeople } from './lib/model.js';
 
@@ -47,13 +44,10 @@ function Shell() {
   if (view === 'dashboard') body = <Dashboard />;
   else if (view === 'board') body = <Board />;
   else if (view === 'meetings') body = <Meetings />;
-  else if (view === 'people') body = <People />;
+  else if (view === 'people' || view === 'team') body = <PeopleHub />;
   else if (view === 'followups') body = <Approvals />;
   else if (view === 'report') body = <Report />;
-  else if (view === 'team') body = <Team />;
-  else if (view === 'settings') body = <Settings />;
-  else if (view === 'connectors') body = <Connectors />;
-  else if (view === 'shortcuts') body = <Shortcuts />;
+  else if (['settings', 'connectors', 'shortcuts', 'sidebar', 'ai'].includes(view)) body = <SettingsHub />;
   else if (view === 'all' || isPipeline(doc.pipelines, view)) body = <Matrix pipelineKey={view} />;
   else body = <Dashboard />;
 
