@@ -24,6 +24,7 @@ import tender from './routes/tender.js';
 import approvalDocs from './routes/approvalDocs.js';
 import authConfig from './routes/auth-config.js';
 import mcp from './routes/mcp.js';
+import claudeAccess from './routes/claudeAccess.js';
 import { mcpEnabled, resourceMetadata, serverMetadata, register, authorizePage, confirm, token } from './mcp/oauth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -62,9 +63,10 @@ app.all('/api/connectors', wrap(connectors));
 app.all('/api/notify', wrap(notify));
 app.all('/api/tender', wrap(tender));
 app.all('/api/approval-docs', wrap(approvalDocs));
+app.all('/api/claude-access', wrap(claudeAccess));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
-// Claude connector (MCP) — switched off unless MCP_ALLOWED_EMAILS is set.
+// Claude connector (MCP) — only accounts an admin has allowed (Connectors page) can ever sign in.
 const mcpOnly = fn => (req, res, next) => (mcpEnabled() ? Promise.resolve(fn(req, res)).catch(next) : res.status(404).json({ error: 'Not found.' }));
 app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], mcpOnly(resourceMetadata));
 app.get(['/.well-known/oauth-authorization-server', '/.well-known/oauth-authorization-server/mcp'], mcpOnly(serverMetadata));

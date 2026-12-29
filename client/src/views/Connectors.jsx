@@ -195,7 +195,48 @@ function WhatsAppCard({ info, reload }) {
   );
 }
 
+// Which accounts may link their Claude (claude.ai / Claude desktop) to ledgeop, so that chatting with Claude can add tenders and tasks.
+function ClaudeCard() {
+  const toast = useToast();
+  const [info, setInfo] = useState(null);     // { emails, url }
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api('/api/claude-access').then(r => { if (r.ok) setInfo(r.data); }); }, []);
+  if (!info) return null;
+  const save = async emails => {
+    setBusy(true);
+    const r = await api('/api/claude-access', { method: 'POST', body: { emails } });
+    setBusy(false);
+    if (!r.ok) { toast(r.data.error || 'Could not save.', 'error'); return; }
+    setInfo(r.data); setEmail(''); toast('Saved.', 'success');
+  };
+  const add = () => { const v = email.trim().toLowerCase(); if (v && !info.emails.includes(v)) save([...info.emails, v]); };
+  const copy = () => { try { navigator.clipboard.writeText(info.url); toast('Link copied.', 'success'); } catch { toast(info.url); } };
+  return (
+    <section className="dash-card cn-card">
+      <div className="cn-head">
+        <span className="cn-ic"><Icon name="spark" /></span>
+        <div><div className="cn-title">Claude</div><div className="cn-sub">Let a person’s own Claude add tenders and tasks to ledgeop just by chatting. Claude reads the tender; ledgeop only receives the result.</div></div>
+        <span className={'cn-badge ' + (info.emails.length ? 'on' : '')}>{info.emails.length ? info.emails.length + ' allowed' : 'Nobody yet'}</span>
+      </div>
+      <div className="cn-detail">In Claude: Settings → Connectors → Add custom connector → paste <code>{info.url}</code> <button className="btn-ghost" onClick={copy}>Copy link</button></div>
+      <div className="wa-team">
+        <div className="wa-team-title">Who may connect <small>— they sign in with this Google account and get exactly their own ledgeop rights</small></div>
+        {info.emails.map(e => (
+          <div key={e} className="wa-team-row"><span className="wa-team-name">{e}</span>
+            <button className="chev" title="Remove" aria-label={'Remove ' + e} disabled={busy} onClick={() => save(info.emails.filter(x => x !== e))}><Icon name="close" /></button></div>
+        ))}
+        <div className="wa-connect">
+          <input type="email" value={email} placeholder="name@gmail.com" aria-label="Google account to allow" onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
+          <button className="btn-secondary" disabled={busy || !email.trim()} onClick={add}>Allow</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function Connectors() {
+  const { me } = useLedger();
   const toast = useToast();
   const dialog = useDialog();
   const [info, setInfo] = useState(null);     // { google: { available, connected, account, connectedAt }, redirectUri? }
@@ -261,6 +302,7 @@ export function Connectors() {
         </section>
 
         <WhatsAppCard info={info} reload={load} />
+        {me && can(me).users && <ClaudeCard />}
       </div>
       <div className="cn-legal">How your data is handled: <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> · <a href="/terms" target="_blank" rel="noopener">Terms of Service</a></div>
     </div>

@@ -34,7 +34,7 @@ export default async function handler(req, res) {
   const challenge = () => res.setHeader('WWW-Authenticate', 'Bearer resource_metadata="' + baseUrl(req) + '/.well-known/oauth-protected-resource"');
   const h = (req.headers && req.headers.authorization) || '';
   const t = read('access', h.startsWith('Bearer ') ? h.slice(7).trim() : '');
-  if (!t || !isAllowed(t.e)) { challenge(); return res.status(401).json({ error: 'unauthorized' }); }
+  if (!t || !(await isAllowed(t.e))) { challenge(); return res.status(401).json({ error: 'unauthorized' }); }
   const u = await resolveUser({ headers: { authorization: 'Bearer ' + signSession(t.e) } });
   if (!u.ok) { challenge(); return res.status(401).json({ error: u.error || 'unauthorized' }); }
   if (req.method === 'GET' || req.method === 'DELETE') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'Use POST.' }); }

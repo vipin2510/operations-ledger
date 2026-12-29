@@ -20,13 +20,13 @@ const verifier = 'v'.repeat(50);
 const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
 const REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
 
-beforeEach(() => {
-  mem.clear(); invalidateAccess();
-  process.env.GOOGLE_CLIENT_ID = 'cid'; process.env.MCP_ALLOWED_EMAILS = ME; process.env.PUBLIC_URL = 'https://app.test';
+beforeEach(async () => {
+  mem.clear(); invalidateAccess(); await oauth.saveAllowedEmails([ME]);
+  process.env.GOOGLE_CLIENT_ID = 'cid'; process.env.PUBLIC_URL = 'https://app.test';
   mem.set('access', { users: [{ email: ME, name: 'Shubham Goyal', role: 'ceo', active: true }, { email: 'intern@x.com', name: 'Intern', role: 'intern', active: true }], roles: {} });
   mem.set('main', { projects: [], tasks: [], meetings: [], people: [], approvals: [], pipelines: { gem: { label: 'GeM Tenders', icon: 'x', stages: [{ id: 's1', label: 'S', full: 'S' }] } } });
 });
-afterEach(() => { vi.unstubAllGlobals(); delete process.env.MCP_ALLOWED_EMAILS; });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 async function connect(email = ME) {
   let r = res(); oauth.register(req({ body: { redirect_uris: [REDIRECT], client_name: 'Claude' } }), r);
@@ -40,11 +40,29 @@ async function connect(email = ME) {
 }
 const call = async (token, msg) => { const r = res(); await mcp(req({ method: 'POST', headers: { host: 'app.test', authorization: 'Bearer ' + token }, body: msg }), r); return r; };
 
-describe('the Claude connector is off unless an e-mail is allowed', () => {
-  it('answers 404 everywhere without MCP_ALLOWED_EMAILS', async () => {
-    process.env.MCP_ALLOWED_EMAILS = '';
-    expect(oauth.mcpEnabled()).toBe(false);
+describe('who may connect', () => {
+  it('is switched off without a Google login gate', async () => {
+    delete process.env.GOOGLE_CLIENT_ID;
     const r = res(); await mcp(req({ method: 'POST', body: {} }), r); expect(r.code).toBe(404);
+  });
+  it('nobody can connect until an admin allows an account, and removing it cuts the token off', async () => {
+    await oauth.saveAllowedEmails([]);
+    expect((await connect()).fail.code).toBe(403);
+    await oauth.saveAllowedEmails([ME]);
+    const { t } = await connect();
+    expect((await call(t.body.access_token, { jsonrpc: '2.0', id: 1, method: 'ping' })).code).toBe(200);
+    await oauth.saveAllowedEmails([]);
+    expect((await call(t.body.access_token, { jsonrpc: '2.0', id: 1, method: 'ping' })).code).toBe(401);
+  });
+  it('the admin route lists and saves the accounts (users right needed)', async () => {
+    const { default: route } = await import('./routes/claudeAccess.js');
+    const { signSession } = await import('./session.js');
+    const as = (email, method, body) => req({ method, body, headers: { host: 'app.test', authorization: 'Bearer ' + signSession(email) } });
+    const a = mem.get('access'); a.roles = { ...(a.roles || {}) }; mem.set('access', a); invalidateAccess();
+    let r = res(); await route(as('intern@x.com', 'POST', { emails: [ME] }), r); expect(r.code).toBe(403);
+    r = res(); await route(as(ME, 'POST', { emails: [ME, 'bad'] }), r); expect(r.code).toBe(400);
+    r = res(); await route(as(ME, 'POST', { emails: [' Other@X.com ', ME] }), r); expect(r.body.emails).toEqual(['other@x.com', ME]);
+    r = res(); await route(as(ME, 'GET'), r); expect(r.body).toMatchObject({ emails: ['other@x.com', ME], url: 'https://app.test/mcp' });
   });
 });
 
@@ -58,12 +76,12 @@ describe('sign-in (OAuth)', () => {
     r = res(); oauth.register(req({ body: { redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] } }), r); expect(r.code).toBe(201); expect(r.body.client_id).toMatch(/^olm\./);
     r = res(); oauth.register(req({ body: { redirect_uris: ['http://localhost:6274/cb'] } }), r); expect(r.code).toBe(201);
   });
-  it('shows the Google page only for a registered client with PKCE', () => {
+  it('shows the Google page only for a registered client with PKCE', async () => {
     let r = res(); oauth.register(req({ body: { redirect_uris: [REDIRECT] } }), r); const cid = r.body.client_id;
-    r = res(); oauth.authorizePage(req({ query: { client_id: cid, redirect_uri: REDIRECT, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 'x' } }), r);
+    r = res(); await oauth.authorizePage(req({ query: { client_id: cid, redirect_uri: REDIRECT, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 'x' } }), r);
     expect(r.code).toBe(200); expect(r.body).toContain(ME); expect(r.body).toContain('accounts.google.com/gsi/client');
-    r = res(); oauth.authorizePage(req({ query: { client_id: cid, redirect_uri: 'https://claude.ai/other', response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256' } }), r); expect(r.code).toBe(400);
-    r = res(); oauth.authorizePage(req({ query: { client_id: cid, redirect_uri: REDIRECT, response_type: 'code' } }), r); expect(r.code).toBe(400);
+    r = res(); await oauth.authorizePage(req({ query: { client_id: cid, redirect_uri: 'https://claude.ai/other', response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256' } }), r); expect(r.code).toBe(400);
+    r = res(); await oauth.authorizePage(req({ query: { client_id: cid, redirect_uri: REDIRECT, response_type: 'code' } }), r); expect(r.code).toBe(400);
   });
   it('gives the allowed Google account a code, then tokens (PKCE checked), and refreshes', async () => {
     const c = await connect();
