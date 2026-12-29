@@ -12,6 +12,7 @@ import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useDeleteProject } from '../lib/useDeleteProject.js';
 import { useTaskCalendar } from '../lib/useTaskCalendar.js';
 import { CalendarButton } from '../components/CalendarButton.jsx';
+import { TenderView } from '../components/TenderPanel.jsx';
 
 function ProjectTasks({ project: p, canEdit }) {
   const { doc, commit, me } = useLedger();
@@ -152,6 +153,12 @@ function Detail({ project: p }) {
         <ProjectTasks project={p} canEdit={canEdit} />
       </div>
 
+      {p.tender && (
+        <div style={{ gridColumn: '1/-1', borderTop: '1px solid var(--line-soft)', paddingTop: 14 }}>
+          <div className="detail-label" style={{ color: 'var(--copper)' }}>Tender details</div>
+          <TenderView tender={p.tender} />
+        </div>
+      )}
       {p.notes && <div className="detail-notes"><div className="detail-label">Notes</div><div className="detail-value">{p.notes}</div></div>}
       <div className="detail-actions">
         {canEdit && <button className="btn-secondary" onClick={() => openModal('project', { editingId: p.id })}><Icon name="pencil" /> Edit Full</button>}

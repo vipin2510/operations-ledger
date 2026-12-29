@@ -2716,3 +2716,16 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .sel.side-viewas .sel-text { flex: 1; }
 .tn-man .crit { grid-template-columns: 140px minmax(0, 1fr) auto auto; }
 .tn-man .crit > input:nth-of-type(2) { grid-column: 1 / -1; order: 5; }
+
+/* the one-page bid brief */
+.tn-brief { margin: 10px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.tn-brief-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.tn-overview { margin: 4px 0 10px; font-size: 14px; }
+.tn-tbl { width: 100%; border-collapse: collapse; font-size: 13px; margin: 2px 0 8px; }
+.tn-tbl th { text-align: left; font-weight: 600; width: 34%; vertical-align: top; padding: 6px 10px 6px 0; border-top: 1px solid var(--line); color: var(--ink-2); }
+.tn-tbl td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.tn-tbl tr:first-child th, .tn-tbl tr:first-child td { border-top: 0; }
+.tn-sec { margin-top: 10px; } .tn-sec-h { font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--copper, #a05a1c); margin-bottom: 3px; }
+.tn-sec ul { margin: 4px 0 4px 18px; padding: 0; font-size: 13px; } .tn-sec li { margin: 3px 0; }
+.tn-sec.warn { background: #fbf3e0; border-radius: 8px; padding: 8px 12px; } .tn-sec.warn .tn-sec-h { color: #7a5410; }
+@media (max-width: 720px) { .tn-tbl th { width: 42%; } }

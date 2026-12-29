@@ -59,16 +59,63 @@ export const ATTACH_TOOL = {
       kind: { type: 'string', enum: ['scope', 'specification', 'atc', 'other'], description: 'scope = Scope of Work; specification = detailed technical / premise / hardware / software / training specifications; atc = the buyer\'s additional terms and conditions' },
       title: { type: 'string', description: 'What this document is, in a few words' },
       summary: { type: 'string', description: 'Three plain sentences: what work is to be done and what the winner must deliver' },
+      estimatedValue: { type: 'number', description: 'Estimated cost / contract value of the whole tender in rupees as a plain number (e.g. 11370000 for Rs. 1,13,70,000), or 0 if this document does not say' },
+      closing: { type: 'string', description: 'Last date for bid submission as YYYY-MM-DD if this document states one, else empty' },
+      contacts: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] }, description: 'Facts worth keeping that are not delivery work: estimated cost, bank details for EMD, number of sites, contact person, address' },
       deliverables: { type: 'array', items: { type: 'string' }, description: 'Each thing to be delivered or done, with quantities and numbers (e.g. "Smart class lab at 12 schools", "20 trainers for 10 days")' },
       penalties: { type: 'array', items: { type: 'string' }, description: 'Penalties, liquidated damages, SLA breaches, security deposit, blacklisting conditions' },
       schedule: { type: 'array', description: 'Delivery, installation, training, warranty or maintenance timelines', items: { type: 'object', properties: { label: { type: 'string' }, when: { type: 'string' } }, required: ['label', 'when'] } },
+      terms: { type: 'array', description: 'Commercial and procedural terms stated here, each as label + value: security deposit / performance guarantee, payment terms, warranty, delivery period, selection method (QCBS weights), pre-bid meeting and who must sign, experience and registration-age requirements as worded, quantity if given', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] } },
+      eligibility: { type: 'object', description: 'Who may bid, split by who must satisfy it. vendor = the bidder / dealer; oem = the manufacturer; either = the document says "bidder or OEM" or "OEM/bidder" without saying which', properties: {
+        vendor: { type: 'array', items: { type: 'object', properties: { criterion: { type: 'string' }, requirement: { type: 'string' } }, required: ['criterion', 'requirement'] } },
+        oem: { type: 'array', items: { type: 'object', properties: { criterion: { type: 'string' }, requirement: { type: 'string' } }, required: ['criterion', 'requirement'] } },
+        either: { type: 'array', items: { type: 'object', properties: { criterion: { type: 'string' }, requirement: { type: 'string' } }, required: ['criterion', 'requirement'] } } } },
+      marks: { type: 'array', description: 'The technical / quality marking scheme: each parameter with its maximum marks and what earns them', items: { type: 'object', properties: { parameter: { type: 'string' }, marks: { type: 'string' }, note: { type: 'string' } }, required: ['parameter', 'marks'] } },
       conditions: { type: 'array', items: { type: 'string' }, description: 'Other terms the bidder must accept: payment terms, site conditions, who provides what, eligibility or experience asked here' },
     },
     required: ['kind', 'summary', 'deliverables'],
   },
 };
-export const ATTACH_SYSTEM = `You read one document attached to an Indian government GeM tender (Scope of Work, specifications, or the buyer's additional terms) for a small software company deciding whether and how to bid.
-Pull out exactly what the winning bidder must do and deliver, with every number, quantity, place, period and amount as written. Never invent anything that is not in the document. Keep each point short and plain. Call record_attachment.`;
+export const ATTACH_SYSTEM = `You read one document attached to an Indian government GeM tender (Scope of Work, specifications, or the buyer's additional terms) for a small company deciding whether and how to bid.
+Pull out exactly what the winning bidder must do and deliver, with every number, quantity, place, period and amount as written. Never invent anything that is not in the document.
+Be exhaustive about WHO MAY BID: go through the whole document and list every eligibility condition, one line each — the bidder's turnover, experience, years of registration, registrations and tax papers, affidavits, the pre-bid / annexure requirements, and separately every condition on the OEM (turnover, manufacturing, BIS / ISO / RoHS / CE / EDLA and other certificates, warranty undertaking, product life, local content). If a condition says "bidder or OEM" or "OEM/bidder" without saying which, put it under either. Also list the full marking scheme (each parameter and its marks, including experience, presentation and pre-bid marks). Keep each point short and plain. Call record_attachment.`;
+
+const CRIT_ARR = { type: 'array', items: { type: 'object', properties: { criterion: { type: 'string' }, requirement: { type: 'string' } }, required: ['criterion', 'requirement'] } };
+export const ELIG_TOOL = {
+  name: 'record_eligibility',
+  description: 'Every eligibility condition in this tender document, by who must satisfy it, and the marking scheme.',
+  input_schema: { type: 'object', properties: { vendor: CRIT_ARR, oem: CRIT_ARR, either: CRIT_ARR,
+    marks: { type: 'array', items: { type: 'object', properties: { parameter: { type: 'string' }, marks: { type: 'string' }, note: { type: 'string' } }, required: ['parameter', 'marks'] } } }, required: ['vendor', 'oem', 'either'] },
+};
+export const ELIG_SYSTEM = `You read an Indian government tender document and list ONLY who may bid, as completely as possible — nothing is to be skipped.
+Go through the document from the first page to the last and give one line per condition under: vendor (the bidder / dealer / service provider), oem (the manufacturer: turnover, manufacturing in India, every certificate such as BIS, RoHS, CE, CB, FCC, Energy Star, ISO 9001 / 14001 / 27001 / 45001 / 50001, EDLA, software and warranty undertakings, product life, local content, its own affidavits), or either (wording such as "bidder or OEM" or "OEM/bidder" that does not say which must comply, for example years of registration, years of experience, ISO certificates, financial standing).
+Include the bidder's registrations, tax and ITR papers, affidavits and stamp-paper requirements, pre-bid or annexure signatures, EMD exemptions and security deposit. Copy numbers, years, percentages and rupee amounts exactly; do not invent. Also give the full marking scheme. Call record_eligibility.`;
+
+export const BRIEF_TOOL = {
+  name: 'record_brief',
+  description: 'The one-page brief of this tender for a company deciding whether to bid.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      overview: { type: 'string', description: 'What the bid is in two plain sentences: what is to be supplied or done, where, how many sites, for whom, and any training or warranty' },
+      keyFacts: { type: 'array', description: 'Buyer, last date and time, any corrigendum, estimated value (with value per site if sites are known), EMD (the exact EMD amount from the EMD detail — it is NOT the estimated value) and who is exempt, delivery period and warranty, selection method (QCBS weights, minimum technical marks), security deposit', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] } },
+      eligibility: { type: 'object', description: 'Every eligibility condition, once, under who must satisfy it', properties: {
+        vendor: { type: 'array', items: { type: 'object', properties: { criterion: { type: 'string' }, requirement: { type: 'string' } }, required: ['criterion', 'requirement'] } },
+        oem: { type: 'array', items: { type: 'object', properties: { criterion: { type: 'string' }, requirement: { type: 'string' } }, required: ['criterion', 'requirement'] } },
+        either: { type: 'array', items: { type: 'object', properties: { criterion: { type: 'string' }, requirement: { type: 'string' } }, required: ['criterion', 'requirement'] } } } },
+      marks: { type: 'array', description: 'Marking scheme with maximum marks per parameter and what earns them; include the pre-bid / presentation marks', items: { type: 'object', properties: { parameter: { type: 'string' }, marks: { type: 'string' }, note: { type: 'string' } }, required: ['parameter', 'marks'] } },
+      conflicts: { type: 'array', description: 'Places where the bid page and the linked documents (or two linked documents) disagree, or where the wording is unclear about who must comply. Say exactly what each source says', items: { type: 'object', properties: { topic: { type: 'string' }, detail: { type: 'string' } }, required: ['topic', 'detail'] } },
+      missing: { type: 'array', items: { type: 'string' }, description: 'Things a bidder needs but the documents do not state (for example the quantity of each item, whether sub-contracting is allowed)' },
+      nextSteps: { type: 'array', items: { type: 'string' }, description: 'What to clarify with the buyer in writing, or check, before spending on EMD and affidavits' },
+    },
+    required: ['overview', 'keyFacts', 'eligibility'],
+  },
+};
+export const BRIEF_SYSTEM = `You prepare the one-page brief of an Indian government GeM tender for a small company deciding whether to bid.
+You are given what was read from the GeM bid page and from each linked document (scope of work, tender document, specifications, buyer's terms), as JSON.
+Use only that material; copy numbers, dates, percentages and rupee amounts exactly. Never join two figures: the EMD amount is the one given under the fees / EMD detail, and the estimated value is a different, larger figure.
+Include every eligibility condition any source gives — do not shorten the list — and the full marking scheme. Put each eligibility condition once under vendor (the bidder), oem (the manufacturer) or either (the document says "bidder or OEM" / "OEM/bidder" without saying which).
+Be especially careful to list in conflicts every disagreement between sources (security deposit, payment terms, years of experience, registration age, who must comply) and, in missing, what the documents do not say (quantities, sub-contracting). Keep every line short and plain. Call record_brief.`;
 
 // Read the linked documents (at most three at a time) and say which could not be fetched.
 async function readAttachments(pdfBuffer, fetchImpl, onStep = () => {}) {
@@ -89,6 +136,14 @@ async function readAttachments(pdfBuffer, fetchImpl, onStep = () => {}) {
       same.add(h);
       try {
         const r = await callLLM(ATTACH_SYSTEM, 'Here is the document. Extract what the bidder must do and deliver.', ATTACH_TOOL, { mime: 'application/pdf', data: got.data, name: url.split('/').pop().split('?')[0].slice(0, 100) || 'document.pdf' });
+        // A second, narrower pass: the first one summarises; this one goes through the whole document for who may bid.
+        try {
+          const e = await callLLM(ELIG_SYSTEM, 'Here is the tender document. List every eligibility condition by who must satisfy it, and the marking scheme.', ELIG_TOOL, { mime: 'application/pdf', data: got.data, name: url.split('/').pop().split('?')[0].slice(0, 100) || 'document.pdf' });
+          const more = (a, b) => { const seen = new Set((a || []).map(x => String(x.criterion).toLowerCase())); return [...(a || []), ...(b || []).filter(x => x && !seen.has(String(x.criterion).toLowerCase()))]; };
+          const had = r.eligibility || {};
+          r.eligibility = { vendor: more(e.vendor, had.vendor), oem: more(e.oem, had.oem), either: more(e.either, had.either) };
+          if (Array.isArray(e.marks) && e.marks.length) r.marks = e.marks;
+        } catch { /* the first pass stands */ }
         out[i] = { ...r, url, ok: true };
       } catch (e) { out[i] = { url, ok: false, error: 'the AI could not read it: ' + String(e.message || e).slice(0, 80), title: 'document' }; }
     }
@@ -108,7 +163,7 @@ const view = j => ({ id: j.id, name: j.name, status: j.status, step: j.step, pro
 export const jobPromise = id => (JOBS.get(id) || {}).done;
 export const clearJobs = () => JOBS.clear();
 
-async function runJob(job, { mime, data, name, who }) {
+export async function runJob(job, { mime, data, name, who }) {
   const set = (step, progress) => { job.step = step; if (progress != null) job.progress = progress; };
   try {
     set('Reading the tender document…', 8);
@@ -123,7 +178,22 @@ async function runJob(job, { mime, data, name, who }) {
         });
       } catch { scope = []; }
     }
-    const t = cleanTender({ ...out, scope, fileName: name.slice(0, 200), at: new Date().toISOString(), by: who });
+    // The linked documents often hold what the bid page lacks (the estimated cost, a clearer closing date, the buyer's contacts).
+    const okDocs = scope.filter(a => a.ok);
+    const estimatedValue = Number(out.estimatedValue) > 0 ? out.estimatedValue : (okDocs.map(a => Number(a.estimatedValue) || 0).find(v => v > 0) || 0);
+    const closing = /^\d{4}-\d{2}-\d{2}$/.test(String(out.closing || '')) ? out.closing : ((okDocs.map(a => a.closing).find(c => /^\d{4}-\d{2}-\d{2}$/.test(String(c || '')))) || '');
+    const info = [...(Array.isArray(out.info) ? out.info : [])];
+    const have = new Set(info.map(x => String((x && x.label) || '').toLowerCase()));
+    for (const a of okDocs) for (const c of (Array.isArray(a.contacts) ? a.contacts : [])) if (c && c.label && !have.has(String(c.label).toLowerCase())) { have.add(String(c.label).toLowerCase()); info.push(c); }
+    // One last pass, on text only: put everything together into the one-page brief (and catch where the sources disagree).
+    let brief = null;
+    try {
+      set('Putting the brief together…', 96);
+      const slim = a => ({ title: a.title, kind: a.kind, summary: a.summary, deliverables: a.deliverables, penalties: a.penalties, schedule: a.schedule, conditions: a.conditions, terms: a.terms, eligibility: a.eligibility, marks: a.marks, estimatedValue: a.estimatedValue, closing: a.closing, contacts: a.contacts });
+      const input = JSON.stringify({ bidPage: { title: out.title, bidNo: out.bidNo, department: out.department, summary: out.summary, closing, estimatedValue, criteria: out.criteria, items: out.items, documents: out.documents, dates: out.dates, fees: out.fees, info }, linkedDocuments: okDocs.map(slim) }).slice(0, 90000);
+      brief = await callLLM(BRIEF_SYSTEM, 'Here is what was read from the tender. Write the brief.\n' + input, BRIEF_TOOL);
+    } catch { brief = null; }
+    const t = cleanTender({ ...out, brief, estimatedValue, closing, info, title: out.title || (okDocs[0] && okDocs[0].title) || '', summary: out.summary || (okDocs[0] && okDocs[0].summary) || '', scope, fileName: name.slice(0, 200), at: new Date().toISOString(), by: who });
     if (!t) { job.status = 'error'; job.code = 422; job.error = 'I could not find any tender conditions in that file. Is it the tender / bid document?'; return; }
     job.tender = t; job.status = 'done'; set('Done', 100);
   } catch (e) {

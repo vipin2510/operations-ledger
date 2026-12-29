@@ -70,6 +70,84 @@ function Detail({ t, id }) {
   return null;
 }
 
+// The one-page brief as plain text, to paste into WhatsApp or a mail.
+export function briefText(t) {
+  const b = t && t.brief; if (!b) return '';
+  const out = [];
+  const sec = (h, rows) => { if (rows.length) out.push('', h, ...rows); };
+  out.push([t.title, t.bidNo].filter(Boolean).join(' — '));
+  if (b.overview) out.push('', b.overview);
+  sec('KEY FACTS', b.keyFacts.map(d => '• ' + d.label + ': ' + d.value));
+  const el = b.eligibility || {};
+  sec('ELIGIBILITY — VENDOR (BIDDER)', (el.vendor || []).map(d => '• ' + d.criterion + ': ' + d.requirement));
+  sec('ELIGIBILITY — OEM (MANUFACTURER)', (el.oem || []).map(d => '• ' + d.criterion + ': ' + d.requirement));
+  sec('ELIGIBILITY — VENDOR OR OEM (WORDING UNCLEAR)', (el.either || []).map(d => '• ' + d.criterion + ': ' + d.requirement));
+  sec('MARKS', b.marks.map(d => '• ' + d.parameter + ' — ' + d.marks + (d.note ? ' (' + d.note + ')' : '')));
+  sec('WHERE THE DOCUMENTS DISAGREE', b.conflicts.map(d => '• ' + d.topic + ': ' + d.detail));
+  sec('NOT STATED IN THE DOCUMENTS', b.missing.map(d => '• ' + d));
+  sec('BEFORE YOU SPEND ON EMD AND AFFIDAVITS', b.nextSteps.map(d => '• ' + d));
+  return out.join('\n');
+}
+
+const ELIG = [['vendor', 'Vendor (bidder)'], ['oem', 'OEM (manufacturer)'], ['either', 'Vendor or OEM — the wording does not say which']];
+function BriefView({ tender }) {
+  const b = tender.brief; const toast = useToast();
+  if (!b) return null;
+  const copy = async () => { try { await navigator.clipboard.writeText(briefText(tender)); toast('Brief copied.', 'success'); } catch { toast('Could not copy — select the text instead.', 'error'); } };
+  const el = b.eligibility || {};
+  return (
+    <div className="tn-brief">
+      <div className="tn-brief-h"><b>Bid brief</b><button type="button" className="btn-ghost" onClick={copy}>Copy as text</button></div>
+      {b.overview && <p className="tn-overview">{b.overview}</p>}
+      {b.keyFacts.length > 0 && <table className="tn-tbl"><tbody>{b.keyFacts.map((d, i) => <tr key={i}><th>{d.label}</th><td>{d.value}</td></tr>)}</tbody></table>}
+      {ELIG.map(([k, label]) => (el[k] || []).length > 0 && (
+        <div key={k} className="tn-sec"><div className="tn-sec-h">Eligibility — {label}</div>
+          <table className="tn-tbl"><tbody>{el[k].map((d, i) => <tr key={i}><th>{d.criterion}</th><td>{d.requirement}</td></tr>)}</tbody></table></div>
+      ))}
+      {b.marks.length > 0 && <div className="tn-sec"><div className="tn-sec-h">Marks</div>
+        <table className="tn-tbl"><tbody>{b.marks.map((d, i) => <tr key={i}><th>{d.parameter}</th><td><b>{d.marks}</b>{d.note ? <span className="tn-sub"> — {d.note}</span> : null}</td></tr>)}</tbody></table></div>}
+      {b.conflicts.length > 0 && <div className="tn-sec warn"><div className="tn-sec-h">Where the documents disagree</div>
+        <ul>{b.conflicts.map((d, i) => <li key={i}><b>{d.topic}:</b> {d.detail}</li>)}</ul></div>}
+      {b.missing.length > 0 && <div className="tn-sec warn"><div className="tn-sec-h">Not stated in the documents</div><ul>{b.missing.map((d, i) => <li key={i}>{d}</li>)}</ul></div>}
+      {b.nextSteps.length > 0 && <div className="tn-sec"><div className="tn-sec-h">Before you spend on EMD and affidavits</div><ul>{b.nextSteps.map((d, i) => <li key={i}>{d}</li>)}</ul></div>}
+    </div>
+  );
+}
+
+// The tender as badges you can click — shown in the project form and (read-only) when a project is opened in the pipeline list.
+export function TenderView({ tender, actions = null }) {
+  const [open, setOpen] = useState('');
+  const badges = tenderBadges(tender);
+  return (
+    <div className="tn-view">
+      <div className="tn-head">
+        <div>
+          <div className="tn-title">{tender.title || 'Tender'}</div>
+          <div className="tn-meta">{[tender.bidNo, tender.department].filter(Boolean).join(' · ')}{tender.closing ? ' · closes ' + tender.closing : ''}</div>
+          <div className="tn-meta">{tender.fileName}{tender.at ? ' · read ' + tender.at.slice(0, 10) : ''}{tender.by ? ' by ' + tender.by : ''}</div>
+        </div>
+        {actions}
+      </div>
+      {tender.brief ? <BriefView tender={tender} /> : (tender.summary && <p className="tn-summary">{tender.summary}</p>)}
+      {(tender.scope || []).some(a => !a.ok) && (
+        <div className="tn-warn">Could not read {(tender.scope || []).filter(a => !a.ok).length} linked document(s) — open them yourself or upload them:
+          {(tender.scope || []).filter(a => !a.ok).map((a, k) => <div key={k}><a className="tn-link" href={a.url} target="_blank" rel="noreferrer noopener">{a.title || 'document'}</a> <span className="tn-sub">({a.error})</span></div>)}
+        </div>
+      )}
+      <div className="tn-badges" role="group" aria-label="Tender conditions">
+        {badges.map(b => (
+          <button type="button" key={b.id} className={'tn-b ' + b.cls + (open === b.id ? ' on' : '') + (b.mandatory === false ? ' soft' : '')} aria-pressed={open === b.id} onClick={() => setOpen(o => (o === b.id ? '' : b.id))}>
+            {b.label}{b.count ? <span className="tn-n">{b.count}</span> : null}
+          </button>
+        ))}
+        {!badges.length && <span className="tn-meta">No conditions were found in this document.</span>}
+      </div>
+      {open ? <Detail t={tender} id={open} /> : badges.length > 0 && <div className="tn-hint">Click a badge to see its detail.</div>}
+      <div className="tn-hint">Read by AI — always check the figures against the tender itself.</div>
+    </div>
+  );
+}
+
 // `ctx` says which project this panel belongs to ('p:<id>' or 'new:<n>'): that is how a tender read in the background finds its way back.
 // onChange gets a tender the AI just read (the form fills itself from it); onEdit gets hand-made changes.
 export function TenderPanel({ tender, onChange, onEdit, canEdit = true, ctx = 'new:0', who = '' }) {
@@ -138,35 +216,10 @@ export function TenderPanel({ tender, onChange, onEdit, canEdit = true, ctx = 'n
           <span>PDF or photo, up to 13 MB. Turnover, company age, experience, certificates, items, documents, dates and fees show up as badges. For a GeM bid PDF the linked Scope of Work, specifications and buyer terms are downloaded and read too.</span>
         </button>
       ) : (
-        <>
-          <div className="tn-head">
-            <div>
-              <div className="tn-title">{tender.title || 'Tender'}</div>
-              <div className="tn-meta">{[tender.bidNo, tender.department].filter(Boolean).join(' · ')}{tender.closing ? ' · closes ' + tender.closing : ''}</div>
-              <div className="tn-meta">{tender.fileName}{tender.at ? ' · read ' + tender.at.slice(0, 10) : ''}{tender.by ? ' by ' + tender.by : ''}</div>
-            </div>
-            {canEdit && <div className="tn-acts">
+        <TenderView tender={tender} actions={canEdit && <div className="tn-acts">
               <button type="button" className="btn-ghost" disabled={busy} onClick={() => fileRef.current && fileRef.current.click()}>{busy ? 'Reading…' : 'Replace'}</button>
               <button type="button" className="btn-ghost" onClick={remove}>Remove</button>
-            </div>}
-          </div>
-          {tender.summary && <p className="tn-summary">{tender.summary}</p>}
-          {(tender.scope || []).some(a => !a.ok) && (
-            <div className="tn-warn">Could not read {(tender.scope || []).filter(a => !a.ok).length} linked document(s) — open them yourself or upload them:
-              {(tender.scope || []).filter(a => !a.ok).map((a, k) => <div key={k}><a className="tn-link" href={a.url} target="_blank" rel="noreferrer noopener">{a.title || 'document'}</a> <span className="tn-sub">({a.error})</span></div>)}
-            </div>
-          )}
-          <div className="tn-badges" role="group" aria-label="Tender conditions">
-            {badges.map(b => (
-              <button type="button" key={b.id} className={'tn-b ' + b.cls + (open === b.id ? ' on' : '') + (b.mandatory === false ? ' soft' : '')} aria-pressed={open === b.id} onClick={() => setOpen(o => (o === b.id ? '' : b.id))}>
-                {b.label}{b.count ? <span className="tn-n">{b.count}</span> : null}
-              </button>
-            ))}
-            {!badges.length && <span className="tn-meta">No conditions were found in this document.</span>}
-          </div>
-          {open ? <Detail t={tender} id={open} /> : badges.length > 0 && <div className="tn-hint">Click a badge to see its detail.</div>}
-          <div className="tn-hint">Read by AI — always check the figures against the tender itself.</div>
-        </>
+            </div>} />
       )}
       </>}
     </div>

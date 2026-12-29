@@ -33,3 +33,34 @@ describe('badges for the linked documents', () => {
     expect(b.find(x => x.id === 'scope').count).toBe(2); expect(b.find(x => x.id === 'penalties').count).toBe(1);
   });
 });
+
+import { TenderView } from './TenderPanel.jsx';
+describe('the tender as seen from a project list', () => {
+  it('shows the title, buyer, closing date and every badge, read-only', () => {
+    const t = { title: 'Smart Class Lab', bidNo: 'GEM/2026/B/1', department: 'Tribal Welfare', closing: '2027-01-11', summary: 's', fileName: 'bid.pdf', at: '2026-12-29', by: 'Mina',
+      criteria: [{ kind: 'turnover', short: 'Turnover ₹56.85 L', text: 'x', mandatory: true }], items: [], documents: ['PAN'], dates: [], fees: [{ label: 'EMD', value: '₹1,13,700' }], info: [{ label: 'Pre-bid', value: 'x' }],
+      scope: [{ ok: true, kind: 'scope', title: 'Scope', url: 'https://x', summary: 's', deliverables: ['a'], penalties: ['p'], conditions: [], schedule: [] }] };
+    const h = renderToStaticMarkup(<TenderView tender={t} />);
+    for (const w of ['Smart Class Lab', 'GEM/2026/B/1', 'closes 2027-01-11', 'Turnover ₹56.85 L', 'Scope of work', 'Penalties &amp; SLA', 'Fees &amp; money', 'Buyer &amp; terms']) expect(h).toContain(w);
+    expect(h).not.toContain('Replace'); expect(h).not.toContain('Remove');
+  });
+});
+
+import { briefText } from './TenderPanel.jsx';
+describe('the bid brief', () => {
+  const brief = { overview: 'Panels for 30 hostels.', keyFacts: [{ label: 'Last date', value: '11-01-2027 3:00 PM' }, { label: 'EMD', value: '₹1,13,700' }],
+    eligibility: { vendor: [{ criterion: 'Turnover', requirement: '₹56.85 lakh' }], oem: [{ criterion: 'Turnover', requirement: '₹4.55 crore' }], either: [{ criterion: '15 years registered', requirement: 'OEM/Bidder' }] },
+    marks: [{ parameter: 'Experience', marks: '45', note: 'unclear' }], conflicts: [{ topic: 'Security deposit', detail: 'GeM: No; document: 3%' }], missing: ['Quantity'], nextSteps: ['Ask the buyer in writing'] };
+  const t = { title: 'Smart class', bidNo: 'GEM/2026/B/1', criteria: [], items: [], documents: [], dates: [], fees: [], info: [], scope: [], brief };
+  it('is shown as tables, with the vendor / OEM / either split and the disagreements', () => {
+    const h = renderToStaticMarkup(<ToastProvider><TenderView tender={t} /></ToastProvider>);
+    for (const w of ['Bid brief', 'Panels for 30 hostels.', 'Last date', 'Vendor (bidder)', 'OEM (manufacturer)', 'Vendor or OEM', 'Marks', 'Where the documents disagree', 'Security deposit', 'Not stated in the documents', 'Before you spend', 'Copy as text']) expect(h).toContain(w);
+  });
+  it('copies as plain text in the same order', () => {
+    const x = briefText(t);
+    expect(x.split('\n')[0]).toBe('Smart class — GEM/2026/B/1');
+    expect(x).toContain('• Last date: 11-01-2027 3:00 PM'); expect(x).toContain('ELIGIBILITY — VENDOR (BIDDER)\n• Turnover: ₹56.85 lakh');
+    expect(x.indexOf('KEY FACTS')).toBeLessThan(x.indexOf('ELIGIBILITY — VENDOR')); expect(x.indexOf('MARKS')).toBeLessThan(x.indexOf('WHERE THE DOCUMENTS DISAGREE'));
+    expect(briefText({ criteria: [] })).toBe('');
+  });
+});

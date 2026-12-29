@@ -2,6 +2,7 @@
 //   tender = { fileName, at, by, title, bidNo, department, summary, closing, estimatedValue,
 //              criteria:[{kind, short, text, mandatory}], items:[{name, quantity, spec}],
 //              documents:[string], dates:[{label, date}], fees:[{label, value}], info:[{label, value}],
+//              brief:{overview, keyFacts:[{label,value}], eligibility:{vendor,oem,either:[{criterion,requirement}]}, marks:[{parameter,marks,note}], conflicts:[{topic,detail}], missing:[], nextSteps:[]},
 //              scope:[{kind, title, url, ok, error, summary, deliverables:[], penalties:[], conditions:[], schedule:[{label, when}]}] }
 // Both the server (before saving) and the browser (when loading) run the same cleaner, so the shape is always the same.
 export const CRITERIA_KINDS = ['turnover', 'experience', 'company_age', 'certification', 'technical', 'location', 'other'];
@@ -28,12 +29,25 @@ export function cleanTender(raw) {
     summary: s(a.summary, 1500), deliverables: list(a.deliverables, 40, 300), penalties: list(a.penalties, 25, 300), conditions: list(a.conditions, 40, 400),
     schedule: rows(a.schedule, 20).map(d => ({ label: s(d.label, 120), when: s(d.when, 120) })).filter(d => d.label),
   })).filter(a => a.title || a.url || a.summary);
+  // The brief: the whole bid in one page — what it is, key facts, who may bid (vendor / OEM / either), the marking, and where the documents disagree.
+  const br = raw.brief && typeof raw.brief === 'object' && !Array.isArray(raw.brief) ? raw.brief : {};
+  const el = br.eligibility && typeof br.eligibility === 'object' ? br.eligibility : {};
+  const crit = v => rows(v, 30).map(x => ({ criterion: s(x.criterion, 120), requirement: s(x.requirement, 500) })).filter(x => x.criterion && x.requirement);
+  const brief = {
+    overview: s(br.overview, 700),
+    keyFacts: rows(br.keyFacts, 30).map(d => ({ label: s(d.label, 80), value: s(d.value, 400) })).filter(d => d.label && d.value),
+    eligibility: { vendor: crit(el.vendor), oem: crit(el.oem), either: crit(el.either) },
+    marks: rows(br.marks, 20).map(d => ({ parameter: s(d.parameter, 120), marks: s(d.marks, 40), note: s(d.note, 400) })).filter(d => d.parameter),
+    conflicts: rows(br.conflicts, 20).map(d => ({ topic: s(d.topic, 120), detail: s(d.detail, 600) })).filter(d => d.topic && d.detail),
+    missing: list(br.missing, 15, 300), nextSteps: list(br.nextSteps, 12, 300),
+  };
+  const hasBrief = !!(brief.overview || brief.keyFacts.length || brief.eligibility.vendor.length || brief.eligibility.oem.length || brief.eligibility.either.length || brief.marks.length || brief.conflicts.length || brief.missing.length || brief.nextSteps.length);
   const t = {
     fileName: s(raw.fileName, 200), at: s(raw.at, 40), by: s(raw.by, 120),
     title: s(raw.title, 300), bidNo: s(raw.bidNo, 80), department: s(raw.department, 200),
     summary: s(raw.summary, 800), closing: day(raw.closing),
     estimatedValue: Math.max(0, Math.round(Number(String(raw.estimatedValue == null ? '' : raw.estimatedValue).replace(/[^\d.]/g, '')) || 0)),
-    criteria, items, documents, dates, fees, info, scope,
+    criteria, items, documents, dates, fees, info, scope, brief: hasBrief ? brief : null,
   };
-  return criteria.length || items.length || documents.length || dates.length || fees.length || info.length || scope.length || t.title || t.summary ? t : null;
+  return hasBrief || criteria.length || items.length || documents.length || dates.length || fees.length || info.length || scope.length || t.title || t.summary ? t : null;
 }

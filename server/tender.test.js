@@ -122,13 +122,13 @@ describe('tender links', () => {
       expect(t.scope[0]).toMatchObject({ ok: true, kind: 'scope', title: 'Scope of Work', deliverables: ['5 smart labs'], penalties: ['0.5% per week'], schedule: [{ label: 'Install', when: '30 days' }], conditions: ['Buyer gives site'] });
       expect(t.scope[1]).toMatchObject({ ok: false });
       expect(t.scope[1].error).toMatch(/404/);
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(4);     // the bid, the one readable document (twice: summary, then who may bid), and the brief
     } finally { net.fetch = real; LLM = null; }
   });
   it('a photo has no links, so no scope is fetched', async () => {
     LLM = { criteria: [{ kind: 'other', short: 'a', text: 'a' }], items: [], documents: [] };
     const r = res(); await tender({ method: 'POST', body: { mime: 'image/png', data: 'AA' } }, r);
-    expect(r.body.tender.scope).toEqual([]); expect(calls).toHaveLength(1);
+    expect(r.body.tender.scope).toEqual([]); expect(calls).toHaveLength(2);
   });
 });
 
@@ -141,7 +141,7 @@ describe('tender links: same file under several names', () => {
     calls.length = 0;
     try {
       const r = res(); await tender({ method: 'POST', body: { mime: 'application/pdf', data: pdf.toString('base64') } }, r);
-      expect(r.body.tender.scope).toHaveLength(2); expect(calls).toHaveLength(3);
+      expect(r.body.tender.scope).toHaveLength(2); expect(calls).toHaveLength(6);
     } finally { net.fetch = real; LLM = null; }
   });
 });
@@ -170,5 +170,59 @@ describe('tender background job', () => {
     for (let i = 0; i < 3; i++) { const a = res(); await tenderRaw({ method: 'POST', body: { mime: 'application/pdf', data: 'JVBERi0=' } }, a); expect(a.code).toBe(202); ids.push(a.body.job.id); }
     const x = res(); await tenderRaw({ method: 'POST', body: { mime: 'application/pdf', data: 'JVBERi0=' } }, x); expect(x.code).toBe(429);
     release(); await Promise.all(ids.map(jobPromise));
+  });
+});
+
+describe('values that only the linked documents have', () => {
+  it('takes the estimated cost, closing date and contacts from the Scope of Work when the bid page lacks them', async () => {
+    const pdf = Buffer.from('%PDF-1.4\n<< /URI (https://bidplus.gem.gov.in/a/scope.pdf) >>');
+    const real = net.fetch;
+    net.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, arrayBuffer: async () => Buffer.from('%PDF-1.4 scope') });
+    LLM = (s, t, tool) => (tool.name === 'record_attachment'
+      ? { kind: 'scope', title: 'Smart Class Lab', summary: 'Install labs.', deliverables: ['d'], estimatedValue: 11370000, closing: '2027-01-11', contacts: [{ label: 'Number of sites', value: '30 hostels' }] }
+      : { criteria: [{ kind: 'other', short: 'a', text: 'a' }], items: [], documents: [], estimatedValue: 0, closing: '', info: [{ label: 'Pre-bid', value: 'x' }] });
+    try {
+      const r = res(); await tender({ method: 'POST', body: { mime: 'application/pdf', data: pdf.toString('base64') } }, r);
+      const t = r.body.tender;
+      expect(t.estimatedValue).toBe(11370000); expect(t.closing).toBe('2027-01-11');
+      expect(t.info).toEqual([{ label: 'Pre-bid', value: 'x' }, { label: 'Number of sites', value: '30 hostels' }]);
+      expect(t.title).toBe('Smart Class Lab');
+    } finally { net.fetch = real; LLM = null; }
+  });
+});
+
+describe('the one-page brief', () => {
+  it('is put together from the bid page and every linked document, and cleaned', async () => {
+    const pdf = Buffer.from('%PDF-1.4\n<< /URI (https://bidplus.gem.gov.in/a/tender.pdf) >>');
+    const real = net.fetch;
+    net.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, arrayBuffer: async () => Buffer.from('%PDF-1.4 doc') });
+    let briefInput = '';
+    LLM = (system, text, tool) => {
+      if (tool.name === 'record_brief') { briefInput = text; return { overview: 'Panels for 30 hostels.', keyFacts: [{ label: 'Last date', value: '11-01-2027 3:00 PM' }, { label: '', value: 'x' }],
+        eligibility: { vendor: [{ criterion: 'Turnover', requirement: '₹56.85 lakh avg' }], oem: [{ criterion: 'Turnover', requirement: '₹4.55 crore avg' }, { criterion: '', requirement: 'junk' }], either: [{ criterion: '15 years registered', requirement: 'OEM/Bidder' }] },
+        marks: [{ parameter: 'Experience', marks: '45', note: 'unclear' }], conflicts: [{ topic: 'Security deposit', detail: 'GeM: ePBG No; document: 3%' }], missing: ['Quantity of panels', ''], nextSteps: ['Ask buyer in writing'] }; }
+      if (tool.name === 'record_eligibility') return { vendor: [{ criterion: 'turnover', requirement: 'dup' }, { criterion: 'Affidavit', requirement: '₹100 notarised' }], oem: [{ criterion: 'ISO 9001', requirement: 'certificate' }], either: [{ criterion: '15 years registered', requirement: 'OEM/Bidder' }], marks: [{ parameter: 'Experience', marks: '45' }] };
+      if (tool.name === 'record_attachment') return { kind: 'scope', title: 'Tender document', summary: 's', deliverables: ['d'], terms: [{ label: 'Security deposit', value: '3%' }], eligibility: { vendor: [{ criterion: 'Turnover', requirement: '₹56.85 lakh' }] } };
+      return { title: 'Smart class', criteria: [{ kind: 'other', short: 'a', text: 'a' }], items: [], documents: [] };
+    };
+    try {
+      const r = res(); await tender({ method: 'POST', body: { mime: 'application/pdf', data: pdf.toString('base64') } }, r);
+      const b = r.body.tender.brief;
+      expect(b.overview).toBe('Panels for 30 hostels.');
+      expect(b.keyFacts).toEqual([{ label: 'Last date', value: '11-01-2027 3:00 PM' }]);
+      expect(b.eligibility.vendor).toHaveLength(1); expect(b.eligibility.oem).toEqual([{ criterion: 'Turnover', requirement: '₹4.55 crore avg' }]); expect(b.eligibility.either[0].criterion).toBe('15 years registered');
+      expect(b.marks[0]).toEqual({ parameter: 'Experience', marks: '45', note: 'unclear' });
+      expect(b.conflicts).toEqual([{ topic: 'Security deposit', detail: 'GeM: ePBG No; document: 3%' }]);
+      expect(b.missing).toEqual(['Quantity of panels']); expect(b.nextSteps).toEqual(['Ask buyer in writing']);
+      expect(briefInput).toContain('Security deposit'); expect(briefInput).toContain('linkedDocuments');
+      // the narrower pass adds what the summary pass skipped, without repeating a condition
+      expect(briefInput).toContain('15 years registered'); expect(briefInput).toContain('ISO 9001'); expect(briefInput).toContain('Affidavit');
+      expect((briefInput.match(/"criterion":"Turnover"/gi) || [])).toHaveLength(1);
+    } finally { net.fetch = real; LLM = null; }
+  });
+  it('a failed brief does not lose the rest of the tender', async () => {
+    LLM = (s, t, tool) => { if (tool.name === 'record_brief') throw new Error('overloaded'); return { criteria: [{ kind: 'other', short: 'a', text: 'a' }], items: [], documents: [] }; };
+    const r = res(); await tender({ method: 'POST', body: { mime: 'image/png', data: 'AA' } }, r);
+    expect(r.code).toBe(200); expect(r.body.tender.brief).toBeNull(); expect(r.body.tender.criteria).toHaveLength(1);
   });
 });

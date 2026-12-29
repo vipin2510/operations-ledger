@@ -86,7 +86,8 @@ function ProjectForm({ editing, pipelineKey, tenderJobId }) {
     const filled = []; const n = { ...f };
     if (!f.name.trim() && t.title) { n.name = t.title; filled.push('name'); setNameErr(false); }
     if (!f.client.trim() && t.department) { n.client = t.department; filled.push('client'); }
-    if (!f.notes.trim() && (t.summary || t.bidNo)) { n.notes = [t.bidNo && 'Bid no: ' + t.bidNo, t.summary].filter(Boolean).join('\n'); filled.push('notes'); }
+    const scopeText = ((t.scope || []).find(a => a.ok && a.summary) || {}).summary;
+    if (!f.notes.trim() && (t.summary || t.bidNo || scopeText)) { n.notes = [t.bidNo && 'Bid no: ' + t.bidNo, t.summary, scopeText && scopeText !== t.summary ? 'Scope: ' + scopeText : ''].filter(Boolean).join('\n'); filled.push('notes'); }
     if (!f.nextStep.trim() && t.closing) { n.nextStep = 'Submit the bid on GeM' + (t.bidNo ? ' (' + t.bidNo + ')' : ''); if (!isValidISO(f.nextDue)) n.nextDue = first; filled.push('first task'); }
     setF(n);
     if (t.estimatedValue && !firms.some(x => parseDigits(x.value) > 0)) { setFirms(list => list.map((x, i) => (i === 0 ? { ...x, value: indianGroup(t.estimatedValue) } : x))); filled.push('value'); }
