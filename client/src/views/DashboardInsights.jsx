@@ -29,7 +29,7 @@ function useTodayReport() {
 const reported = p => p.events.length > 0 || p.hours > 0 || p.entries.length > 0;
 
 export function DashboardInsights({ list = false }) {
-  const { doc, me, setView, setExpandedId } = useLedger();
+  const { doc, me, setView, setExpandedId, setOwnerFocus } = useLedger();
   const report = useTodayReport();
   const t = today();
   const full = seesEverything(me);
@@ -91,7 +91,7 @@ export function DashboardInsights({ list = false }) {
           <div className="dl-list">
             {load.length === 0 && <div className="dl-empty">No open work yet.</div>}
             {load.map(r => (
-              <div className="dl-row dl-static" key={r.name}>
+              <div className={'dl-row' + (r.name === 'Unassigned' ? ' dl-static' : '')} key={r.name} {...(r.name === 'Unassigned' ? {} : activate(() => { setOwnerFocus(r.name); setView('board'); }))} title={r.name === 'Unassigned' ? undefined : 'Show ' + r.name + '’s tasks'}>
                 <div className="dl-main"><span className="dl-name">{r.name}</span></div>
                 <span className={'dl-pill ' + (r.overdue ? 'red' : 'none')}>{r.overdue} overdue</span>
                 <span className={'dl-pill ' + (r.week ? 'amber' : 'none')}>{r.week} this week</span>

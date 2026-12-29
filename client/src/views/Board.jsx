@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
@@ -20,7 +20,7 @@ const lc = s => String(s || '').trim().toLowerCase();
 const initials = n => String(n).trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
 
 export function Board() {
-  const { doc, commit, me } = useLedger();
+  const { doc, commit, me, ownerFocus, setOwnerFocus } = useLedger();
   const { openModal } = useUI();
   const toast = useToast();
   const dialog = useDialog();
@@ -28,6 +28,7 @@ export function Board() {
   const [project, setProject] = useState('all');   // all | general | <project id>
   const [owner, setOwner] = useState('all');       // all | me | <name>
   const [dumpOpen, setDumpOpen] = useState(false);
+  useEffect(() => { if (ownerFocus) { setOwner(ownerFocus); setProject('all'); setOwnerFocus(''); } }, [ownerFocus, setOwnerFocus]);
   const deleteTask = useDeleteTask();
   const { prefs, setPref } = usePrefs();            // saved per person on the server
   const mode = prefs.taskView === 'list' ? 'list' : 'board';
