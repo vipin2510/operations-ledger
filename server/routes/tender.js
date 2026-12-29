@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { requireGate } from '../gate.js';
 import { callLLM } from './voice.js';
 import { cleanTender, CRITERIA_KINDS } from '../../shared/tender.js';
-import { extractGemLinks, fetchAttachment } from '../tenderLinks.js';
+import { extractGemLinks, fetchAttachment, allowedUrl, MAX_ATTACHMENTS } from '../tenderLinks.js';
 
 const MIMES = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 export const net = { fetch: (...a) => globalThis.fetch(...a) };     // swapped out in tests
@@ -118,8 +118,8 @@ Include every eligibility condition any source gives — do not shorten the list
 Be especially careful to list in conflicts every disagreement between sources (security deposit, payment terms, years of experience, registration age, who must comply) and, in missing, what the documents do not say (quantities, sub-contracting). Keep every line short and plain. Call record_brief.`;
 
 // Read the linked documents (at most three at a time) and say which could not be fetched.
-async function readAttachments(pdfBuffer, fetchImpl, onStep = () => {}) {
-  const urls = extractGemLinks(pdfBuffer);
+async function readAttachments(pdfBuffer, fetchImpl, onStep = () => {}, extraUrls = []) {
+  const urls = [...new Set([...extractGemLinks(pdfBuffer), ...extraUrls.filter(u => allowedUrl(u))])].slice(0, MAX_ATTACHMENTS);
   onStep('found', urls.length, 0);
   let finished = 0;
   const out = new Array(urls.length);
@@ -170,7 +170,7 @@ const view = j => ({ id: j.id, name: j.name, status: j.status, step: j.step, pro
 export const jobPromise = id => (JOBS.get(id) || {}).done;
 export const clearJobs = () => JOBS.clear();
 
-export async function runJob(job, { mime, data, name, who }) {
+export async function runJob(job, { mime, data, name, who, extraUrls = [] }) {
   const set = (step, progress) => { job.step = step; if (progress != null) job.progress = progress; };
   try {
     set('Reading the tender document…', 8);
@@ -182,7 +182,7 @@ export async function runJob(job, { mime, data, name, who }) {
         scope = await readAttachments(Buffer.from(data, 'base64'), (...a) => net.fetch(...a), (what, total, done) => {
           if (what === 'found') set(total ? 'Found ' + total + ' linked document' + (total === 1 ? '' : 's') + '…' : 'No linked documents in this PDF.', 45);
           else set('Reading linked documents (' + Math.min(done + 1, total) + ' of ' + total + ')…', 45 + Math.round((done / Math.max(1, total)) * 50));
-        });
+        }, extraUrls);
       } catch { scope = []; }
     }
     // The linked documents often hold what the bid page lacks (the estimated cost, a clearer closing date, the buyer's contacts).
@@ -206,6 +206,25 @@ export async function runJob(job, { mime, data, name, who }) {
   } catch (e) {
     job.status = 'error'; job.code = 502; job.error = 'The AI could not read it: ' + String(e.message || e).slice(0, 200);
   }
+}
+
+// Read a tender from direct web addresses of its PDFs (used by the Claude connector): the first one that is a PDF is the bid document,
+// every address is read as a linked document too. → { ok:true, tender } | { ok:false, error }
+export async function tenderFromUrls(urls, who) {
+  const list = [...new Set((Array.isArray(urls) ? urls : []).map(u => String(u || '').trim()).filter(Boolean))].slice(0, MAX_ATTACHMENTS);
+  const bad = list.find(u => !allowedUrl(u));
+  if (!list.length) return { ok: false, error: 'Give at least one tender PDF address.' };
+  if (bad) return { ok: false, error: 'Only https addresses on gem.gov.in can be read (not ' + bad.slice(0, 80) + ').' };
+  let main = null; const errors = [];
+  for (const u of list) {
+    const got = await fetchAttachment(u, (...a) => net.fetch(...a));
+    if (got.ok && got.data) { main = got; break; }
+    errors.push(u.slice(0, 70) + ' — ' + (got.error || 'not a PDF'));
+  }
+  if (!main) return { ok: false, error: 'Could not download any of the PDFs: ' + errors.slice(0, 3).join('; ') };
+  const job = { id: 'mcp', status: 'running', step: '', progress: 0 };
+  await runJob(job, { mime: 'application/pdf', data: main.data, name: decodeURIComponent((list[0].split('/').pop() || 'tender.pdf').split('?')[0]).slice(0, 120) || 'tender.pdf', who, extraUrls: list });
+  return job.status === 'done' ? { ok: true, tender: job.tender } : { ok: false, error: job.error || 'Could not read the tender.' };
 }
 
 //   POST /api/tender { name, mime, data }  → 202 { job }        start reading in the background

@@ -8,6 +8,8 @@ vi.mock('./store.js', () => ({
   withLock: (id, fn) => fn(),
   usingSupabase: () => false,
 }));
+let FROM_LINKS = null;
+vi.mock('./routes/tender.js', () => ({ tenderFromUrls: async urls => FROM_LINKS(urls) }));
 const oauth = await import('./mcp/oauth.js');
 const { default: mcp } = await import('./routes/mcp.js');
 const { invalidateAccess } = await import('./gate.js');
@@ -109,7 +111,7 @@ describe('the /mcp endpoint', () => {
     let r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude', version: '1' } } });
     expect(r.body.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'ledgeop' } }); expect(r.body.result.capabilities.tools).toBeDefined();
     r = await call(tok, { jsonrpc: '2.0', method: 'notifications/initialized' }); expect(r.code).toBe(202);
-    r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); expect(r.body.result.tools.map(x => x.name)).toEqual(['add_tender_project', 'list_projects', 'add_task']);
+    r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); expect(r.body.result.tools.map(x => x.name)).toEqual(['add_tender_project', 'add_tender_from_links', 'list_projects', 'add_task']);
     r = await call(tok, { jsonrpc: '2.0', id: 3, method: 'nope' }); expect(r.body.error.code).toBe(-32601);
   });
   it('adds a tender as a GeM project with its brief and a submit-the-bid task, once per bid number', async () => {
@@ -129,6 +131,18 @@ describe('the /mcp endpoint', () => {
     r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'add_tender_project', arguments: { ...args, overview: 'Updated overview.' } } });
     expect(r.body.result.content[0].text).toContain('already existed');
     doc = mem.get('main'); expect(doc.projects).toHaveLength(1); expect(doc.projects[0].tender.brief.overview).toBe('Updated overview.'); expect(doc.tasks).toHaveLength(1);
+  });
+  it('reads a tender from PDF addresses on the server and stores it like any other', async () => {
+    const { t } = await connect(); const tok = t.body.access_token;
+    let seen = null;
+    FROM_LINKS = async urls => { seen = urls; return { ok: true, tender: { title: 'Smart Class Korba', bidNo: 'GEM/2026/B/9', department: 'Tribal Welfare', closing: '2099-03-10', estimatedValue: 5000000, summary: 'x', brief: { overview: 'Panels.', eligibility: { vendor: [{ criterion: 'GST', requirement: 'x' }], oem: [], either: [] }, conflicts: [{ topic: 'Payment', detail: 'd' }] }, scope: [{ kind: 'scope', ok: true, title: 'Scope' }] } }; };
+    let r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_tender_from_links', arguments: { urls: ['https://bidplus.gem.gov.in/a.pdf'], bidNo: 'GEM/2026/B/8405830', closing: '2099-04-20' } } });
+    expect(r.body.result.isError).toBeUndefined(); expect(seen).toEqual(['https://bidplus.gem.gov.in/a.pdf']);
+    expect(r.body.result.content[0].text).toContain('Added the project'); expect(r.body.result.content[0].text).toContain('vendor 1');
+    const doc = mem.get('main'); expect(doc.projects[0]).toMatchObject({ name: 'Smart Class Korba', pipeline: 'gem', value: 5000000 }); expect(doc.projects[0].tender).toMatchObject({ bidNo: 'GEM/2026/B/8405830', closing: '2099-04-20' }); expect(doc.tasks[0].due).toBe('2099-04-18');
+    FROM_LINKS = async () => ({ ok: false, error: 'Only https addresses on gem.gov.in can be read (not https://evil.com/a.pdf).' });
+    r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'add_tender_from_links', arguments: { urls: ['https://evil.com/a.pdf'] } } });
+    expect(r.body.result.isError).toBe(true); expect(r.body.result.content[0].text).toContain('gem.gov.in'); expect(mem.get('main').projects).toHaveLength(1);
   });
   it('lists projects and adds a task kept 2 days before the bid closes', async () => {
     const { t } = await connect(); const tok = t.body.access_token;

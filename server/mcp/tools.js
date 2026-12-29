@@ -6,6 +6,7 @@ import { readRow, writeRow, withLock } from '../store.js';
 import { applyPatch, filterDoc } from '../access.js';
 import { makePatch, isEmptyPatch } from '../../shared/patch.js';
 import { cleanTender, CRITERIA_KINDS } from '../../shared/tender.js';
+import { tenderFromUrls } from '../routes/tender.js';
 
 const TENDER_LEAD_DAYS = 2;
 const lc = s => String(s || '').trim().toLowerCase();
@@ -70,6 +71,17 @@ export const TOOLS = [
     } },
   },
   {
+    name: 'add_tender_from_links',
+    description: 'Add a GeM tender to ledgeop from the direct web addresses of its PDFs — ledgeop downloads and reads them itself (the bid document and every linked document: scope of work, eligibility for vendor / OEM, marks, buyer terms), writes the bid brief and creates the project in the GeM Tenders pipeline with a "Submit the bid" task due 2 days before closing. Use this when the user gives you links instead of the files. Takes about half a minute. Only https addresses on gem.gov.in work.',
+    inputSchema: { type: 'object', required: ['urls'], properties: {
+      urls: { type: 'array', items: { type: 'string' }, description: 'Direct PDF addresses: the bid document first if there is one, then the linked documents (up to 10)' },
+      name: { type: 'string', description: 'Project name; leave out to use the tender\'s own title' },
+      bidNo: { type: 'string', description: 'The full GeM bid number, e.g. GEM/2026/B/8405830 — pass it whenever you know it (the linked documents often do not carry it)' },
+      closing: { type: 'string', description: 'Bid end date YYYY-MM-DD, if you know it' },
+      department: { type: 'string', description: 'Buyer / department, if you know it' },
+    } },
+  },
+  {
     name: 'list_projects',
     description: 'List projects in ledgeop (name, client, pipeline, status, bid number, closing date, open tasks). Use it to check whether a tender is already there.',
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Part of a name, client or bid number' }, limit: { type: 'number' } } },
@@ -94,9 +106,14 @@ async function addTender(user, a) {
     brief: { overview: a.overview, keyFacts: a.keyFacts, eligibility: a.eligibility, marks: a.marks, conflicts: a.conflicts, missing: a.missing, nextSteps: a.nextSteps },
   });
   if (!tender) throw new Error('There was nothing about the tender to save.');
+  return storeTender(user, tender, name);
+}
+
+// Put a cleaned tender into ledgeop: a new project in the GeM Tenders pipeline (or update the one with the same bid number) and its "submit the bid" task.
+async function storeTender(user, tender, name) {
   const r = await commitAs(user, doc => {
     if (!doc.pipelines || !doc.pipelines.gem) throw new Error('There is no GeM Tenders pipeline in ledgeop.');
-    const bid = lc(a.bidNo);
+    const bid = lc(tender.bidNo);
     const had = bid && (doc.projects || []).find(p => p.tender && lc(p.tender.bidNo) === bid);
     if (had) { had.tender = tender; had.updatedAt = todayISO(); return { id: had.id, created: false, task: null }; }
     const id = newId();
@@ -111,7 +128,21 @@ async function addTender(user, a) {
   if (r.denied && r.denied.length) throw new Error('ledgeop did not allow this change for you (' + r.denied.slice(0, 3).join(', ') + ').');
   return r.out.created
     ? 'Added the project “' + name + '” to the GeM Tenders pipeline (id ' + r.out.id + ')' + (r.out.due ? ', with the task “' + r.out.task + '” due ' + r.out.due + '.' : '.')
-    : 'A project with bid number ' + a.bidNo + ' already existed (id ' + r.out.id + '); its tender details were updated.';
+    : 'A project with bid number ' + tender.bidNo + ' already existed (id ' + r.out.id + '); its tender details were updated.';
+}
+
+// ledgeop reads the PDFs itself with its own AI; the answer tells Claude what went in, so it can report it to the person.
+async function addFromLinks(user, a) {
+  const r = await tenderFromUrls(a.urls, user.name);
+  if (!r.ok) throw new Error(r.error);
+  const t = cleanTender({ ...r.tender, ...(str(a.bidNo, 80) ? { bidNo: str(a.bidNo, 80) } : {}), ...(iso(a.closing) ? { closing: iso(a.closing) } : {}), ...(str(a.department, 200) ? { department: str(a.department, 200) } : {}) });
+  const name = str(a.name, 200) || str(t.title, 200) || ('Tender ' + (t.bidNo || ''));
+  const msg = await storeTender(user, t, name);
+  const b = t.brief || {};
+  const n = x => (Array.isArray(x) ? x.length : 0);
+  const docs = (t.scope || []).filter(s => s.ok).length;
+  return msg + '\nRead ' + docs + ' linked document(s). Eligibility conditions found: vendor ' + n(b.eligibility && b.eligibility.vendor) + ', OEM ' + n(b.eligibility && b.eligibility.oem) + ', either ' + n(b.eligibility && b.eligibility.either) + '; marking rows ' + n(b.marks) + '; mismatches between documents ' + n(b.conflicts) + '.'
+    + (b.overview ? '\nOverview: ' + b.overview : '') + (n(b.conflicts) ? '\nMismatches: ' + b.conflicts.map(c => c.topic).join('; ') : '') + (n(b.missing) ? '\nNot stated in the documents: ' + b.missing.join('; ').slice(0, 300) : '') + '\nThe full brief is in the project under Tender details.';
 }
 
 async function listProjects(user, a) {
@@ -143,6 +174,7 @@ async function addTask(user, a) {
 export async function callTool(user, name, args) {
   const a = args && typeof args === 'object' ? args : {};
   if (name === 'add_tender_project') return addTender(user, a);
+  if (name === 'add_tender_from_links') return addFromLinks(user, a);
   if (name === 'list_projects') return listProjects(user, a);
   if (name === 'add_task') return addTask(user, a);
   throw new Error('Unknown tool ' + name);
