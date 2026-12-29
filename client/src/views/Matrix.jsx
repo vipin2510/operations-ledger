@@ -6,7 +6,7 @@ import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, formatDueDate, today, isValidISO, asMe, asMeList } from '../lib/format.js';
 import { can } from '../lib/perms.js';
-import { clampToTender, STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
+import { clampToTender, markDone, STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useDeleteProject } from '../lib/useDeleteProject.js';
