@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { api } from '../lib/api.js';
+import { Select } from '../components/Select.jsx';
+import { ClaudeAccessList } from './Connectors.jsx';
 
 const PROVIDERS = [
   { id: 'gemini', label: 'Google Gemini', keyHint: 'Key from Google AI Studio', note: 'Cheapest default: gemini-3.5-flash-lite' },
@@ -96,6 +98,8 @@ export function Settings() {
           </div>
         </div>
       ))}
+
+      <ClaudeAccessList />
 
       <div className="set-actions">
         <button className="btn-primary" disabled={!dirty || saving} onClick={() => save()}>{saving ? 'Saving…' : 'Save settings'}</button>

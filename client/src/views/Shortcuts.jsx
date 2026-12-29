@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { Icon } from '../components/Icon.jsx';
+import { Select } from '../components/Select.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { eventToCombo, comboProblem, shortcutActions } from '../lib/shortcuts.js';
 

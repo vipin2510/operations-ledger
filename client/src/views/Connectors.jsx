@@ -130,21 +130,13 @@ function WhatsAppCard({ info, reload }) {
   const [num, setNum] = useState('');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [team, setTeam] = useState(null);                 // admins: everybody + their numbers
-  const [drafts, setDrafts] = useState({});
-
-  const loadTeam = useCallback(async () => {
-    const [u, w] = await Promise.all([api('/api/access'), api('/api/connectors?all=1')]);
-    if (u.ok) setTeam({ users: (u.data.users || []).filter(x => x.active !== false), phones: (w.ok && w.data.whatsapp) || {} });
-  }, []);
-  useEffect(() => { if (manager) loadTeam(); }, [manager, loadTeam]);
 
   const send = async (action, body, done) => {
     setBusy(true);
     const r = await api('/api/connectors', { method: 'POST', body: { action, ...body } });
     setBusy(false);
     if (!r.ok) { toast(r.data.error || 'Could not save.', 'error', 6000); return false; }
-    toast(done, 'success'); reload(); if (manager) loadTeam(); return true;
+    toast(done, 'success'); reload(); return true;
   };
   const connect = async () => { if (num.length !== 10) { toast('Enter your 10-digit mobile number.'); return; } if (await send('whatsapp-save', { phone: num }, 'WhatsApp connected.')) { setNum(''); setEditing(false); } };
   const disconnect = async () => { if (await send('whatsapp-remove', {}, 'WhatsApp disconnected.')) setEditing(false); };
@@ -171,34 +163,85 @@ function WhatsAppCard({ info, reload }) {
         </div>
       )}
 
-      {manager && team && (
-        <div className="wa-team">
-          <div className="wa-team-title">Team numbers <small>— you can set anyone’s</small></div>
-          {team.users.map(u => {
-            const cur = team.phones[u.email] || '';
-            const v = drafts[u.email] !== undefined ? drafts[u.email] : tenDigits(cur);
-            const changed = v !== tenDigits(cur);
-            return (
-              <div key={u.email} className="wa-team-row">
-                <span className="wa-team-name">{u.name}<small>{cur ? 'Connected' : 'Not connected'}</small></span>
-                <PhoneField value={v} onChange={x => setDrafts(d => ({ ...d, [u.email]: x }))} label={'WhatsApp number of ' + u.name}
-                  onEnter={() => changed && v.length === 10 && send('whatsapp-save', { email: u.email, phone: v }, u.name + '’s WhatsApp saved.').then(ok => ok && setDrafts(d => { const n = { ...d }; delete n[u.email]; return n; }))} />
-                <button className="btn-secondary" disabled={busy || !changed || v.length !== 10}
-                  onClick={async () => { if (await send('whatsapp-save', { email: u.email, phone: v }, u.name + '’s WhatsApp saved.')) setDrafts(d => { const n = { ...d }; delete n[u.email]; return n; }); }}>Save</button>
-                {cur && <button className="chev" title="Disconnect" aria-label={'Disconnect ' + u.name} disabled={busy} onClick={() => send('whatsapp-remove', { email: u.email }, u.name + '’s WhatsApp disconnected.')}><Icon name="trash" /></button>}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {manager && <div className="cn-detail">To set or change anyone else’s number, go to People &amp; Team → WhatsApp numbers.</div>}
     </section>
   );
 }
 
-// Which accounts may link their Claude (claude.ai / Claude desktop) to ledgeop, so that chatting with Claude can add tenders and tasks.
+// Admin and CEO: see and set everybody's WhatsApp number (People & Team → WhatsApp numbers).
+export function WhatsAppTeam() {
+  const toast = useToast();
+  const [team, setTeam] = useState(null);                 // everybody + their numbers
+  const [drafts, setDrafts] = useState({});
+  const [busy, setBusy] = useState(false);
+  const loadTeam = useCallback(async () => {
+    const [u, w] = await Promise.all([api('/api/access'), api('/api/connectors?all=1')]);
+    if (u.ok) setTeam({ users: (u.data.users || []).filter(x => x.active !== false), phones: (w.ok && w.data.whatsapp) || {} });
+  }, []);
+  useEffect(() => { loadTeam(); }, [loadTeam]);
+  const send = async (action, body, done) => {
+    setBusy(true);
+    const r = await api('/api/connectors', { method: 'POST', body: { action, ...body } });
+    setBusy(false);
+    if (!r.ok) { toast(r.data.error || 'Could not save.', 'error', 6000); return false; }
+    toast(done, 'success'); loadTeam(); return true;
+  };
+  const clear = email => setDrafts(d => { const n = { ...d }; delete n[email]; return n; });
+  if (!team) return <div className="dl-empty">Loading…</div>;
+  return (
+    <section className="dash-card cn-card wa-team-card">
+      <div className="cn-head">
+        <span className="cn-ic"><Icon name="whatsapp" /></span>
+        <div><div className="cn-title">WhatsApp numbers</div><div className="cn-sub">Follow-up buttons message people on these. You can set anyone’s; each person can also add their own in Settings → Connectors.</div></div>
+      </div>
+      <div className="wa-team">
+        {team.users.map(u => {
+          const cur = team.phones[u.email] || '';
+          const v = drafts[u.email] !== undefined ? drafts[u.email] : tenDigits(cur);
+          const changed = v !== tenDigits(cur);
+          const save = async () => { if (await send('whatsapp-save', { email: u.email, phone: v }, u.name + '’s WhatsApp saved.')) clear(u.email); };
+          return (
+            <div key={u.email} className="wa-team-row">
+              <span className="wa-team-name">{u.name}<small>{cur ? 'Connected' : 'Not connected'}</small></span>
+              <PhoneField value={v} onChange={x => setDrafts(d => ({ ...d, [u.email]: x }))} label={'WhatsApp number of ' + u.name} onEnter={() => changed && v.length === 10 && save()} />
+              <button className="btn-secondary" disabled={busy || !changed || v.length !== 10} onClick={save}>Save</button>
+              {cur && <button className="chev" title="Disconnect" aria-label={'Disconnect ' + u.name} disabled={busy} onClick={() => send('whatsapp-remove', { email: u.email }, u.name + '’s WhatsApp disconnected.')}><Icon name="trash" /></button>}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// Which accounts may link their Claude: the list itself is edited in Settings → AI settings (ClaudeAccessList); this card only shows the link to paste into Claude.
 function ClaudeCard() {
   const toast = useToast();
+  const { setView } = useLedger();
   const [info, setInfo] = useState(null);     // { emails, url }
+  useEffect(() => { api('/api/claude-access').then(r => { if (r.ok) setInfo(r.data); }); }, []);
+  if (!info) return null;
+  const copy = () => { try { navigator.clipboard.writeText(info.url); toast('Link copied.', 'success'); } catch { toast(info.url); } };
+  return (
+    <section className="dash-card cn-card">
+      <div className="cn-head">
+        <span className="cn-ic"><Icon name="spark" /></span>
+        <div><div className="cn-title">Claude</div><div className="cn-sub">Let a person’s own Claude add tenders and tasks to ledgeop just by chatting.</div></div>
+        <span className={'cn-badge ' + (info.emails.length ? 'on' : '')}>{info.emails.length ? info.emails.length + ' allowed' : 'Nobody yet'}</span>
+      </div>
+      <div className="cn-detail">In Claude: Settings → Connectors → Add custom connector → paste <code>{info.url}</code></div>
+      <div className="cn-actions">
+        <button className="btn-secondary" onClick={copy}>Copy link</button>
+        <button className="btn-ghost" onClick={() => setView('ai')}>Who may connect →</button>
+      </div>
+    </section>
+  );
+}
+
+// The allow list: only these Google accounts can sign in from Claude, and each gets exactly their own ledgeop rights.
+export function ClaudeAccessList() {
+  const toast = useToast();
+  const [info, setInfo] = useState(null);
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => { api('/api/claude-access').then(r => { if (r.ok) setInfo(r.data); }); }, []);
@@ -211,27 +254,19 @@ function ClaudeCard() {
     setInfo(r.data); setEmail(''); toast('Saved.', 'success');
   };
   const add = () => { const v = email.trim().toLowerCase(); if (v && !info.emails.includes(v)) save([...info.emails, v]); };
-  const copy = () => { try { navigator.clipboard.writeText(info.url); toast('Link copied.', 'success'); } catch { toast(info.url); } };
   return (
-    <section className="dash-card cn-card">
-      <div className="cn-head">
-        <span className="cn-ic"><Icon name="spark" /></span>
-        <div><div className="cn-title">Claude</div><div className="cn-sub">Let a person’s own Claude add tenders and tasks to ledgeop just by chatting. Claude reads the tender; ledgeop only receives the result.</div></div>
-        <span className={'cn-badge ' + (info.emails.length ? 'on' : '')}>{info.emails.length ? info.emails.length + ' allowed' : 'Nobody yet'}</span>
+    <div className="set-card">
+      <div className="set-head"><div className="set-title">Claude connector — who may connect</div><div className={'set-src ' + (info.emails.length ? 'ok' : '')}>{info.emails.length ? info.emails.length + ' allowed' : 'Nobody yet'}</div></div>
+      <p className="set-hint">These Google accounts can link their own Claude to ledgeop (link: <code>{info.url}</code>). They sign in with that account and get exactly their own ledgeop rights. Removing one cuts it off at once.</p>
+      {info.emails.map(e => (
+        <div key={e} className="wa-team-row"><span className="wa-team-name">{e}</span>
+          <button className="chev" title="Remove" aria-label={'Remove ' + e} disabled={busy} onClick={() => save(info.emails.filter(x => x !== e))}><Icon name="close" /></button></div>
+      ))}
+      <div className="wa-connect">
+        <input className="field-input" style={{ flex: 1, minWidth: 180 }} type="email" value={email} placeholder="name@gmail.com" aria-label="Google account to allow" onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
+        <button className="btn-secondary" disabled={busy || !email.trim()} onClick={add}>Allow</button>
       </div>
-      <div className="cn-detail">In Claude: Settings → Connectors → Add custom connector → paste <code>{info.url}</code> <button className="btn-ghost" onClick={copy}>Copy link</button></div>
-      <div className="wa-team">
-        <div className="wa-team-title">Who may connect <small>— they sign in with this Google account and get exactly their own ledgeop rights</small></div>
-        {info.emails.map(e => (
-          <div key={e} className="wa-team-row"><span className="wa-team-name">{e}</span>
-            <button className="chev" title="Remove" aria-label={'Remove ' + e} disabled={busy} onClick={() => save(info.emails.filter(x => x !== e))}><Icon name="close" /></button></div>
-        ))}
-        <div className="wa-connect">
-          <input className="field-input" style={{ flex: 1, minWidth: 180 }} type="email" value={email} placeholder="name@gmail.com" aria-label="Google account to allow" onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} />
-          <button className="btn-secondary" disabled={busy || !email.trim()} onClick={add}>Allow</button>
-        </div>
-      </div>
-    </section>
+    </div>
   );
 }
 
