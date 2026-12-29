@@ -107,31 +107,8 @@ export function Dashboard() {
         </div>
       </section>
 
-      {/* ── Card 3: pipelines ── */}
-      <section className="dash-card">
-        <div className="dash-card-head">
-          <div className="dash-card-title">Pipelines</div>
-          <div className="dash-card-meta">click to open</div>
-        </div>
-        <div className="dl-list">
-          {visiblePipelineKeys({ pipelines, projects }, me).map(key => {
-            const pipe = pipelines[key];
-            const inPipe = projects.filter(p => p.pipeline === key);
-            const act = inPipe.filter(p => p.status !== 'completed');
-            const val = inPipe.reduce((s, p) => s + (Number(p.value) || 0), 0);
-            return (
-              <div className="dl-row" key={key} {...activate(() => jump(key))}>
-                <span className="dl-icon"><Icon name={pipe.icon} /></span>
-                <div className="dl-main"><span className="dl-name">{pipe.label}</span></div>
-                <span className="dl-sub dl-count">{act.length}/{inPipe.length} active</span>
-                {money && <span className="dl-end">{formatINR(val)}</span>}
-              </div>
-            );
-          })}
-        </div>
-      </section>
     </div>
-    <DashboardInsights />
+    <DashboardInsights list={list} />
     </>
   );
 }

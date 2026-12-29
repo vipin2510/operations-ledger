@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { api } from '../lib/api.js';
 import { formatDueDate, today } from '../lib/format.js';
+import { approvalHealth, kindLabel } from '../lib/model.js';
 import { workloadByOwner, upcomingMeetings, myDueItems, seesEverything } from '../lib/insights.js';
 
 const activate = fn => ({
@@ -27,7 +28,7 @@ function useTodayReport() {
 
 const reported = p => p.events.length > 0 || p.hours > 0 || p.entries.length > 0;
 
-export function DashboardInsights() {
+export function DashboardInsights({ list = false }) {
   const { doc, me, setView, setExpandedId } = useLedger();
   const report = useTodayReport();
   const t = today();
@@ -38,9 +39,14 @@ export function DashboardInsights() {
   const team = report ? report.people : [];
   const mePerson = report ? report.people.find(p => p.email === report.me.email) : null;
   const myItems = myDueItems(doc, me && me.name, t);
+  // The nearest open follow-ups across all running chains.
+  const fus = (doc.approvals || []).map(a => ({ a, h: approvalHealth(a) })).filter(r => r.h.active)
+    .flatMap(({ a }) => (a.followups || []).filter(f => !f.done).map(f => ({ a, f })))
+    .sort((x, y) => (x.f.date || '9999').localeCompare(y.f.date || '9999'));
 
   return (
-    <div className="dash-grid">
+    <div className={'dash-grid' + (list ? ' dash-grid-list' : '')}>
+      <div className="dash-pair">
       {/* ── My day: what's on your plate (everyone, but the whole story for people who only see their own work) ── */}
       {!full && (
         <section className="dash-card">
@@ -96,6 +102,8 @@ export function DashboardInsights() {
         </section>
       )}
 
+      </div>
+      <div className="dash-pair">
       {/* ── Upcoming meetings ── */}
       {me?.perms.meetings !== 'none' && (
         <section className="dash-card">
@@ -111,6 +119,24 @@ export function DashboardInsights() {
           </div>
         </section>
       )}
+
+      {/* ── Follow-ups: what is due next across the chains ── */}
+      <section className="dash-card">
+        <div className="dash-card-head"><div className="dash-card-title">Follow-ups</div><div className="dash-card-meta">{fus.length} open</div></div>
+        <div className="dl-list">
+          {fus.length === 0 && <div className="dl-empty">No follow-ups pending.</div>}
+          {fus.slice(0, 30).map(({ a, f }) => {
+            const d = f.date ? formatDueDate(f.date) : null;
+            return (
+              <div className="dl-row" key={a.id + ':' + f.id} {...activate(() => setView('followups'))}>
+                <div className="dl-main"><span className="dl-name">{f.text || 'Follow-up'}</span><span className="dl-sub">{a.title || a.name || kindLabel(a.kind)}</span></div>
+                <span className={'ns-item-due ' + (d ? d.status : 'none')} title={d ? d.full : undefined}>{d ? d.text : ''}</span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      </div>
     </div>
   );
 }
