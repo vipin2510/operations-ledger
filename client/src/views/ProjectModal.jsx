@@ -74,6 +74,7 @@ function ProjectForm({ editing, pipelineKey, tenderJobId }) {
   const [target, setTarget] = useState(editing?.target ? indianGroup(editing.target) : '');
   const showMoney = can(me).money;
   const [nameErr, setNameErr] = useState(false);
+  const [tab, setTab] = useState(editing ? 'manual' : 'ai');      // GeM projects: 'ai' = upload the tender and let the AI fill everything | 'manual' = type it in
   const set = k => v => setF(prev => ({ ...prev, [k]: v }));
   const total = firms.reduce((s, x) => s + parseDigits(x.value), 0);
   const patchFirm = (i, patch) => setFirms(list => list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
@@ -148,18 +149,32 @@ function ProjectForm({ editing, pipelineKey, tenderJobId }) {
     closeModal();
   };
 
+  const isGem = f.section === 'gem' || pipelineKey === 'gem';
+  const aiTab = isGem && tab === 'ai';
   return (
     <Modal onClose={closeModal}>
       <div onKeyDown={enterToSave(save)}>
         <ModalHead eyebrow={pipe.label + ' Pipeline'} title={editing ? 'Edit Project' : 'New Project'} onClose={closeModal} />
         <div className="modal-body">
+          {isGem && (
+            <div className="pm-tabs" role="tablist" aria-label="How to fill this tender project">
+              <button type="button" role="tab" aria-selected={tab === 'ai'} className={tab === 'ai' ? 'on' : ''} onClick={() => setTab('ai')}><Icon name="spark" /> AI upload <small>upload the tender, AI fills everything</small></button>
+              <button type="button" role="tab" aria-selected={tab === 'manual'} className={tab === 'manual' ? 'on' : ''} onClick={() => setTab('manual')}><Icon name="pencil" /> Manual <small>type the details yourself</small></button>
+            </div>
+          )}
+          {aiTab && (
+            <div>
+              <TenderPanel mode="ai" tender={tender} canEdit ctx={editing ? 'p:' + editing.id : 'new:' + formId} who={me && me.name} onChange={fillFromTender} onEdit={setTender} />
+              {tender && <div className="pm-ai-note">Project name, client, value and first task were filled from the tender where they were empty. <button type="button" className="btn-ghost" onClick={() => setTab('manual')}>Review &amp; edit in Manual</button></div>}
+            </div>
+          )}
           <div>
             <div className="label-row"><label className="field-label" htmlFor="f_name">Project Name *</label><MicButton value={f.name} onText={set('name')} /></div>
             <input ref={nameRef} className={'field-input' + (nameErr ? ' invalid' : '')} id="f_name" value={f.name} maxLength={200} placeholder={ph.name}
               onChange={e => { set('name')(e.target.value); setNameErr(false); }} />
             <div className={'field-error' + (nameErr ? ' show' : '')}>Project name is required.</div>
           </div>
-          {editing && (
+          {!aiTab && editing && (
             <div>
               <label className="field-label" htmlFor="f_move">Section <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(move to another head)</span></label>
               <Select className="field-select" id="f_move" value={f.section} onChange={e => set('section')(e.target.value)}>
@@ -167,6 +182,7 @@ function ProjectForm({ editing, pipelineKey, tenderJobId }) {
               </Select>
             </div>
           )}
+          {!aiTab && <>
           <div>
             <label className="field-label" htmlFor="f_client">{ph.clientLabel}</label>
             <input className="field-input" id="f_client" value={f.client} maxLength={200} placeholder={ph.client} onChange={e => set('client')(e.target.value)} />
@@ -235,10 +251,10 @@ function ProjectForm({ editing, pipelineKey, tenderJobId }) {
             </>}
           </div>
 
-          {(f.section === 'gem' || pipelineKey === 'gem') && (
+          {isGem && (
             <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 14, marginTop: 4 }}>
-              <div className="field-label">Tender document</div>
-              <TenderPanel tender={tender} canEdit ctx={editing ? 'p:' + editing.id : 'new:' + formId} who={me && me.name} onChange={fillFromTender} onEdit={setTender} />
+              <div className="field-label">Tender details</div>
+              <TenderPanel mode="manual" tender={tender} canEdit ctx={editing ? 'p:' + editing.id : 'new:' + formId} who={me && me.name} onChange={fillFromTender} onEdit={setTender} />
             </div>
           )}
 
@@ -247,6 +263,7 @@ function ProjectForm({ editing, pipelineKey, tenderJobId }) {
             <textarea className="field-textarea" id="f_notes" maxLength={4000} value={f.notes} onChange={e => set('notes')(e.target.value)}
               placeholder={pipelineKey === 'training' ? 'Audience size, mode (online/offline), key topics, dates…' : 'Key details, blockers, history…'} />
           </div>
+          </>}
         </div>
         <div className="modal-foot">
           {editing && can(me).deleteProject(editing) && <button className="btn-danger" style={{ marginRight: 'auto' }} onClick={async () => { if (await deleteProject(editing)) closeModal(); }}><Icon name="trash" /> Delete project</button>}

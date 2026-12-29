@@ -150,10 +150,12 @@ export function TenderView({ tender, actions = null }) {
 
 // `ctx` says which project this panel belongs to ('p:<id>' or 'new:<n>'): that is how a tender read in the background finds its way back.
 // onChange gets a tender the AI just read (the form fills itself from it); onEdit gets hand-made changes.
-export function TenderPanel({ tender, onChange, onEdit, canEdit = true, ctx = 'new:0', who = '' }) {
+// mode: 'ai' = only the upload, 'manual' = only the typed-in filler (the caller shows the tabs); leave out to show a small switch here.
+export function TenderPanel({ tender, onChange, onEdit, canEdit = true, ctx = 'new:0', who = '', mode }) {
   const toast = useToast();
   const { jobs, start, take, watch } = useTenderJobs();
-  const [view, setView] = useState('ai');            // 'ai' (upload, the default) | 'manual'
+  const [pick, setView] = useState('ai');            // 'ai' (upload, the default) | 'manual'
+  const view = mode || pick;
   const job = jobs.find(j => j.ctx === ctx);
   const latest = useRef({ onChange, take, toast });
   latest.current = { onChange, take, toast };
@@ -194,7 +196,7 @@ export function TenderPanel({ tender, onChange, onEdit, canEdit = true, ctx = 'n
   const running = job && job.status === 'running';
   return (
     <div className="tn">
-      {canEdit && (
+      {canEdit && !mode && (
         <div className="tn-mode" role="group" aria-label="How to fill the tender details">
           <button type="button" className={view === 'ai' ? 'on' : ''} aria-pressed={view === 'ai'} onClick={() => setView('ai')}>AI uploader</button>
           <button type="button" className={view === 'manual' ? 'on' : ''} aria-pressed={view === 'manual'} onClick={() => setView('manual')}>Manual filler</button>
