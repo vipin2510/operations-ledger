@@ -60,3 +60,13 @@ describe('documents for an "other" chain', () => {
     r = res(); await docs({ method: 'POST', body: { what: 'BIS' } }, r); expect(r.code).toBe(403);
   });
 });
+
+import { cleanTender as ct } from '../shared/tender.js';
+describe('tender estimated value', () => {
+  it('is kept as a whole rupee number, junk becomes 0', () => {
+    expect(ct({ title: 'x', estimatedValue: 2500000.4 }).estimatedValue).toBe(2500000);
+    expect(ct({ title: 'x', estimatedValue: '₹ 25,00,000' }).estimatedValue).toBe(2500000);
+    expect(ct({ title: 'x', estimatedValue: 'n/a' }).estimatedValue).toBe(0);
+    expect(ct({ title: 'x' }).estimatedValue).toBe(0);
+  });
+});

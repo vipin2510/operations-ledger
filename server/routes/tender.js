@@ -18,6 +18,7 @@ export const TENDER_TOOL = {
       bidNo: { type: 'string', description: 'Bid / tender number, e.g. GEM/2025/B/1234567' },
       department: { type: 'string', description: 'Buyer: ministry / department / organisation' },
       summary: { type: 'string', description: 'Two plain sentences: what the buyer wants and who can bid' },
+      estimatedValue: { type: 'number', description: 'Estimated contract value in rupees as a plain number (e.g. 2500000 for 25 lakh), or 0 if the tender does not say' },
       closing: { type: 'string', description: 'Bid end date as YYYY-MM-DD, or empty' },
       criteria: {
         type: 'array', description: 'Every eligibility condition on the bidder or the product',

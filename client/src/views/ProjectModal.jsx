@@ -75,6 +75,21 @@ function ProjectForm({ editing, pipelineKey }) {
   const total = firms.reduce((s, x) => s + parseDigits(x.value), 0);
   const patchFirm = (i, patch) => setFirms(list => list.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
+  // A tender was read: fill the project's own fields from it — only the ones still empty, never what was typed.
+  const fillFromTender = t => {
+    setTender(t);
+    if (!t) return;
+    const first = clampToTender({ tender: t }, '', true).date;
+    const filled = []; const n = { ...f };
+    if (!f.name.trim() && t.title) { n.name = t.title; filled.push('name'); setNameErr(false); }
+    if (!f.client.trim() && t.department) { n.client = t.department; filled.push('client'); }
+    if (!f.notes.trim() && (t.summary || t.bidNo)) { n.notes = [t.bidNo && 'Bid no: ' + t.bidNo, t.summary].filter(Boolean).join('\n'); filled.push('notes'); }
+    if (!f.nextStep.trim() && t.closing) { n.nextStep = 'Submit the bid on GeM' + (t.bidNo ? ' (' + t.bidNo + ')' : ''); if (!isValidISO(f.nextDue)) n.nextDue = first; filled.push('first task'); }
+    setF(n);
+    if (t.estimatedValue && !firms.some(x => parseDigits(x.value) > 0)) { setFirms(list => list.map((x, i) => (i === 0 ? { ...x, value: indianGroup(t.estimatedValue) } : x))); filled.push('value'); }
+    if (filled.length) toast('Filled from the tender: ' + filled.join(', ') + '. Check them.', 'success', 7000);
+  };
+
   const save = () => {
     const name = f.name.trim();
     if (!name) { setNameErr(true); nameRef.current?.focus(); return; }
@@ -211,7 +226,7 @@ function ProjectForm({ editing, pipelineKey }) {
           {(f.section === 'gem' || pipelineKey === 'gem') && (
             <div style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 14, marginTop: 4 }}>
               <div className="field-label">Tender document</div>
-              <TenderPanel tender={tender} canEdit onChange={t => { setTender(t); if (t) setF(p => ({ ...p, name: p.name || t.title || '', client: p.client || t.department || '' })); }} />
+              <TenderPanel tender={tender} canEdit onChange={fillFromTender} />
             </div>
           )}
 

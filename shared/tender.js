@@ -1,5 +1,5 @@
 // What the AI read out of a GeM tender document — kept on the project, shown as badges.
-//   tender = { fileName, at, by, title, bidNo, department, summary, closing,
+//   tender = { fileName, at, by, title, bidNo, department, summary, closing, estimatedValue,
 //              criteria:[{kind, short, text, mandatory}], items:[{name, quantity, spec}],
 //              documents:[string], dates:[{label, date}], fees:[{label, value}] }
 // Both the server (before saving) and the browser (when loading) run the same cleaner, so the shape is always the same.
@@ -22,6 +22,7 @@ export function cleanTender(raw) {
     fileName: s(raw.fileName, 200), at: s(raw.at, 40), by: s(raw.by, 120),
     title: s(raw.title, 300), bidNo: s(raw.bidNo, 80), department: s(raw.department, 200),
     summary: s(raw.summary, 800), closing: day(raw.closing),
+    estimatedValue: Math.max(0, Math.round(Number(String(raw.estimatedValue == null ? '' : raw.estimatedValue).replace(/[^\d.]/g, '')) || 0)),
     criteria, items, documents, dates, fees,
   };
   return criteria.length || items.length || documents.length || dates.length || fees.length || t.title || t.summary ? t : null;
