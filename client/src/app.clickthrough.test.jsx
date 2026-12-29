@@ -49,7 +49,7 @@ describe('click through every screen', () => {
     await act(async () => { root.render(<App />); }); await settle();
     const tabs = () => [...el.querySelectorAll('nav.tabs button.tab')];
     const labels = tabs().map(b => b.textContent.replace(/\d+$/, '').trim());
-    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Todo', 'Meetings', 'People & Team', 'Daily Report', 'Settings']));
+    expect(labels).toEqual(expect.arrayContaining(['Dashboard', 'Todo', 'Meetings & Visits', 'People & Team', 'Daily Report', 'Settings']));
     for (let i = 0; i < labels.length; i++) {
       const btn = tabs()[i];
       if (!btn || /^\+/.test(btn.textContent.trim()) || /Pipeline/.test(btn.textContent) && !btn.className.includes('tab-add') && btn.getAttribute('aria-expanded') !== null) continue;

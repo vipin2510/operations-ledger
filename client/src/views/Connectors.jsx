@@ -3,6 +3,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { api } from '../lib/api.js';
 import { Icon } from '../components/Icon.jsx';
+import { PhoneField, tenDigits, showPhone } from '../components/PhoneField.jsx';
 import { Modal, ModalHead } from '../components/Modal.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { today } from '../lib/format.js';
@@ -116,20 +117,6 @@ function ClearCalendar({ account, connected }) {
       <button className="btn-ghost cn-clear-btn" onClick={() => setOpen(true)}><Icon name="trash" /> Clear calendar…</button>
       {open && <ClearCalendarModal account={account} connected={connected} onClose={() => setOpen(false)} />}
     </>
-  );
-}
-
-// +91 is always filled in: type only the 10 digits. Anything pasted with a country code or a leading 0 is tidied up.
-const tenDigits = v => { let d = String(v || '').replace(/[^\d]/g, ''); if (d.length > 10 && d.startsWith('91')) d = d.slice(2); if (d.length > 10 && d.startsWith('0')) d = d.slice(1); return d.slice(0, 10); };
-const showPhone = p => { const d = String(p || '').replace(/[^\d]/g, ''); return d.length === 12 && d.startsWith('91') ? '+91 ' + d.slice(2, 7) + ' ' + d.slice(7) : (p || ''); };
-
-function PhoneField({ value, onChange, onEnter, id, label }) {
-  return (
-    <div className="wa-field">
-      <span className="wa-cc">+91</span>
-      <input id={id} className="field-input" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" aria-label={label || 'Mobile number'}
-        value={value} onChange={e => onChange(tenDigits(e.target.value))} onKeyDown={e => { if (e.key === 'Enter' && onEnter) onEnter(); }} />
-    </div>
   );
 }
 

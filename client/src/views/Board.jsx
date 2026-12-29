@@ -117,6 +117,7 @@ export function Board() {
                     onClick={() => canEdit && openModal('task', { editId: t.id })}>
                     <div className="kb-top">
                       <span className={'kb-proj' + (p ? '' : ' gen')} title={p ? p.name : 'General'}>{p ? p.name : 'General'}</span>
+                      {t.mkind && <span className={'mk-badge kb-kind ' + t.mkind} title={t.mgroup || ''}>{t.mkind === 'visit' ? 'Visit' : 'Meet'}</span>}
                       {t.priority !== 'normal' && <span className={'prio prio-' + t.priority}>{PRIO[t.priority]}</span>}
                     </div>
                     <div className="kb-text">{t.title}</div>

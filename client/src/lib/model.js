@@ -228,6 +228,8 @@ export function normalizeTask(raw, pipelines = DEFAULT_PIPELINES) {
     comments: Array.isArray(raw.comments) ? raw.comments : undefined,
     timeLogs: Array.isArray(raw.timeLogs) ? raw.timeLogs : undefined,
     source: ['manual', 'project', 'meeting'].includes(raw.source) ? raw.source : 'manual',
+    mkind: raw.mkind === 'meet' || raw.mkind === 'visit' ? raw.mkind : undefined,      // a follow-up of a meeting group or a visit group (shows a Meet / Visit badge)
+    mgroup: str(raw.mgroup).trim().slice(0, 80) || undefined,
     createdAt: created,
     completedAt: isValidISO(raw.completedAt) ? raw.completedAt : null,
     delayReason: str(raw.delayReason) || null,
@@ -271,6 +273,8 @@ export function normalizeMeeting(raw) {
     location: str(raw.location),
     attendees: Array.isArray(raw.attendees) ? [...new Set(raw.attendees.map(str).map(s => s.trim()).filter(Boolean))] : [],
     agenda: str(raw.agenda),
+    kind: raw.kind === 'visit' ? 'visit' : 'meet',          // a meeting, or a visit to a place (its "attendees" are the people to meet there)
+    group: str(raw.group).trim().slice(0, 80),              // meetings / visits with the same group name stack together and share follow-up tasks
     projectId: str(raw.projectId),                         // what the meeting is about (optional): its action items follow that project's tender deadline
     transcript: str(raw.transcript),
     summary: str(raw.summary),

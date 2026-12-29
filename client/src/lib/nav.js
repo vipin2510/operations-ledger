@@ -2,7 +2,7 @@
 // "People & Team" holds contacts, the team structure, roles and chains as tabs; "Settings" holds Connectors, shortcuts, AI settings and the sidebar itself.
 export const NAV_DEFAULT = ['dashboard', 'pipelines', 'board', 'meetings', 'people', 'followups', 'report', 'settings'];
 export const NAV_LABELS = {
-  dashboard: 'Dashboard', pipelines: 'Pipelines', board: 'Todo', meetings: 'Meetings', people: 'People & Team', followups: 'Follow-ups',
+  dashboard: 'Dashboard', pipelines: 'Pipelines', board: 'Todo', meetings: 'Meetings & Visits', people: 'People & Team', followups: 'Follow-ups',
   report: 'Daily Report', settings: 'Settings',
 };
 // Which screens belong to which sidebar entry (so the right one lights up on every tab).

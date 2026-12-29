@@ -13,9 +13,6 @@ const fmtDay = iso => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-
 // "3 days left" / "Due today" / "3 days overdue" for a follow-up date.
 const dueText = iso => countdownText(daysLeft(iso));
 
-const FILTERS = [
-  ['active', 'In progress'], ['attention', 'Late'], ['followup', 'Due today or late'], ['done', 'Finished'], ['all', 'All'],
-];
 
 // Open follow-ups first (nearest date first, undated last), then the ones already done.
 const ordered = list => [...list].sort((x, y) => (Number(x.done) - Number(y.done)) || ((x.date || '9999') < (y.date || '9999') ? -1 : (x.date || '9999') > (y.date || '9999') ? 1 : 0));
@@ -49,6 +46,7 @@ export function Approvals() {
     late: active.reduce((n, r) => n + r.h.overdue.length, 0),
     today: active.reduce((n, r) => n + r.h.dueToday.length, 0),
     open: active.reduce((n, r) => n + r.h.open.length, 0),
+    done: rows.length - active.length, all: rows.length,
   };
   // People who carry a chain or any of its follow-ups.
   const owners = [...new Set((doc.approvals || []).flatMap(a => [a.owner, ...(a.followups || []).flatMap(f => f.owners || [f.owner])]).filter(Boolean))].sort();
@@ -90,16 +88,14 @@ export function Approvals() {
       </div>
 
       <div className="ap-stats">
-        <button className={'ap-stat' + (filter === 'active' ? ' on' : '')} onClick={() => setFilter('active')}><b>{stats.active}</b><span>Chains in progress</span></button>
-        <button className={'ap-stat' + (stats.late ? ' bad' : '') + (filter === 'attention' ? ' on' : '')} onClick={() => setFilter('attention')}><b>{stats.late}</b><span>Late follow-ups</span></button>
+        <button className={'ap-stat' + (filter === 'active' ? ' on' : '')} onClick={() => setFilter('active')}><b>{stats.active}</b><span>In progress</span></button>
+        <button className={'ap-stat' + (stats.late ? ' bad' : '') + (filter === 'attention' ? ' on' : '')} onClick={() => setFilter('attention')}><b>{stats.late}</b><span>Late</span></button>
         <button className={'ap-stat' + (stats.today ? ' warn' : '') + (filter === 'followup' ? ' on' : '')} onClick={() => setFilter('followup')}><b>{stats.today}</b><span>Due today</span></button>
-        <div className="ap-stat static"><b>{stats.open}</b><span>Open follow-ups</span></div>
+        <button className={'ap-stat' + (filter === 'done' ? ' on' : '')} onClick={() => setFilter('done')}><b>{stats.done}</b><span>Finished</span></button>
+        <button className={'ap-stat' + (filter === 'all' ? ' on' : '')} onClick={() => setFilter('all')}><b>{stats.all}</b><span>All chains · {stats.open} open follow-ups</span></button>
       </div>
 
       <div className="ap-filters">
-        <div className="pp-range">
-          {FILTERS.map(([k, label]) => <button key={k} className={'pp-chip' + (filter === k ? ' on' : '')} onClick={() => setFilter(k)}>{label}</button>)}
-        </div>
         <div className="ap-selects">
           <Select className="field-select" aria-label="Office" value={kind} onChange={e => setKind(e.target.value)}>
             <option value="">All offices</option>

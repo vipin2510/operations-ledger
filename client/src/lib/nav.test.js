@@ -93,3 +93,26 @@ describe('"Myself" for your own name', () => {
     expect(asMe('Ravi', null)).toBe('Ravi'); expect(asMeList(undefined, me)).toEqual([]);
   });
 });
+
+import { normalizeTask } from './model.js';
+import { tenDigits, toPhone, isForeign, showPhone } from '../components/PhoneField.jsx';
+describe('visits and groups', () => {
+  it('a meeting is a meet unless it is a visit; the group name is trimmed', () => {
+    expect(normalizeMeeting({ title: 'A' }).kind).toBe('meet');
+    const v = normalizeMeeting({ title: 'Delhi', kind: 'visit', group: '  DFO for RAG ', attendees: ['X', 'Z'] });
+    expect(v).toMatchObject({ kind: 'visit', group: 'DFO for RAG', attendees: ['X', 'Z'] });
+  });
+  it('a follow-up todo remembers it belongs to a meet / visit group', () => {
+    expect(normalizeTask({ title: 'Send demo', mkind: 'visit', mgroup: 'Delhi trip' })).toMatchObject({ mkind: 'visit', mgroup: 'Delhi trip' });
+    expect(normalizeTask({ title: 'x', mkind: 'bogus' }).mkind).toBeUndefined();
+  });
+});
+describe('phone numbers: +91 is already there', () => {
+  it('you type 10 digits; pasted +91 / 91 / 0 forms are tidied', () => {
+    expect(tenDigits('98765 43210')).toBe('9876543210'); expect(tenDigits('+91 98765-43210')).toBe('9876543210');
+    expect(tenDigits('919876543210')).toBe('9876543210'); expect(tenDigits('09876543210')).toBe('9876543210'); expect(tenDigits('98765432101234')).toBe('9876543210');
+    expect(toPhone('9876543210')).toBe('+919876543210'); expect(toPhone('')).toBe(''); expect(toPhone('98765')).toBeNull();
+    expect(showPhone('+919876543210')).toBe('+91 98765 43210');
+    expect(isForeign('+14155550123')).toBe(true); expect(isForeign('+919876543210')).toBe(false); expect(isForeign('9876543210')).toBe(false); expect(isForeign('')).toBe(false);
+  });
+});

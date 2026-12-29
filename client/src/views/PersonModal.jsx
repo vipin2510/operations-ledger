@@ -5,6 +5,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { Modal, ModalHead, useAutoFocus, enterToSave } from '../components/Modal.jsx';
 import { newId } from '../lib/format.js';
 import { normalizePerson } from '../lib/model.js';
+import { PhoneField, tenDigits, toPhone, isForeign } from '../components/PhoneField.jsx';
 
 export function PersonModal({ editId }) {
   const { doc, commit } = useLedger();
@@ -12,7 +13,8 @@ export function PersonModal({ editId }) {
   const toast = useToast();
   const p = editId ? doc.people.find(x => x.id === editId) : null;
   const ref = useAutoFocus();
-  const [f, setF] = useState({ name: p?.name || '', phone: p?.phone || '', role: p?.role || '', email: p?.email || '', note: p?.note || '' });
+  const foreign = isForeign(p && p.phone);            // an old number that is not an Indian mobile stays as plain text
+  const [f, setF] = useState({ name: p?.name || '', phone: foreign ? (p?.phone || '') : tenDigits(p?.phone), role: p?.role || '', email: p?.email || '', note: p?.note || '' });
   const set = k => e => setF(s => ({ ...s, [k]: e.target.value }));
 
   const save = () => {
@@ -21,7 +23,9 @@ export function PersonModal({ editId }) {
     if (doc.people.find(x => x.name.toLowerCase() === name.toLowerCase() && (!p || x.id !== p.id))) {
       toast('A person named "' + name + '" already exists.'); return;
     }
-    const data = { name, phone: f.phone.replace(/[^\d+]/g, ''), email: f.email.trim(), role: f.role.trim(), note: f.note.trim() };
+    const phone = foreign ? f.phone.replace(/[^\d+]/g, '') : toPhone(f.phone);
+    if (phone === null) { toast('Enter all 10 digits of the mobile number, or leave it empty.'); return; }
+    const data = { name, phone, email: f.email.trim(), role: f.role.trim(), note: f.note.trim() };
     if (p) commit(d => { Object.assign(d.people.find(x => x.id === p.id), data); });
     else { const np = normalizePerson({ id: newId(), ...data }); commit(d => { d.people.push(np); }); }
     closeModal();
@@ -36,8 +40,9 @@ export function PersonModal({ editId }) {
         <div className="field-row">
           <div>
             <label className="field-label" htmlFor="pp_phone">WhatsApp number</label>
-            <input className="field-input mono" id="pp_phone" type="tel" value={f.phone} maxLength={20} placeholder="+91 98765 43210" onChange={set('phone')} />
-            <div style={{ fontSize: 10, color: 'var(--ink-4)', marginTop: 3 }}>With country code (e.g. 91 for India).</div>
+            {foreign
+              ? <input className="field-input mono" id="pp_phone" type="tel" value={f.phone} maxLength={20} onChange={set('phone')} />
+              : <PhoneField id="pp_phone" label="WhatsApp number" value={f.phone} onChange={v => setF(s => ({ ...s, phone: v }))} />}
           </div>
           <div><label className="field-label" htmlFor="pp_role">Role</label><input className="field-input" id="pp_role" value={f.role} maxLength={120} placeholder="e.g. Printing vendor" onChange={set('role')} /></div>
         </div>

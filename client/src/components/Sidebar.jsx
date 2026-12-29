@@ -116,7 +116,7 @@ export function Sidebar() {
       </>
     ),
     board: <Tab k="board" icon="board" label="Todo" badge={openTasks || null} />,
-    meetings: c.meetings !== 'none' ? <Tab k="meetings" icon="calendar" label="Meetings" badge={doc.meetings.length || null} /> : null,
+    meetings: c.meetings !== 'none' ? <Tab k="meetings" icon="calendar" label="Meetings & Visits" badge={doc.meetings.length || null} /> : null,
     people: <Tab k={c.people !== 'none' ? 'people' : 'team'} on={PEOPLE_VIEWS} icon="user" label="People & Team" badge={c.people !== 'none' ? (doc.people.length || null) : null} />,
     followups: (c.manageApprovals || (doc.approvals || []).length > 0) ? <Tab k="followups" icon="check" label="Follow-ups" badge={approvalsAttention || null} /> : null,
     report: <Tab k="report" icon="clock" label="Daily Report" badge={null} />,
