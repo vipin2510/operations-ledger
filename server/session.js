@@ -8,13 +8,13 @@ import crypto from 'node:crypto';
 export const SESSION_PREFIX = 'ols.';
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 let fallback = null;
-const secret = () => {
+export const sessionSecret = () => {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
   const k = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (k) return crypto.createHash('sha256').update('ledgeop-session:' + k).digest('hex');
   return (fallback = fallback || crypto.randomBytes(32).toString('hex'));
 };
-const mac = p => crypto.createHmac('sha256', secret()).update(p).digest('base64url');
+const mac = p => crypto.createHmac('sha256', sessionSecret()).update(p).digest('base64url');
 
 export function signSession(email, now = Date.now()) {
   const payload = Buffer.from(JSON.stringify({ email, x: now + SESSION_TTL_MS })).toString('base64url');

@@ -23,6 +23,8 @@ import notify from './routes/notify.js';
 import tender from './routes/tender.js';
 import approvalDocs from './routes/approvalDocs.js';
 import authConfig from './routes/auth-config.js';
+import mcp from './routes/mcp.js';
+import { mcpEnabled, resourceMetadata, serverMetadata, register, authorizePage, confirm, token } from './mcp/oauth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Load .env from the repo root, then server/ (dotenv never overrides values already set).
@@ -33,6 +35,7 @@ app.disable('x-powered-by');
 
 // Voice uploads arrive as base64 JSON (up to ~24 MB of audio).
 app.use(express.json({ limit: '40mb' }));
+app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -60,6 +63,16 @@ app.all('/api/notify', wrap(notify));
 app.all('/api/tender', wrap(tender));
 app.all('/api/approval-docs', wrap(approvalDocs));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
+
+// Claude connector (MCP) — switched off unless MCP_ALLOWED_EMAILS is set.
+const mcpOnly = fn => (req, res, next) => (mcpEnabled() ? Promise.resolve(fn(req, res)).catch(next) : res.status(404).json({ error: 'Not found.' }));
+app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'], mcpOnly(resourceMetadata));
+app.get(['/.well-known/oauth-authorization-server', '/.well-known/oauth-authorization-server/mcp'], mcpOnly(serverMetadata));
+app.post('/oauth/register', mcpOnly(register));
+app.get('/oauth/authorize', mcpOnly(authorizePage));
+app.post('/oauth/confirm', mcpOnly(confirm));
+app.post('/oauth/token', mcpOnly(token));
+app.all('/mcp', wrap(mcp));
 
 // Public home page and legal pages (no sign-in needed). The app itself lives at /dashboard, /board, …
 app.get('/', landingRoute);
