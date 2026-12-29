@@ -97,7 +97,7 @@ export function Dashboard() {
                 <button className="task-check" title="Mark done" onClick={e => { e.stopPropagation(); finish(t.id); }} />
                 <div className="dl-main" title={t.title + (proj ? ' — ' + proj.name : '')}>
                   <span className="dl-name">{t.title}</span>
-                  {proj && <span className="dl-sub">{proj.name}</span>}
+                  <span className={'pj-tag' + (proj ? '' : ' gen')}>{proj ? proj.name : 'General'}</span>
                 </div>
                 <span className="dl-owner">{asMeList(t.assignees, me).join(', ') || 'Unassigned'}</span>
                 <span className={'ns-item-due ' + (due ? due.status : 'none')} title={due ? due.full : undefined}>{due ? due.text : 'No date'}</span>

@@ -2679,3 +2679,8 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .dash-grid.dash-grid-list .dash-pair:empty { display: none; }
 @media (max-width: 860px) { .dash-grid.dash-grid-list .dash-pair { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 969px) { main.view-dashboard .dash-grid.dash-grid-list { display: block; } }
+
+/* which project a task belongs to */
+.pj-tag { display: inline-block; flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; margin-left: 8px; padding: 1px 9px; border-radius: 999px; background: var(--forest-soft); color: var(--forest); font-size: 11px; font-weight: 600; }
+.pj-tag.gen { background: var(--paper-2); color: var(--ink-4); font-weight: 500; }
+.dl-main .pj-tag { margin-left: 0; align-self: flex-start; }

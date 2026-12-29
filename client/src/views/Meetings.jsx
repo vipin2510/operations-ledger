@@ -167,6 +167,7 @@ function GroupTasks({ group, kind }) {
             <button className={'task-check' + (t.status === 'done' ? ' on' : '')} aria-label={(t.status === 'done' ? 'Reopen ' : 'Done: ') + t.title} onClick={() => tick(t.id)} />
             <span className={'mk-badge ' + kind}>{W.badge}</span>
             <span className="mg-task-t">{t.title}</span>
+            {(() => { const pr = t.projectId && doc.projects.find(x => x.id === t.projectId); return <span className={'pj-tag' + (pr ? '' : ' gen')}>{pr ? pr.name : 'General'}</span>; })()}
             <span className="mg-task-w">{asMeList(t.assignees, me).join(', ') || 'Unassigned'}</span>
             {d && t.status !== 'done' && <span className={'ns-item-due ' + d.status} title={d.full}>{d.text}</span>}
           </div>

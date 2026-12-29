@@ -87,7 +87,7 @@ export function TaskList({ tasks }) {
     const d = t.due ? formatDueDate(t.due) : null;
     const isDone = t.status === 'done';
     const who = (t.assignees || []).length ? '👤 ' + asMeList(t.assignees, me).join(', ') : '';
-    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, p && p.name, t.mkind ? (t.mkind === 'visit' ? 'Visit' : 'Meet') + (t.mgroup ? ' · ' + t.mgroup : '') : (t.source === 'meeting' && 'from meeting'), trail(t, me)].filter(Boolean).join(' · ');
+    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, t.mkind ? (t.mkind === 'visit' ? 'Visit' : 'Meet') + (t.mgroup ? ' · ' + t.mgroup : '') : (t.source === 'meeting' && 'from meeting'), trail(t, me)].filter(Boolean).join(' · ');
     return (
       <div key={t.id} className={'task-row ' + (isDone ? 'done ' : '') + (dragOver === t.id ? 'drag-over' : '')} draggable={!isDone}
         onDragStart={e => { dragId.current = t.id; if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
@@ -104,6 +104,7 @@ export function TaskList({ tasks }) {
             <span className={'prio prio-' + t.priority} title="Click to change priority"
               onClick={() => c.editTask(t) && commit(x => { const q = x.tasks.find(k => k.id === t.id); q.priority = NEXT_PRIO[q.priority] || 'normal'; })}>{PRIO_LABEL[t.priority]}</span>
             {t.title}
+            <span className={'pj-tag' + (p ? '' : ' gen')} title={p ? 'Project: ' + p.name : 'Not linked to a project'}>{p ? p.name : 'General'}</span>
           </div>
           {(meta || t.delayReason) && (
             <div className="task-meta">{meta}{t.delayReason && <>{meta ? ' · ' : ''}<span style={{ color: 'var(--red)' }}>delayed: {t.delayReason}</span></>}</div>
