@@ -2650,3 +2650,14 @@ a.wa-btn { text-decoration: none; }
 @media (max-width: 720px) { .mg-form, .mg-form.ai { grid-template-columns: 1fr; } .mg-task { flex-wrap: wrap; } }
 .kb-kind { margin-right: 0; }
 main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
+
+/* todo board, flattened: one surface per column, tasks as plain rows with a hairline between — no boxes inside boxes */
+.kb-col { background: var(--card); padding: 10px 14px 6px; }
+.kb-cards:has(> .kb-card) { background: none; border: 0; border-radius: 0; overflow: visible; }
+.kb-card { background: none; padding: 11px 4px 10px 8px; border-radius: 0; }
+.kb-card::before { display: none; }
+.kb-card.kb-p-high::before { display: block; width: 3px; top: 12px; bottom: 12px; border-radius: 3px; left: -2px; }
+.kb-card.can:hover { background: var(--paper-2); margin: 0 -6px; padding-left: 14px; padding-right: 10px; }
+.kb-empty { border: 0; background: none; padding: 12px 2px; text-align: left; color: var(--ink-4); }
+.kb-add { border: 0; background: none; box-shadow: none; justify-content: flex-start; color: var(--ink-3); padding: 9px 2px; }
+.kb-add:hover { color: var(--forest); background: none; }
