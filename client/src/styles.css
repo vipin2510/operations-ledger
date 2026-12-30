@@ -2867,3 +2867,10 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .pd-head { padding-top: 18px; }
 @media (min-width: 901px) { body.pd-open .content { margin-right: calc(min(520px, 100vw) + 20px); } body.pd-open:has(.pdf-pane) .content { margin-right: calc(min(640px, 100vw) + 20px); } body.pd-open .fab-menu { right: calc(min(520px, 100vw) + 28px); } }
 @media (max-width: 900px) { .pd { top: 8px; right: 8px; bottom: 8px; left: 8px; width: auto; border-radius: 20px; } }
+
+/* Compact stat badges */
+.ss-row, .ss-row.ss-row { display: flex !important; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
+.ss-badge { gap: 6px; padding: 3px 10px 3px 4px; font-size: 12px; min-height: 0 !important; flex: 0 0 auto !important; width: auto; }
+.ss-badge .ss-ic { width: 20px; height: 20px; } .ss-badge .ss-ic svg { width: 11px; height: 11px; }
+.ss-badge em { font-size: 9px; letter-spacing: .1em; } .ss-badge b { font-size: 12.5px; } .ss-badge b small { font-size: 10px; }
+@media (max-width: 860px) { .ss-badge { flex: 0 0 auto !important; min-height: 0 !important; } }
