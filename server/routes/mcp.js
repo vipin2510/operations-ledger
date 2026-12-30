@@ -2,13 +2,13 @@
 // see server/mcp/oauth.js. POST /mcp takes JSON-RPC messages: initialize, tools/list, tools/call, ping.
 import { read } from '../mcp/tokens.js';
 import { mcpEnabled, isAllowed, baseUrl } from '../mcp/oauth.js';
-import { TOOLS, callTool } from '../mcp/tools.js';
+import { TOOLS, toolsFor, callTool } from '../mcp/tools.js';
 import { resolveUser } from '../gate.js';
 import { signSession } from '../session.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const INSTRUCTIONS = 'If add_tender_from_links cannot download a GeM PDF (the GeM site blocks automatic downloads at times), do not guess or invent the tender: ask the person to attach the PDF(s) in the chat, read them yourself and call add_tender_project. '
-  + 'ledgeop is a project and operations tracker. Use add_tender_project to add a GeM tender once you have read its documents (fill the brief, eligibility split into vendor / OEM / either, marks, mismatches), list_projects to check what is already there, and add_task for follow-ups. Never invent figures: leave a field out when the tender does not say.';
+  + 'ledgeop is a project and operations tracker. Use add_tender_project to add a GeM tender once you have read its documents (fill the brief, eligibility split into vendor / OEM / either, marks, mismatches), list_projects to check what is already there, and add_task for follow-ups. For any other project call list_pipelines, pick the pipeline from it and use add_project; use create_pipeline only when the person asks for a new pipeline (section). Never invent figures: leave a field out when the tender does not say.';
 
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id == null ? null : id, error: { code, message } });
 
@@ -19,7 +19,7 @@ async function handleOne(user, m) {
     return { jsonrpc: '2.0', id, result: { protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'ledgeop', version: '1.0.0' }, instructions: INSTRUCTIONS } };
   }
   if (m.method === 'ping') return { jsonrpc: '2.0', id, result: {} };
-  if (m.method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: TOOLS } };
+  if (m.method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: await toolsFor(user) } };
   if (m.method === 'tools/call') {
     const p = m.params || {};
     if (!TOOLS.some(t => t.name === p.name)) return rpcError(id, -32602, 'Unknown tool ' + p.name);

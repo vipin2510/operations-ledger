@@ -106,12 +106,12 @@ describe('the /mcp endpoint', () => {
     const r = await call('nonsense', { jsonrpc: '2.0', id: 1, method: 'ping' });
     expect(r.code).toBe(401); expect(r.headers['WWW-Authenticate']).toContain('resource_metadata="https://app.test/.well-known/oauth-protected-resource"');
   });
-  it('does the MCP handshake and lists three tools', async () => {
+  it('does the MCP handshake and lists the tools', async () => {
     const { t } = await connect(); const tok = t.body.access_token;
     let r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude', version: '1' } } });
     expect(r.body.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'ledgeop' } }); expect(r.body.result.capabilities.tools).toBeDefined();
     r = await call(tok, { jsonrpc: '2.0', method: 'notifications/initialized' }); expect(r.code).toBe(202);
-    r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); expect(r.body.result.tools.map(x => x.name)).toEqual(['add_tender_project', 'add_tender_from_links', 'list_projects', 'add_task']);
+    r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); expect(r.body.result.tools.map(x => x.name)).toEqual(['add_tender_project', 'add_tender_from_links', 'list_projects', 'add_task', 'list_pipelines', 'add_project', 'create_pipeline']);
     r = await call(tok, { jsonrpc: '2.0', id: 3, method: 'nope' }); expect(r.body.error.code).toBe(-32601);
   });
   const inbox = () => (mem.get('tender_inbox') || { items: [] }).items;
@@ -192,4 +192,27 @@ describe('the /mcp endpoint', () => {
     const a = mem.get('access'); a.users[0].active = false; mem.set('access', a); invalidateAccess();
     const r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'tools/list' }); expect(r.code).toBe(401);
   });
+  it('Claude can add a project to an existing pipeline, create a pipeline, and the pipeline is a choice', async () => {
+    const { t } = await connect(); const tok = t.body.access_token;
+    let r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    const ap = r.body.result.tools.find(x => x.name === 'add_project'); expect(ap.inputSchema.properties.pipeline.enum.length).toBeGreaterThan(0);
+    expect(r.body.result.tools.map(x => x.name)).toEqual(expect.arrayContaining(['list_pipelines', 'add_project', 'create_pipeline']));
+    r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'create_pipeline', arguments: { name: 'Consulting Work', stages: ['Lead', 'Quote', 'Won'] } } });
+    expect(r.body.result.isError).toBeUndefined(); expect(r.body.result.content[0].text).toContain('consulting_work');
+    expect(mem.get('main').pipelines.consulting_work.stages.map(s => s.label)).toEqual(['Lead', 'Quote', 'Won']);
+    r = await call(tok, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'create_pipeline', arguments: { name: 'consulting work' } } });
+    expect(r.body.result.isError).toBe(true);
+    r = await call(tok, { jsonrpc: '2.0', id: 4, method: 'tools/list' });
+    expect(r.body.result.tools.find(x => x.name === 'add_project').inputSchema.properties.pipeline.enum).toContain('Consulting Work');
+    r = await call(tok, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'add_project', arguments: { name: 'Audit for Raipur Nagar Nigam', pipeline: 'Consulting Work', client: 'RMC', value: 250000, firstTask: 'Send quote', firstTaskDue: '2099-02-01' } } });
+    expect(r.body.result.isError).toBeUndefined();
+    const p = mem.get('main').projects.find(x => x.name === 'Audit for Raipur Nagar Nigam');
+    expect(p).toMatchObject({ pipeline: 'consulting_work', client: 'RMC', value: 250000, status: 'pipeline' });
+    expect(mem.get('main').tasks.find(x => x.title === 'Send quote')).toMatchObject({ projectId: p.id, due: '2099-02-01' });
+    r = await call(tok, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'add_project', arguments: { name: 'X', pipeline: 'no such pipeline' } } });
+    expect(r.body.result.isError).toBe(true); expect(r.body.result.content[0].text).toContain('create_pipeline');
+    r = await call(tok, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'list_pipelines', arguments: {} } });
+    expect(r.body.result.content[0].text).toContain('Consulting Work');
+  });
+
 });

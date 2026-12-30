@@ -20,6 +20,7 @@ import { SectionModal } from './views/SectionModal.jsx';
 import { TaskModal } from './views/TaskModal.jsx';
 import { MeetingModal, MeetingProcessModal } from './views/MeetingModals.jsx';
 import { TenderReview } from './views/TenderReview.jsx';
+import { TruncationTips } from './components/TruncationTips.jsx';
 import { PersonModal } from './views/PersonModal.jsx';
 import { NotesModal } from './views/NotesModal.jsx';
 import { VoiceModal } from './views/VoiceModal.jsx';
@@ -67,6 +68,7 @@ function Shell() {
       <FloatingActions />
       <TenderTray />
       <ShortcutKeys />
+      <TruncationTips />
       <Splash show={waiting} />
 
       <datalist id="firmsList">{FIRM_DEFAULTS.map(f => <option key={f} value={f} />)}</datalist>

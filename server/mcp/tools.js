@@ -101,6 +101,36 @@ export const TOOLS = [
     description: 'Add a task in ledgeop, optionally on a project (by name, id or bid number). For a tender project the due date is kept at least 2 days before the bid closes.',
     inputSchema: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, project: { type: 'string' }, due: { type: 'string', description: 'YYYY-MM-DD' }, assignee: { type: 'string', description: 'Person name; default is you' }, priority: { type: 'string', enum: ['high', 'normal', 'low'] } } },
   },
+  {
+    name: 'list_pipelines',
+    description: 'List the pipelines (sections) in ledgeop with their keys and stages. Use it before add_project to pick the pipeline.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'add_project',
+    description: 'Add a project to a pipeline in ledgeop right away (for GeM tenders use add_tender_project instead, which goes to the review sheet). The pipeline must be one that already exists (pick it from the list; create one with create_pipeline if needed).',
+    inputSchema: { type: 'object', required: ['name', 'pipeline'], properties: {
+      name: { type: 'string', description: 'Project name' },
+      pipeline: { type: 'string', description: 'The pipeline the project goes in — one of the existing pipelines' },
+      client: { type: 'string', description: 'Client / department / institution' },
+      value: { type: 'number', description: 'Value in rupees as a plain number' },
+      target: { type: 'number', description: 'Target in rupees as a plain number' },
+      status: { type: 'string', enum: ['pipeline', 'sanctioned', 'completed'] },
+      owner: { type: 'string', description: 'Person who owns it on the ledgeop side (default: the signed-in person)' },
+      contact: { type: 'string', description: 'Contact name, phone or email at the client' },
+      notes: { type: 'string' },
+      firstTask: { type: 'string', description: 'Optional first task to create on the project' },
+      firstTaskDue: { type: 'string', description: 'YYYY-MM-DD' },
+    } },
+  },
+  {
+    name: 'create_pipeline',
+    description: 'Create a new pipeline (section) in ledgeop. Only people allowed to manage pipelines can do this. Give it a name and, if you like, its stages in order (default: Lead, Discuss, Proposal, Approved, Delivered, Paid).',
+    inputSchema: { type: 'object', required: ['name'], properties: {
+      name: { type: 'string', description: 'Pipeline name, e.g. "Consulting"' },
+      stages: { type: 'array', items: { type: 'string' }, description: 'Stage names in order, e.g. ["Lead","Quote","Won"]' },
+    } },
+  },
 ];
 
 const mkTask = (user, over) => ({ id: newId(), title: '', assignees: [user.name], priority: 'normal', order: 0, projectId: null, pipeline: null, due: '', status: 'open', column: 'todo', createdBy: user.email, createdByName: user.name, source: 'project', createdAt: todayISO(), completedAt: null, delayReason: null, notifiedAt: null, seen: [], doneAt: null, doneBy: null, doneByEmail: null, history: [], ...over });
@@ -198,11 +228,69 @@ async function addTask(user, a) {
   return 'Task added' + (r.out.project ? ' on “' + r.out.project + '”' : '') + (r.out.due ? ', due ' + r.out.due + (r.out.moved ? ' (kept 2 days before the bid closes)' : '') : '') + '.';
 }
 
+const DEFAULT_STAGES = ['Lead', 'Discuss', 'Proposal', 'Approved', 'Delivered', 'Paid'];
+const slug = s => lc(s).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
+const pipeKey = (doc, ref) => { const r = lc(ref); return Object.keys(doc.pipelines || {}).find(k => lc(k) === r || lc(doc.pipelines[k].label) === r) || ''; };
+
+async function listPipelines(user) {
+  const doc = filterDoc(await readRow('main', {}), user);
+  return JSON.stringify(Object.entries(doc.pipelines || {}).map(([key, p]) => ({ key, label: p.label, stages: (p.stages || []).map(s => s.label) })), null, 1);
+}
+
+async function createPipeline(user, a) {
+  const label = str(a.name, 60);
+  if (!label) throw new Error('The pipeline needs a name.');
+  const names = (Array.isArray(a.stages) && a.stages.length ? a.stages : DEFAULT_STAGES).map(s => str(s, 40)).filter(Boolean).slice(0, 12);
+  if (!names.length) throw new Error('A pipeline needs at least one stage.');
+  const r = await commitAs(user, doc => {
+    doc.pipelines = doc.pipelines || {};
+    if (pipeKey(doc, label)) throw new Error('A pipeline called “' + label + '” already exists.');
+    let key = slug(label) || 'sec_' + crypto.randomBytes(2).toString('hex'); const base = key; let n = 2;
+    while (doc.pipelines[key]) key = base + '_' + (n++);
+    const used = new Set();
+    doc.pipelines[key] = { label, icon: 'building', examples: [], stages: names.map((nm, i) => { let id = slug(nm) || 'st_' + i; while (used.has(id)) id += '_' + i; used.add(id); return { id, label: nm, full: nm }; }) };
+    return { key };
+  });
+  if (r.denied && r.denied.length) throw new Error('You are not allowed to create pipelines in ledgeop (only people who manage pipelines can).');
+  return 'Created the pipeline “' + label + '” (key ' + r.out.key + ') with stages: ' + names.join(' → ') + '.';
+}
+
+async function addProject(user, a) {
+  const name = str(a.name, 200);
+  if (!name) throw new Error('The project needs a name.');
+  const r = await commitAs(user, doc => {
+    const key = pipeKey(doc, a.pipeline);
+    if (!key) throw new Error('There is no pipeline “' + str(a.pipeline, 60) + '”. Pipelines here: ' + Object.values(doc.pipelines || {}).map(p => p.label).join(', ') + '. Use create_pipeline to make a new one.');
+    const id = newId();
+    const num = v => Math.max(0, Math.round(Number(v) || 0));
+    const proj = { id, pipeline: key, name, client: str(a.client, 200), firm: '', firms: [], value: num(a.value), target: num(a.target), status: ['pipeline', 'sanctioned', 'completed'].includes(a.status) ? a.status : 'pipeline', contact: str(a.contact, 200), assignee: str(a.owner, 120) || user.name, members: [], requests: [], docs: '', docsAt: '', docsBy: '', steps: [], nextStep: '', nextDue: '', notes: str(a.notes, 2000), stages: {}, createdAt: todayISO(), updatedAt: todayISO() };
+    doc.projects.push(proj);
+    let task = '';
+    if (str(a.firstTask, 300)) {
+      const t = mkTask(user, { title: str(a.firstTask, 300), projectId: id, pipeline: key, due: iso(a.firstTaskDue), assignees: [proj.assignee], order: (doc.tasks || []).reduce((m, x) => Math.max(m, Number(x.order) || 0), 0) + 1 });
+      doc.tasks.push(t); task = t.title;
+    }
+    return { id, pipeline: doc.pipelines[key].label, task };
+  });
+  if (r.denied && r.denied.length) throw new Error('ledgeop did not allow this for you (' + r.denied.slice(0, 3).join(', ') + ') — you may not be allowed to create projects.');
+  return 'Added the project “' + name + '” to the ' + r.out.pipeline + ' pipeline (id ' + r.out.id + ')' + (r.out.task ? ', with the task “' + r.out.task + '”' : '') + '.';
+}
+
+// The tool list is built per person, so the pipeline is a real choice: only the pipelines that exist.
+export async function toolsFor(user) {
+  let keys = [];
+  try { const doc = filterDoc(await readRow('main', {}), user); keys = Object.values(doc.pipelines || {}).map(p => p.label); } catch { /* no list: free text */ }
+  return TOOLS.map(t => t.name !== 'add_project' || !keys.length ? t : { ...t, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, pipeline: { type: 'string', enum: keys, description: 'The pipeline the project goes in (choose one)' } } } });
+}
+
 export async function callTool(user, name, args) {
   const a = args && typeof args === 'object' ? args : {};
   if (name === 'add_tender_project') return addTender(user, a);
   if (name === 'add_tender_from_links') return addFromLinks(user, a);
   if (name === 'list_projects') return listProjects(user, a);
   if (name === 'add_task') return addTask(user, a);
+  if (name === 'list_pipelines') return listPipelines(user);
+  if (name === 'add_project') return addProject(user, a);
+  if (name === 'create_pipeline') return createPipeline(user, a);
   throw new Error('Unknown tool ' + name);
 }

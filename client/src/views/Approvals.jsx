@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { Select } from '../components/Select.jsx';
 import { can } from '../lib/perms.js';
+import { useDeleteFollowup } from '../lib/useDeleteFollowup.js';
 import { daysSince, daysLeft, countdownText, newId, today, asMe, asMeList } from '../lib/format.js';
 import { tenderLimit, clampToTender } from '../lib/model.js';
 import { APPROVAL_KINDS, approvalHealth, kindLabel, followupOwners } from '../lib/model.js';
@@ -33,6 +34,7 @@ function QuickAdd({ onAdd }) {
 
 export function Approvals() {
   const { doc, commit, me, calendarAdd } = useLedger();
+  const deleteFollowup = useDeleteFollowup();
   const { openModal } = useUI();
   const c = can(me);
   const [filter, setFilter] = useState('active');
@@ -151,10 +153,11 @@ export function Approvals() {
                       <div key={f.id} className={'ap-fu' + (f.done ? ' done' : late ? ' late' : tod ? ' today' : '')}>
                         <input type="checkbox" checked={f.done} disabled={!canEdit} aria-label={'Done: ' + f.text} onChange={() => tick(a, f)} />
                         <span className="ap-fu-date">{f.date ? fmtDay(f.date) : 'no date'}</span>
-                        <span className="ap-fu-text">{f.text}</span>
+                        <span className="ap-fu-text" title={f.text}>{f.text}</span>
                         {!f.done && f.date && <span className="ap-fu-due">{dueText(f.date)}</span>}
                         {who && <span className="ap-fu-who">{asMeList(whoList, me).join(', ')}</span>}
                         {!f.done && who && <WhatsAppButton names={whoList} message={n => 'Hi ' + n + ', following up on: ' + f.text + ' — ' + a.title + (f.date ? ' (due ' + fmtDay(f.date) + ')' : '') + '. Any update?'} />}
+                        {canEdit && <button className="chev" title="Delete this follow-up" aria-label={'Delete follow-up: ' + f.text} onClick={() => deleteFollowup(a.id, f)}><Icon name="trash" /></button>}
                         {!f.done && f.date && <button className="chev" title="Add this follow-up to my Google Calendar" onClick={() => addToCalendar(a, f)}><Icon name="calendar" /></button>}
                       </div>
                     );

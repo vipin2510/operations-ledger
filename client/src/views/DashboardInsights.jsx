@@ -3,6 +3,9 @@ import { useLedger } from '../context/LedgerContext.jsx';
 import { api } from '../lib/api.js';
 import { formatDueDate, today } from '../lib/format.js';
 import { approvalHealth, kindLabel } from '../lib/model.js';
+import { Icon } from '../components/Icon.jsx';
+import { can } from '../lib/perms.js';
+import { useDeleteFollowup } from '../lib/useDeleteFollowup.js';
 import { CardFilter } from '../components/CardFilter.jsx';
 import { dueMatches, DUE_FILTERS } from '../lib/cardFilters.js';
 import { workloadByOwner, upcomingMeetings, myDueItems, seesEverything } from '../lib/insights.js';
@@ -33,6 +36,8 @@ const reported = p => p.events.length > 0 || p.hours > 0 || p.entries.length > 0
 export function DashboardInsights({ list = false }) {
   const { doc, me, setView, setExpandedId, setOwnerFocus } = useLedger();
   const report = useTodayReport();
+  const deleteFollowup = useDeleteFollowup();
+  const mayEditFu = a => can(me).editApproval(a);
   const [fMy, setFMy] = useState('all'), [fTeam, setFTeam] = useState('all'), [fLoad, setFLoad] = useState('all'), [fMeet, setFMeet] = useState('next'), [fFu, setFFu] = useState('all');
   const t = today();
   const full = seesEverything(me);
@@ -149,6 +154,7 @@ export function DashboardInsights({ list = false }) {
               <div className="dl-row" key={a.id + ':' + f.id} {...activate(() => setView('followups'))}>
                 <div className="dl-main"><span className="dl-name">{f.text || 'Follow-up'}</span><span className="dl-sub">{a.title || a.name || kindLabel(a.kind)}</span></div>
                 <span className={'ns-item-due ' + (d ? d.status : 'none')} title={d ? d.full : undefined}>{d ? d.text : ''}</span>
+                {mayEditFu(a) && <button className="chev dl-del" title="Delete this follow-up" aria-label={'Delete follow-up: ' + (f.text || '')} onClick={e => { e.stopPropagation(); deleteFollowup(a.id, f); }}><Icon name="trash" /></button>}
               </div>
             );
           })}
