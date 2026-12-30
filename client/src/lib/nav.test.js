@@ -5,13 +5,10 @@ import { normalizeApproval, normalizeProject, sanitizePipelines, followupOwners 
 describe('sidebar order', () => {
   const avail = ['dashboard', 'pipelines', 'board', 'people', 'report', 'settings'];
   it('starts in the default order, only with what the person may see', () => {
-    expect(arrangeNav(avail, null).order).toEqual(['dashboard', 'pipelines', 'board', 'people', 'report', 'settings']);
+    expect(arrangeNav(avail).order).toEqual(['dashboard', 'pipelines', 'board', 'people', 'report', 'settings']);
   });
-  it('follows the person’s own order; new entries land at the end; hidden ones go (never the dashboard)', () => {
-    const r = arrangeNav(avail, { order: ['people', 'board', 'gone'], hidden: ['report', 'dashboard', 'settings', 'nope'] });
-    expect(r.order).toEqual(['people', 'board', 'dashboard', 'pipelines', 'settings']);
-    expect(r.all).toEqual(['people', 'board', 'dashboard', 'pipelines', 'report', 'settings']);
-    expect([...r.hidden]).toEqual(['report']);
+  it('is one fixed order: dashboard, pipelines, todo, follow-ups, meetings, people, report, settings', () => {
+    expect(NAV_DEFAULT).toEqual(['dashboard', 'pipelines', 'board', 'followups', 'meetings', 'people', 'report', 'settings']);
   });
   it('knows every entry; People & Team and Settings replace the old separate ones', () => { expect(NAV_DEFAULT).toContain('followups'); expect(NAV_DEFAULT).not.toContain('team'); expect(NAV_DEFAULT).not.toContain('connectors'); });
   it('only offers what the person may use', () => {

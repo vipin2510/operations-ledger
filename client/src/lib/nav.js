@@ -1,6 +1,6 @@
-// The sidebar entries, in the order a new person sees them. Everybody can reorder or hide their own (Settings → Sidebar).
+// The sidebar entries, in one fixed order for everybody (not customisable).
 // "People & Team" holds contacts, the team structure, roles and chains as tabs; "Settings" holds Connectors, shortcuts, AI settings and the sidebar itself.
-export const NAV_DEFAULT = ['dashboard', 'pipelines', 'board', 'meetings', 'people', 'followups', 'report', 'settings'];
+export const NAV_DEFAULT = ['dashboard', 'pipelines', 'board', 'followups', 'meetings', 'people', 'report', 'settings'];
 export const NAV_LABELS = {
   dashboard: 'Dashboard', pipelines: 'Pipelines', board: 'Todo', meetings: 'Meetings & Visits', people: 'People & Team', followups: 'Follow-ups',
   report: 'Daily Report', settings: 'Settings',
@@ -18,11 +18,8 @@ export function availableNav(c, doc) {
   ids.push('report', 'settings');
   return ids;
 }
-// `available`: the ids this person may see at all. → { order: [ids to show, in order], all: [every available id in their order], hidden: Set }
-export function arrangeNav(available, nav) {
+// `available`: the ids this person may see at all. → { order: [ids to show, in the fixed order] }
+export function arrangeNav(available) {
   const have = NAV_DEFAULT.filter(id => available.includes(id));
-  const want = nav && Array.isArray(nav.order) ? nav.order.filter(id => have.includes(id)) : [];
-  const all = [...want, ...have.filter(id => !want.includes(id))];
-  const hidden = new Set((nav && Array.isArray(nav.hidden) ? nav.hidden : []).filter(id => id !== 'dashboard' && id !== 'settings' && have.includes(id)));
-  return { order: all.filter(id => !hidden.has(id)), all, hidden };
+  return { order: have };
 }

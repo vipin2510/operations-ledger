@@ -124,7 +124,7 @@ export function Sidebar() {
     settings: <Tab k="connectors" on={SETTINGS_VIEWS} icon="gear" label="Settings" badge={null} />,
   };
   const available = availableNav(c, doc);
-  const { order } = arrangeNav(available, prefs.nav);
+  const { order } = arrangeNav(available);
 
   return (
     <>
