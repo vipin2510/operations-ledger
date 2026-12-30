@@ -13,13 +13,12 @@ import { useAuth } from './context/AuthContext.jsx';
 import { FloatingActions } from './components/FloatingActions.jsx';
 import { StatsStrip } from './views/StatsStrip.jsx';
 import { Dashboard } from './views/Dashboard.jsx';
-import { Matrix } from './views/Matrix.jsx';
 import { Meetings } from './views/Meetings.jsx';
 import { ProjectModal } from './views/ProjectModal.jsx';
 import { SectionModal } from './views/SectionModal.jsx';
 import { TaskModal } from './views/TaskModal.jsx';
 import { MeetingModal, MeetingProcessModal } from './views/MeetingModals.jsx';
-import { TenderReview } from './views/TenderReview.jsx';
+import { PipelineBody } from './views/PipelineBody.jsx';
 import { TruncationTips } from './components/TruncationTips.jsx';
 import { PersonModal } from './views/PersonModal.jsx';
 import { NotesModal } from './views/NotesModal.jsx';
@@ -52,7 +51,7 @@ function Shell() {
   else if (view === 'followups') body = <Approvals />;
   else if (view === 'report') body = <Report />;
   else if (['settings', 'connectors', 'shortcuts', 'sidebar', 'ai'].includes(view)) body = <SettingsHub />;
-  else if (view === 'all' || isPipeline(doc.pipelines, view)) body = <Matrix pipelineKey={view} />;
+  else if (view === 'all' || isPipeline(doc.pipelines, view)) body = <PipelineBody pipelineKey={view} />;
   else body = <Dashboard />;
 
   return (
@@ -78,7 +77,6 @@ function Shell() {
       {modal?.type === 'section' && <SectionModal {...modal} />}
       {modal?.type === 'task' && <TaskModal {...modal} />}
       {modal?.type === 'meeting' && <MeetingModal {...modal} />}
-      {modal?.type === 'tenderReview' && <TenderReview />}
       {modal?.type === 'process' && <MeetingProcessModal {...modal} />}
       {modal?.type === 'person' && <PersonModal {...modal} />}
       {modal?.type === 'approval' && <ApprovalModal {...modal} />}

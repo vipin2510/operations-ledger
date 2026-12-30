@@ -3,7 +3,7 @@
 //   POST /api/tender-inbox { action, id }     → action: keep | discard | undo | keepAll
 // Keeping adds the project (GeM Tenders pipeline) and its "submit the bid" task as the person who clicks, with their own permissions.
 import { requireGate } from '../gate.js';
-import { listInbox, updateItem } from '../tenderInbox.js';
+import { listInbox, updateItem, readPdf } from '../tenderInbox.js';
 import { readRow } from '../store.js';
 import { filterDoc } from '../access.js';
 import { storeTender, removeKept } from '../mcp/tools.js';
@@ -15,6 +15,12 @@ export default async function handler(req, res) {
   const pj = req.user.perms && req.user.perms.projects;
   if (!pj || !pj.create) return res.status(403).json({ error: 'Only people who can create projects can review tenders.' });
   try {
+    if (req.method === 'GET' && req.query && req.query.pdf) {
+      const buf = await readPdf(String(req.query.pdf));
+      if (!buf) return res.status(404).json({ error: 'No saved copy of this tender PDF.' });
+      res.setHeader('Content-Type', 'application/pdf'); res.setHeader('Content-Disposition', 'inline; filename="tender.pdf"'); res.setHeader('Cache-Control', 'private, max-age=600');
+      return res.status(200).end(buf);
+    }
     if (req.method === 'GET') return res.status(200).json({ items: await withExists(req.user, await listInbox()) });
     if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST'); return res.status(405).json({ error: 'Method not allowed.' }); }
     const b = req.body && typeof req.body === 'object' ? req.body : {};

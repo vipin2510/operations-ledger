@@ -2753,7 +2753,7 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .tr-tabs { margin: 0; }
 .tr-search { max-width: 260px; flex: 1; min-width: 160px; }
 .tr-bar .btn-primary { margin-left: auto; }
-.tr-wrap { overflow: auto; max-height: calc(100vh - 250px); border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.tr-wrap { overflow: auto; max-height: calc(100vh - 230px); border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .tr-tbl { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12.5px; }
 .tr-tbl th { position: sticky; top: 0; z-index: 2; background: var(--paper-2, #f1efe4); text-align: left; font-family: var(--mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .tr-tbl td { padding: 9px 10px; border-bottom: 1px solid var(--line-soft, #eee); border-right: 1px solid var(--line-soft, #eee); vertical-align: top; max-width: 280px; }
@@ -2809,3 +2809,50 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 
 @media (min-width: 901px) { body.pd-open .content { margin-right: min(520px, 100vw); transition: margin-right .2s ease; } }
 @media (min-width: 901px) { body.pd-open .fab-menu { right: calc(min(520px, 100vw) + 8px); } body.pd-open .matrix-wrap { overflow-x: auto; } }
+
+/* clickable stat badges on top of a pipeline */
+.ss-row { gap: 10px; }
+.ss-badge { appearance: none; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 9px; padding: 7px 14px 7px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); box-shadow: 0 1px 0 rgba(28,24,20,.04); transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease, background .12s ease; }
+.ss-badge:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(28,24,20,.10); border-color: var(--tone, var(--forest)); }
+.ss-badge:focus-visible { outline: 2px solid var(--tone, var(--forest)); outline-offset: 2px; }
+.ss-badge.static { cursor: default; } .ss-badge.static:hover { transform: none; box-shadow: none; border-color: var(--line); }
+.ss-badge .ss-ic { width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--tone, var(--forest)) 14%, #fff); color: var(--tone, var(--forest)); }
+.ss-badge .ss-ic svg { width: 14px; height: 14px; }
+.ss-badge em { font-style: normal; font-family: var(--mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.ss-badge b { font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--tone, var(--ink)); } .ss-badge b small { font-weight: 400; color: var(--ink-4); font-size: 11px; }
+.ss-badge.tone-green { --tone: #1f6b46; } .ss-badge.tone-copper { --tone: #a16835; } .ss-badge.tone-ink { --tone: #3a3631; } .ss-badge.tone-red { --tone: #b3261e; }
+.ss-badge.on { background: var(--tone); border-color: var(--tone); box-shadow: 0 4px 14px color-mix(in srgb, var(--tone) 35%, transparent); }
+.ss-badge.on em, .ss-badge.on b, .ss-badge.on b small { color: #fff; } .ss-badge.on .ss-ic { background: rgba(255,255,255,.22); color: #fff; }
+@media (max-width: 860px) { .ss-row { display: flex !important; flex-wrap: wrap; } .ss-badge { flex: 1 1 calc(50% - 10px); min-height: 44px; } }
+
+/* GeM Tenders: Projects | Review tabs, and the review page */
+.gem-tabs { margin: 14px 0 12px; }
+.tr-page { display: flex; flex-direction: column; gap: 12px; }
+.tr-tbl td { font-size: 13.5px; line-height: 1.45; }
+.tr-btns { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.tr-btns .btn-primary, .tr-btns .btn-secondary, .tr-btns .btn-ghost { margin: 0; }
+.tr-name { min-width: 230px; } .tr-bid { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; } .tr-dept { font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+.tr-where div { white-space: nowrap; } .tr-val { font-weight: 600; margin-top: 4px; } .tr-emd { font-size: 12px; color: var(--ink-3); }
+.tr-cell { min-width: 250px; max-width: 340px; }
+.tr-ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.tr-ul li { position: relative; padding-left: 18px; }
+.tr-ul li::before { content: ''; position: absolute; left: 3px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--copper, #a16835); }
+.tr-ul.tick li::before { content: '✓'; background: none; width: auto; height: auto; top: 0; left: 0; color: var(--forest); font-weight: 700; font-size: 12px; }
+.tr-ul.bm li { display: flex; flex-direction: column; gap: 0; } .tr-ul.bm li b { font-weight: 600; } .tr-ul.bm li span { color: var(--ink-2); }
+.tr-none { color: var(--ink-4); }
+.tr-pdf { white-space: nowrap; } .tr-pdfbtn { display: inline-flex; align-items: center; gap: 6px; } .tr-more { display: block; margin-top: 6px; font-size: 12.5px; }
+.tr-row.kept .tr-ul li::before, .tr-row.discarded .tr-ul li::before { opacity: .5; }
+
+/* the PDF beside the list */
+.pdf-pane { width: min(640px, 100vw); }
+@media (min-width: 901px) { body.pd-open .content { margin-right: min(640px, 100vw); } }
+.pdf-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pdf-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.pdf-none { padding: 22px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; } .pdf-why { color: var(--ink-3); font-size: 13px; } .pdf-link { text-decoration: none; }
+
+.tr-pdfbtn { appearance: none; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper-2, #f4f2e8); color: var(--ink-2); transition: background .12s ease, border-color .12s ease, color .12s ease; }
+.tr-pdfbtn svg { width: 15px; height: 15px; color: #b3261e; }
+.tr-pdfbtn:hover { background: #fff; border-color: var(--forest); color: var(--forest); }
+.tr-pdfbtn[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: #fff; } .tr-pdfbtn[aria-pressed="true"] svg { color: #fff; }
+
+.tm-tab .tr-count { margin-left: 7px; }

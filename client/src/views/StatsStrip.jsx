@@ -1,31 +1,22 @@
-import { useEffect, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
-import { api } from '../lib/api.js';
 import { useUI } from '../context/UIContext.jsx';
-import { IconDot } from '../components/Icon.jsx';
+import { Icon, IconDot } from '../components/Icon.jsx';
 import { formatINR } from '../lib/format.js';
 import { today } from '../lib/format.js';
 import { can } from '../lib/perms.js';
 
-// GeM Tenders: the button to the review sheet of tenders sent from Claude, with how many wait.
-function ReviewButton() {
-  const { me } = useLedger();
-  const { openModal } = useUI();
-  const [n, setN] = useState(null);       // null = not allowed / unknown
-  const may = !!(me && me.perms && me.perms.projects && me.perms.projects.create);
-  useEffect(() => {
-    if (!may) return undefined;
-    let alive = true;
-    const load = (first) => { if (first === true || document.visibilityState !== 'hidden') api('/api/tender-inbox').then(r => { if (alive && r.ok) setN((r.data.items || []).filter(i => i.status === 'pending').length); }); };
-    load(true); const id = setInterval(load, 60000);
-    return () => { alive = false; clearInterval(id); };
-  }, [may]);
-  if (!may || n === null) return null;
-  return <button className={'btn-secondary tr-open' + (n ? ' has' : '')} onClick={() => openModal('tenderReview')} title="Tenders sent from Claude wait here to be kept or discarded">Review from Claude{n ? <span className="tr-count">{n}</span> : null}</button>;
+// A clickable badge: press it to narrow the list below, press again to clear.
+function Badge({ k, tone, icon, label, hint, now, set, children }) {
+  const on = now === k;
+  return (
+    <button type="button" className={'ss-badge tone-' + tone + (on ? ' on' : '')} aria-pressed={on} title={hint + (on ? ' (click to clear)' : '')} onClick={() => set(on ? '' : k)}>
+      <span className="ss-ic"><Icon name={icon} /></span><em>{label}</em><b>{children}</b>
+    </button>
+  );
 }
 
 export function StatsStrip({ pipelineKey }) {
-  const { doc, me } = useLedger();
+  const { doc, me, pipeFilter, setPipeFilter } = useLedger();
   const c = can(me);
   const { openModal } = useUI();
   if (!pipelineKey) return <div className="stats-strip" />;
@@ -45,17 +36,16 @@ export function StatsStrip({ pipelineKey }) {
       <div className="container">
         <div className="section-bar">
           <div className="section-bar-name">{isAll ? 'All projects' : doc.pipelines[pipelineKey].label}</div>
-          {pipelineKey === 'gem' && <ReviewButton />}
           {!isAll && c.pipelines && <button className="btn-ghost" onClick={() => openModal('section', { editKey: pipelineKey })} title="Rename, edit stages, or delete this section">
             <IconDot name="gear" size={13} /> Edit section
           </button>}
         </div>
         <div className="ss-row">
-          <span className="ss-item"><em>Active</em><b>{active}<small> of {total}</small></b></span>
-          {c.money && <span className="ss-item"><em>Pipeline value</em><b>{formatINR(value)}</b></span>}
-          {c.money && target > 0 && <span className="ss-item"><em>Target</em><b>{formatINR(target)}</b></span>}
-          <span className="ss-item"><em>Open tasks</em><b>{open.length}</b></span>
-          <span className="ss-item"><em>Overdue</em><b className={overdue > 0 ? 'red' : ''}>{overdue}</b></span>
+          <Badge k="active" tone="green" icon="check" label="Active" hint="Show only the projects that are not completed" now={pipeFilter} set={setPipeFilter}>{active}<small> of {total}</small></Badge>
+          {c.money && <Badge k="value" tone="copper" icon="building" label="Pipeline value" hint="Sort the projects by value, biggest first" now={pipeFilter} set={setPipeFilter}>{formatINR(value)}</Badge>}
+          {c.money && target > 0 && <span className="ss-badge static tone-ink" title="Target for this section"><em>Target</em><b>{formatINR(target)}</b></span>}
+          <Badge k="tasks" tone="ink" icon="list" label="Open tasks" hint="Show only the projects that have open tasks" now={pipeFilter} set={setPipeFilter}>{open.length}</Badge>
+          <Badge k="overdue" tone={overdue > 0 ? 'red' : 'ink'} icon="warn" label="Overdue" hint="Show only the projects with an overdue task" now={pipeFilter} set={setPipeFilter}>{overdue}</Badge>
         </div>
       </div>
     </div>

@@ -15,11 +15,11 @@ export function mustHaves(t) {
   if (b && b.length) return b;
   return (t.criteria || []).filter(c => c.mandatory !== false).map(c => c.short);
 }
-// "Turnover: 50% of bid value" lines: the brief's benchmarks, else the numeric-looking criteria.
-export function benchmarkLines(t) {
+// Benchmarks as rows { label, value }: the brief's benchmarks, else the numeric-looking criteria.
+export function benchmarkRows(t) {
   const b = t.brief && t.brief.benchmarks;
-  if (b && b.length) return b.map(x => x.label + ': ' + x.value);
-  return (t.criteria || []).filter(c => ['turnover', 'experience', 'age'].includes(c.kind)).map(c => c.short);
+  if (b && b.length) return b.map(x => ({ label: x.label, value: x.value }));
+  return (t.criteria || []).filter(c => ['turnover', 'experience', 'company_age', 'age'].includes(c.kind)).map(c => ({ label: c.short, value: '' }));
 }
 export const otherTerms = t => (t.brief && t.brief.otherTerms) || [];
 export const pdfLinks = t => {

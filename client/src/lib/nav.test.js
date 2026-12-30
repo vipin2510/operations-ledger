@@ -114,17 +114,17 @@ describe('phone numbers: typed as they are, no forced country code', () => {
   });
 });
 
-import { typeLabel, mustHaves, benchmarkLines, pdfLinks, emdOf } from './tenderSheet.js';
+import { typeLabel, mustHaves, benchmarkRows, pdfLinks, emdOf } from './tenderSheet.js';
 describe('tender review sheet rows', () => {
   const t = { category: 'ai', pdfUrl: 'https://bidplus.gem.gov.in/a.pdf', links: [{ label: 'Scope', url: 'https://bidplus.gem.gov.in/b.pdf' }, { label: 'dup', url: 'https://bidplus.gem.gov.in/a.pdf' }],
     brief: { mustHave: ['ISO 9001'], benchmarks: [{ label: 'Turnover', value: '50 L' }], keyFacts: [{ label: 'EMD Amount', value: '₹1,000' }] } };
   it('shows the type, must-haves, benchmarks, EMD and links once', () => {
     expect(typeLabel(t)).toBe('AI'); expect(typeLabel({})).toBe('—');
-    expect(mustHaves(t)).toEqual(['ISO 9001']); expect(benchmarkLines(t)).toEqual(['Turnover: 50 L']); expect(emdOf(t)).toBe('₹1,000');
+    expect(mustHaves(t)).toEqual(['ISO 9001']); expect(benchmarkRows(t)).toEqual([{ label: 'Turnover', value: '50 L' }]); expect(emdOf(t)).toBe('₹1,000');
     expect(pdfLinks(t).map(l => l.url)).toEqual(['https://bidplus.gem.gov.in/a.pdf', 'https://bidplus.gem.gov.in/b.pdf']);
   });
   it('falls back to the criteria badges when the brief has no lists', () => {
     const o = { criteria: [{ kind: 'turnover', short: 'Turnover 50 L', mandatory: true }, { kind: 'certification', short: 'ISO', mandatory: true }] };
-    expect(mustHaves(o)).toEqual(['Turnover 50 L', 'ISO']); expect(benchmarkLines(o)).toEqual(['Turnover 50 L']);
+    expect(mustHaves(o)).toEqual(['Turnover 50 L', 'ISO']); expect(benchmarkRows(o)).toEqual([{ label: 'Turnover 50 L', value: '' }]);
   });
 });

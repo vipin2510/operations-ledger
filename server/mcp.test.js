@@ -15,7 +15,7 @@ const { default: mcp } = await import('./routes/mcp.js');
 const { invalidateAccess } = await import('./gate.js');
 
 const ME = 'shubhamgoyal5595@gmail.com';
-const res = () => { const r = { code: 200, body: null, headers: {}, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; }, send(b) { r.body = b; return r; }, end() { return r; }, setHeader(k, v) { r.headers[k] = v; } }; return r; };
+const res = () => { const r = { code: 200, body: null, headers: {}, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; }, send(b) { r.body = b; return r; }, end(b) { if (b !== undefined) r.body = b; return r; }, setHeader(k, v) { r.headers[k] = v; } }; return r; };
 const req = (o = {}) => ({ headers: { host: 'app.test' }, query: {}, body: {}, ...o });
 const b64 = b => Buffer.from(b).toString('base64url');
 const verifier = 'v'.repeat(50);
@@ -163,11 +163,17 @@ describe('the /mcp endpoint', () => {
   it('reads a tender from PDF addresses on the server and puts it on the review sheet', async () => {
     const { t } = await connect(); const tok = t.body.access_token;
     let seen = null;
-    FROM_LINKS = async urls => { seen = urls; return { ok: true, tender: { title: 'Smart Class Korba', bidNo: 'GEM/2026/B/9', department: 'Tribal Welfare', closing: '2099-03-10', estimatedValue: 5000000, summary: 'x', brief: { overview: 'Panels.', eligibility: { vendor: [{ criterion: 'GST', requirement: 'x' }], oem: [], either: [] }, conflicts: [{ topic: 'Payment', detail: 'd' }] }, scope: [{ kind: 'scope', ok: true, title: 'Scope' }] } }; };
+    FROM_LINKS = async urls => { seen = urls; return { ok: true, pdf: Buffer.from('%PDF-1.4 demo').toString('base64'), tender: { title: 'Smart Class Korba', bidNo: 'GEM/2026/B/9', department: 'Tribal Welfare', closing: '2099-03-10', estimatedValue: 5000000, summary: 'x', brief: { overview: 'Panels.', eligibility: { vendor: [{ criterion: 'GST', requirement: 'x' }], oem: [], either: [] }, conflicts: [{ topic: 'Payment', detail: 'd' }] }, scope: [{ kind: 'scope', ok: true, title: 'Scope' }] } }; };
     let r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_tender_from_links', arguments: { urls: ['https://bidplus.gem.gov.in/a.pdf'], bidNo: 'GEM/2026/B/8405830', closing: '2099-04-20' } } });
     expect(r.body.result.isError).toBeUndefined(); expect(seen).toEqual(['https://bidplus.gem.gov.in/a.pdf']);
     expect(r.body.result.content[0].text).toContain('review sheet'); expect(r.body.result.content[0].text).toContain('vendor 1');
     expect(mem.get('main').projects).toHaveLength(0);
+    expect(inbox()[0].hasPdf).toBe(true);
+    const pdf = await review('GET', undefined); expect(pdf.body.items[0].hasPdf).toBe(true);
+    const { default: route } = await import('./routes/tenderInbox.js'); const { signSession } = await import('./session.js'); const pr = res();
+    await route(req({ method: 'GET', query: { pdf: inbox()[0].id }, headers: { host: 'app.test', authorization: 'Bearer ' + signSession(ME) } }), pr);
+    expect(pr.code).toBe(200); expect(pr.headers['Content-Type']).toBe('application/pdf'); expect(String(pr.body)).toContain('%PDF-1.4 demo');
+    const miss = res(); await route(req({ method: 'GET', query: { pdf: 'nope' }, headers: { host: 'app.test', authorization: 'Bearer ' + signSession(ME) } }), miss); expect(miss.code).toBe(404);
     expect(inbox()[0].tender).toMatchObject({ bidNo: 'GEM/2026/B/8405830', closing: '2099-04-20' });
     await review('POST', { action: 'keep', id: inbox()[0].id });
     expect(mem.get('main').projects[0]).toMatchObject({ name: 'Smart Class Korba', pipeline: 'gem', value: 5000000 }); expect(mem.get('main').tasks[0].due).toBe('2099-04-18');

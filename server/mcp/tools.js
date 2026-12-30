@@ -151,8 +151,8 @@ async function addTender(user, a) {
 }
 
 // Claude never writes projects directly: the tender goes to the review sheet (GeM Tenders → Review), where it is kept or discarded.
-async function stage(user, tender, name) {
-  const r = await stageTender({ by: user.email, byName: user.name, name, tender });
+async function stage(user, tender, name, pdf) {
+  const r = await stageTender({ by: user.email, byName: user.name, name, tender, pdf });
   return (r.replaced ? 'Updated the waiting entry for ' : 'Sent to the review sheet: ') + '“' + name + '”' + (tender.bidNo ? ' (' + tender.bidNo + ')' : '') + '. ' + r.pending + ' tender' + (r.pending === 1 ? ' is' : 's are') + ' waiting for the person to keep or discard in ledgeop → GeM Tenders → Review. Nothing is added to the projects until they keep it.';
 }
 
@@ -194,7 +194,7 @@ async function addFromLinks(user, a) {
   if (!r.ok) throw new Error(r.error);
   const t = cleanTender({ ...r.tender, ...(str(a.bidNo, 80) ? { bidNo: str(a.bidNo, 80) } : {}), ...(iso(a.closing) ? { closing: iso(a.closing) } : {}), ...(str(a.department, 200) ? { department: str(a.department, 200) } : {}) });
   const name = str(a.name, 200) || str(t.title, 200) || ('Tender ' + (t.bidNo || ''));
-  const msg = await stage(user, t, name);
+  const msg = await stage(user, t, name, r.pdf);
   const b = t.brief || {};
   const n = x => (Array.isArray(x) ? x.length : 0);
   const docs = (t.scope || []).filter(s => s.ok).length;

@@ -35,6 +35,16 @@ export async function api(path, { method = 'GET', body, token: override } = {}) 
   return { ok: res.ok, status: res.status, data };
 }
 
+// A file from the API (with the sign-in header) as a local address a viewer can show. → { ok, url } | { ok:false, status }
+export async function apiFileUrl(path) {
+  const headers = {};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (viewAsRole) headers['X-View-As'] = viewAsRole;
+  const res = await fetch(path, { headers });
+  if (!res.ok) return { ok: false, status: res.status };
+  return { ok: true, url: URL.createObjectURL(await res.blob()) };
+}
+
 export function voiceApiError(status, detail) {
   if (status === 404 || status === 501) return 'Voice API is unavailable. Start the API server (npm run dev).';
   return detail || ('Voice service error (' + status + ').');

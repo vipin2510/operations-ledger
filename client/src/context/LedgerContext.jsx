@@ -80,6 +80,8 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const [expandedId, setExpandedId] = useState(null);
+  const [pipeFilter, setPipeFilter] = useState('');     // the pipeline list narrowed by a badge on top of it: '' | active | tasks | overdue | value
+  useEffect(() => { setPipeFilter(''); }, [view]);
   const [ownerFocus, setOwnerFocus] = useState('');      // a person whose tasks the Todo page should show when it opens (set by clicking them on the Dashboard)
   const [sync, setSync] = useState('');
 
@@ -376,9 +378,9 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, [commit, toast, view, me, roster]);
 
   const value = useMemo(() => ({
-    doc, commit, view, setView, expandedId, setExpandedId, ownerFocus, setOwnerFocus, reloadDoc: cloudLoad, sync, blockers, me, team, above, refreshTeam,
+    doc, commit, view, setView, expandedId, setExpandedId, ownerFocus, setOwnerFocus, pipeFilter, setPipeFilter, reloadDoc: cloudLoad, sync, blockers, me, team, above, refreshTeam,
     whatsappTo, phoneOf, notifyTask, calendarAdd, openProject, applyVoiceAction,
-  }), [doc, commit, view, expandedId, ownerFocus, sync, me, team, above, refreshTeam, whatsappTo, phoneOf, roster, notifyTask, calendarAdd, openProject, applyVoiceAction]);
+  }), [doc, commit, view, expandedId, ownerFocus, pipeFilter, sync, me, team, above, refreshTeam, whatsappTo, phoneOf, roster, notifyTask, calendarAdd, openProject, applyVoiceAction]);
 
   return <LedgerCtx.Provider value={value}>{children}</LedgerCtx.Provider>;
 }

@@ -1,25 +1,21 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Select } from './Select.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { arrangeNav, availableNav, PEOPLE_VIEWS, SETTINGS_VIEWS } from '../lib/nav.js';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { useUI } from '../context/UIContext.jsx';
-import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from './Icon.jsx';
-import { today } from '../lib/format.js';
-import { normalizeProject, approvalHealth } from '../lib/model.js';
+import { approvalHealth } from '../lib/model.js';
 import { can, visiblePipelineKeys } from '../lib/perms.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { viewAs } from '../lib/api.js';
 
 export function Sidebar() {
-  const { doc, commit, view, setView, setExpandedId, me } = useLedger();
+  const { doc, view, setView, setExpandedId, me } = useLedger();
   const { openModal } = useUI();
   const dialog = useDialog();
-  const toast = useToast();
   const { gated, email, signOut } = useAuth();
-  const fileRef = useRef(null);
   const { prefs } = usePrefs();
   const [pipesOpen, setPipesOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('ops_sidebar_collapsed') === '1'; } catch { return false; } });
@@ -43,38 +39,6 @@ export function Sidebar() {
   const toggleCollapsed = () => setCollapsed(v => { const n = !v; try { localStorage.setItem('ops_sidebar_collapsed', n ? '1' : '0'); } catch { /* private mode */ } return n; });
   const c = can(me);
   const pipeKeys = visiblePipelineKeys(doc, me);
-
-  const exportJson = () => {
-    try {
-      const blob = new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `ops-ledger-${today()}.json`;
-      document.body.appendChild(a); a.click(); a.remove();
-      URL.revokeObjectURL(url);
-      toast(`Exported ${doc.projects.length} project${doc.projects.length === 1 ? '' : 's'}.`, 'success');
-    } catch (e) { toast('Export failed: ' + e.message, 'error'); }
-  };
-
-  const importJson = file => {
-    const reader = new FileReader();
-    reader.onerror = () => toast('Could not read the file.', 'error');
-    reader.onload = async e => {
-      let data;
-      try { data = JSON.parse(e.target.result); } catch { toast('Import failed — that file is not valid JSON.', 'error', 5000); return; }
-      const list = Array.isArray(data) ? data : (data && Array.isArray(data.projects) ? data.projects : null);
-      if (!list) { toast('Import failed — expected a projects array or an exported ledger file.', 'error', 5000); return; }
-      const normalized = list.map(p => normalizeProject(p, doc.pipelines)).filter(Boolean);
-      const dropped = list.length - normalized.length;
-      if (!normalized.length) { toast(`No valid projects found in that file${dropped ? ` (${dropped} skipped)` : ''}.`, 'error', 5000); return; }
-      const existing = new Set(doc.projects.map(p => p.id));
-      const fresh = normalized.filter(p => !existing.has(p.id));
-      if (!await dialog.confirm({ title: `Import ${fresh.length} new project${fresh.length === 1 ? '' : 's'}?`, message: `This merges with your existing data (matching IDs are kept as-is).${dropped ? ` ${dropped} invalid record${dropped === 1 ? '' : 's'} will be skipped.` : ''}`, confirmLabel: 'Import' })) return;
-      commit(d => { d.projects.push(...fresh); });
-      toast(`Imported ${fresh.length} project${fresh.length === 1 ? '' : 's'}${dropped ? `, skipped ${dropped}` : ''}.`, 'success', 5000);
-    };
-    reader.readAsText(file);
-  };
 
   const counts = {};
   for (const p of doc.projects) counts[p.pipeline] = (counts[p.pipeline] || 0) + 1;
@@ -167,14 +131,6 @@ export function Sidebar() {
         </div>
       </div>
 
-      {c.createProject && <div className="side-foot">
-        <div className="side-foot-btns">
-          <button className="btn-ghost" onClick={exportJson} title="Export all data as JSON"><Icon name="save" /> Export</button>
-          <button className="btn-ghost" onClick={() => fileRef.current?.click()} title="Import data from JSON"><Icon name="arrow" /> Import</button>
-          <input ref={fileRef} type="file" accept="application/json,.json" style={{ display: 'none' }}
-            onChange={e => { if (e.target.files[0]) importJson(e.target.files[0]); e.target.value = ''; }} />
-        </div>
-      </div>}
     </nav>
     </>
   );

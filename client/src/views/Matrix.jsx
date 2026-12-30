@@ -29,12 +29,19 @@ function EmptyState({ pipeKey }) {
 }
 
 export function Matrix({ pipelineKey }) {
-  const { doc, commit, expandedId, setExpandedId, me } = useLedger();
+  const { doc, commit, expandedId, setExpandedId, me, pipeFilter, setPipeFilter } = useLedger();
   const c = can(me);
   const { openModal } = useUI();
   const isAll = pipelineKey === 'all';
-  const list = isAll ? doc.projects : doc.projects.filter(p => p.pipeline === pipelineKey);
+  const all = isAll ? doc.projects : doc.projects.filter(p => p.pipeline === pipelineKey);
+  const openOf = p => (doc.tasks || []).filter(t => t.projectId === p.id && t.status !== 'done');
+  const list = pipeFilter === 'active' ? all.filter(p => p.status !== 'completed')
+    : pipeFilter === 'tasks' ? all.filter(p => openOf(p).length > 0)
+    : pipeFilter === 'overdue' ? all.filter(p => openOf(p).some(t => t.due && t.due < today()))
+    : pipeFilter === 'value' ? all.slice().sort((a, b) => (Number(b.value) || 0) - (Number(a.value) || 0))
+    : all;
 
+  if (all.length && !list.length) return <div className="empty"><h3>No projects match this badge</h3><p>Nothing here is {pipeFilter === 'overdue' ? 'overdue' : pipeFilter === 'tasks' ? 'waiting on an open task' : 'active'} right now.</p><button className="btn-secondary" onClick={() => setPipeFilter('')}>Show all projects</button></div>;
   if (!list.length) return isAll ? <div className="empty"><h3>No projects yet</h3><p>Projects from every pipeline will show up here.</p></div> : <EmptyState pipeKey={pipelineKey} />;
 
   const deleteProject = useDeleteProject();
