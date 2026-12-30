@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -7,6 +8,10 @@ import { useToast } from '../context/ToastContext.jsx';
 import { DashboardInsights } from './DashboardInsights.jsx';
 import { canSeeMoney } from '../lib/insights.js';
 import { visiblePipelineKeys } from '../lib/perms.js';
+import { CardFilter } from '../components/CardFilter.jsx';
+import { filterTasks } from '../lib/cardFilters.js';
+
+const EMPTY_FILTER = <div className="dl-empty">Nothing matches this filter.</div>;
 
 const activate = fn => ({
   role: 'button', tabIndex: 0, onClick: fn,
@@ -22,6 +27,8 @@ export function Dashboard() {
   const layout = prefs.dashView === 'list' ? 'list' : 'grid';
   const setLayout = v => setPref({ dashView: v });
 
+  const [pf, setPf] = useState('latest');     // Projects card filter
+  const [tf, setTf] = useState('all');        // Next Tasks card filter
   const byId = new Map(projects.map(p => [p.id, p]));
 
   // Open tasks, soonest due first (undated last).
@@ -40,6 +47,8 @@ export function Dashboard() {
   // Projects list: most recently touched first.
   const listed = projects.slice().sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || ''));
   const list = layout === 'list';
+  const shownProjects = pf === 'latest' ? listed : listed.filter(p => p.status === pf);
+  const shownTasks = filterTasks(openTasks, tf, today());
 
   return (
     <>
@@ -58,10 +67,12 @@ export function Dashboard() {
       <section className="dash-card">
         <div className="dash-card-head">
           <div className="dash-card-title">Projects</div>
-          <div className="dash-card-meta">{projects.length} total</div>
+          <div className="dash-card-meta">{pf === 'latest' ? projects.length + ' total' : shownProjects.length + ' of ' + projects.length}</div>
         </div>
+        <CardFilter label="Filter projects" value={pf} onChange={setPf} options={[['latest', 'Latest'], ['pipeline', 'In pipeline'], ['sanctioned', 'Sanctioned'], ['completed', 'Completed']]} />
         <div className="dl-list">
-          {listed.map(p => {
+          {shownProjects.length === 0 && EMPTY_FILTER}
+          {shownProjects.map(p => {
             const nt = nextTask(doc, p.id);
             return (
               <div className="dl-row" key={p.id} {...activate(() => openProject(p.id))}>
@@ -88,9 +99,11 @@ export function Dashboard() {
             {dueTodayCount > 0 && <span className="dl-flag amber"> · {dueTodayCount} today</span>}
           </div>
         </div>
+        <CardFilter label="Filter tasks" value={tf} onChange={setTf} options={[['all', 'All'], ['latest', 'Latest'], ['overdue', 'Overdue', overdueCount], ['today', 'Due today', dueTodayCount], ['week', 'This week']]} />
         <div className="dl-list">
           {openTasks.length === 0 && <div className="dl-empty">No open tasks. Add one from the <strong>+</strong> button.</div>}
-          {openTasks.map(({ t, due }) => {
+          {openTasks.length > 0 && shownTasks.length === 0 && EMPTY_FILTER}
+          {shownTasks.map(({ t, due }) => {
             const proj = t.projectId ? byId.get(t.projectId) : null;
             return (
               <div className="dl-row" key={t.id} {...activate(() => (proj ? openProject(proj.id) : setView('board')))}>
