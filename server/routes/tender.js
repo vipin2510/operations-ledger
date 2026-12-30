@@ -144,8 +144,8 @@ async function readAttachments(pdfBuffer, fetchImpl, onStep = () => {}, extraUrl
       same.add(h);
       if (got.text) {      // a web page of terms (the bid's own SLA page): read as text
         try {
-          const r = await callLLM(ATTACH_SYSTEM, 'Here is the text of a page linked from the bid (its terms page, or the product catalogue with the minimum specifications). Extract what the bidder must do and deliver, the payment terms, any penalties, and the minimum specifications / benchmarks.\n\n' + got.text, ATTACH_TOOL);
-          out[i] = { ...r, url, ok: true, kind: r.kind || 'atc', title: r.title || (/showCatalogue/i.test(url) ? 'Product catalogue — minimum specifications' : 'Bid terms page (GeM)') };
+          const r = await callLLM(ATTACH_SYSTEM, 'Here is the text of a page linked from the bid (its terms page, the product catalogue with the minimum specifications, or the bill of quantities spreadsheet with items, quantities and units). Extract what the bidder must do and deliver, the payment terms, any penalties, and the minimum specifications / benchmarks.\n\n' + got.text, ATTACH_TOOL);
+          out[i] = { ...r, url, ok: true, kind: r.kind || 'atc', title: r.title || (/showCatalogue/i.test(url) ? 'Product catalogue — minimum specifications' : /\.xlsx/i.test(url) ? 'Bill of quantities (BOQ)' : 'Bid terms page (GeM)') };
         } catch (e) { out[i] = { url, ok: false, error: 'the AI could not read it: ' + String(e.message || e).slice(0, 80), title: 'Bid terms page' }; }
         continue;
       }

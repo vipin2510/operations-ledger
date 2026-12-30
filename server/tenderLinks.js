@@ -20,12 +20,14 @@ export function extractGemLinks(buf) {
     const x = allowedUrl(url);
     if (!x || seen.has(x.href)) continue;
     if (/\/apis\/v1\/gtc\//i.test(x.pathname)) continue;
-    if (!/\.pdf$/i.test(x.pathname) && !/downloadBuyerDoc|slafds|\/bidsla\/|\/showCatalogue\//i.test(x.pathname + x.search)) continue;
+    if (!/\.(pdf|xlsx)$/i.test(x.pathname) && !/downloadBuyerDoc|slafds|\/bidsla\/|\/showCatalogue\//i.test(x.pathname + x.search)) continue;
     seen.add(x.href); out.push(x.href);
     if (out.length >= MAX_ATTACHMENTS) break;
   }
   return out;
 }
+
+import { xlsxText } from './xlsxText.js';
 
 // A web page as plain text (scripts, styles and the GeM site menu around the terms removed).
 export function htmlText(h) {
@@ -49,6 +51,10 @@ export async function fetchAttachment(url, fetchImpl = fetch) {
       if (len > MAX_ATTACH_BYTES) return { ok: false, error: 'file is too big (' + Math.round(len / 1048576) + ' MB)' };
       const buf = Buffer.from(await r.arrayBuffer());
       if (buf.length > MAX_ATTACH_BYTES) return { ok: false, error: 'file is too big' };
+      if (buf.slice(0, 2).toString('latin1') === 'PK') {      // an Excel sheet (the bill of quantities)
+        try { const text = xlsxText(buf); return text.length > 40 ? { ok: true, text, bytes: buf.length } : { ok: false, error: 'the sheet was empty' }; }
+        catch { return { ok: false, error: 'could not open the Excel sheet' }; }
+      }
       if (buf.slice(0, 5).toString('latin1') !== '%PDF-') {
         // The bid's own terms page is a web page, not a PDF: keep its text.
         if (/\/(bidsla|showCatalogue)\//i.test(cur) && /html/i.test(r.headers.get('content-type') || '')) {
