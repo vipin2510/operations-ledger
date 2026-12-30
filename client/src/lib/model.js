@@ -1,4 +1,5 @@
 // Data model: pipelines, normalizers, health. Pure functions — no DOM, no globals.
+import { cleanOems } from '../../../shared/oem.js';
 import { cleanTender } from '../../../shared/tender.js';
 import { today, isValidISO, newId, daysSince, slugify, toLocalISO } from './format.js';
 
@@ -161,6 +162,7 @@ export function normalizeProject(raw, pipelines) {
     nextStep: str(raw.nextStep),
     nextDue: isValidISO(raw.nextDue) ? raw.nextDue : '',
     notes: str(raw.notes),
+    oems: cleanOems(raw.oems),                             // the manufacturers this tender depends on, and where each one stands
     stages,
     createdAt: created,
     updatedAt: isValidISO(raw.updatedAt) ? raw.updatedAt : created,

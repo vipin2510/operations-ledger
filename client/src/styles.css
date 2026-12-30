@@ -2901,3 +2901,20 @@ td.tr-act { height: 1px; padding: 8px; width: 120px; min-width: 110px; }
 .mt-sort-l { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-4); margin-right: 2px; }
 .mt-chip { appearance: none; font: inherit; font-size: 12.5px; cursor: pointer; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); }
 .mt-chip:hover { border-color: var(--forest); color: var(--forest); } .mt-chip.on { background: var(--forest); border-color: var(--forest); color: #fff; }
+
+/* OEMs tab */
+.oem-ask { background: var(--paper-2, #f4f2e8); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.oem-ask .tr-ul { margin: 6px 0 0; font-size: 12.5px; }
+.oem-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.oem-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; }
+.oem-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.oem-name { font-weight: 700; font-size: 14px; } .oem-name small { display: block; font-weight: 400; color: var(--ink-3); font-size: 12px; margin-top: 1px; }
+.oem-status { font: inherit; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 3px 8px; border: 1px solid var(--line); background: #f4f2e8; color: var(--ink-2); max-width: 170px; }
+.oem-status.s-contacted { background: #fff4e0; color: #8a4b00; border-color: #f0d9b0; } .oem-status.s-quote { background: #e8f0fb; color: #1d4e89; border-color: #c4d7f2; }
+.oem-status.s-authorised { background: #e3f4ea; color: #11623c; border-color: #b9e0c8; } .oem-status.s-declined { background: #fbe9e7; color: #a31515; border-color: #f1c4bf; }
+.oem-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12.5px; color: var(--ink-2); } .oem-meta a { color: var(--forest); text-decoration: none; } .oem-meta a:hover { text-decoration: underline; }
+.oem-quote { font-weight: 700; color: var(--ink); }
+.oem-notes { margin-top: 6px; font-size: 12.5px; color: var(--ink-3); white-space: pre-wrap; }
+.oem-acts { display: flex; gap: 4px; margin-top: 6px; } .oem-acts .btn-ghost { padding: 3px 8px; font-size: 12px; }
+.oem-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.oem-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

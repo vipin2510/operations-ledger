@@ -241,6 +241,12 @@ describe('the /mcp endpoint', () => {
     expect((await run('delete_task', { task: 'call alpha' })).err).toBe(true);
     expect((await run('delete_task', { task: 'call alpha', confirm: true })).err).toBe(false);
     expect(mem.get('main').tasks.find(x => x.title === 'Call Alpha')).toBeUndefined();
+    expect((await run('add_oem', { project: 'alpha', name: 'Dell India', product: 'Laptops', status: 'contacted', phone: '98765 43210', notes: 'Asked for MAF' })).err).toBe(false);
+    expect((await run('add_oem', { project: 'alpha', name: 'Dell India', product: 'Laptops', status: 'quote', quote: 4500000 })).text).toContain('Updated');
+    expect(mem.get('main').projects.find(x => x.name === 'Alpha Co').oems).toMatchObject([{ name: 'Dell India', status: 'quote', quote: 4500000 }]);
+    expect((await run('update_oem', { project: 'alpha', oem: 'dell', status: 'authorised', notes: 'MAF received' })).err).toBe(false);
+    expect((await run('get_project', { project: 'alpha' })).text).toContain('MAF received');
+    expect((await run('update_oem', { project: 'alpha', oem: 'nobody' })).err).toBe(true);
     expect((await run('summary', {})).text).toContain('openTasks');
   });
 

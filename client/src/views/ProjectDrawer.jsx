@@ -7,6 +7,7 @@ import { Select } from '../components/Select.jsx';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
 import { CalendarButton } from '../components/CalendarButton.jsx';
 import { TenderView } from '../components/TenderPanel.jsx';
+import { OemTab } from './OemTab.jsx';
 import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useDeleteProject } from '../lib/useDeleteProject.js';
 import { formatINR, formatDueDate, today, asMe, asMeList, indianGroup, parseDigits } from '../lib/format.js';
@@ -182,10 +183,11 @@ export function ProjectDrawer({ project: p, onClose }) {
         </div>
         <div className="pd-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}>Tasks{open ? <span className="pd-n">{open}</span> : null}</button>
+          <button role="tab" aria-selected={tab === 'oems'} className={tab === 'oems' ? 'on' : ''} onClick={() => setTab('oems')}>OEMs{(p.oems || []).length ? <span className="pd-n">{p.oems.length}</span> : null}</button>
           <button role="tab" aria-selected={tab === 'info'} className={tab === 'info' ? 'on' : ''} onClick={() => setTab('info')}>Info</button>
         </div>
         <div className="pd-body">
-          {tab === 'tasks' ? <ProjectTasks project={p} canEdit={canEdit} /> : <InfoTab project={p} canEdit={canEdit} />}
+          {tab === 'tasks' ? <ProjectTasks project={p} canEdit={canEdit} /> : tab === 'oems' ? <OemTab project={p} canEdit={canEdit} /> : <InfoTab project={p} canEdit={canEdit} />}
         </div>
       </aside>
     </>

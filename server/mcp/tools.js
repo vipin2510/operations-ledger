@@ -8,6 +8,7 @@ import { makePatch, isEmptyPatch } from '../../shared/patch.js';
 import { cleanTender, CRITERIA_KINDS } from '../../shared/tender.js';
 import { tenderFromUrls } from '../routes/tender.js';
 import { stageTender } from '../tenderInbox.js';
+import { cleanOem, OEM_STATUS } from '../../shared/oem.js';
 
 const TENDER_LEAD_DAYS = 2;
 const lc = s => String(s || '').trim().toLowerCase();
@@ -300,6 +301,12 @@ const NEW_TOOLS = [
 
 TOOLS.push(...NEW_TOOLS);
 
+const OEM_PROPS = { name: S, product: { type: 'string', description: 'The item / product they supply for this tender' }, contact: { type: 'string', description: 'Contact person' }, phone: S, email: S, status: { type: 'string', enum: OEM_STATUS.map(s => s[0]), description: 'to_find, contacted, quote (quote received), authorised (authorisation / MAF received), declined' }, quote: { type: 'number', description: 'Quoted price in rupees' }, notes: { type: 'string', description: 'What you found: authorisation terms, lead time, where you found them, links' } };
+TOOLS.push(
+  { name: 'add_oem', description: 'Save an OEM / manufacturer / authorised source you found for a tender project (shown in the project’s OEMs tab). Use it after researching where to buy or get authorisation (MAF) for what a tender needs.', inputSchema: { type: 'object', required: ['project', 'name'], properties: { project: { type: 'string', description: 'Project name, id or bid number' }, ...OEM_PROPS } } },
+  { name: 'update_oem', description: 'Change an OEM already saved on a project (found by its name): status, contact, quote, notes.', inputSchema: { type: 'object', required: ['project', 'oem'], properties: { project: S, oem: { type: 'string', description: 'The OEM’s name as saved' }, ...OEM_PROPS, name: S } } },
+);
+
 const num0 = v => Math.max(0, Math.round(Number(v) || 0));
 const lim = (a, d = 30) => Math.min(Math.max(Number(a.limit) || d, 1), 100);
 const denyCheck = (r, what) => { if (r.denied && r.denied.length) throw new Error('ledgeop did not allow this for you (' + what + ').'); };
@@ -315,6 +322,7 @@ async function getProject(user, a) {
   const b = (p.tender && p.tender.brief) || {};
   return JSON.stringify({ id: p.id, name: p.name, client: p.client, pipeline: pl.label || p.pipeline, status: p.status, value: p.value, target: p.target, owner: p.assignee, contact: p.contact, notes: p.notes,
     stages: (pl.stages || []).map(s => ({ stage: s.label, status: (p.stages && p.stages[s.id] && p.stages[s.id].status) || 'todo' })),
+    oems: (p.oems || []).map(o => ({ name: o.name, product: o.product, status: o.status, contact: o.contact, phone: o.phone, email: o.email, quote: o.quote, notes: o.notes })),
     tender: p.tender ? { bidNo: p.tender.bidNo, department: p.tender.department, closing: p.tender.closing, overview: b.overview || p.tender.summary || '' } : null,
     tasks: (doc.tasks || []).filter(t => t.projectId === p.id).map(taskRow) }, null, 1);
 }
@@ -348,6 +356,34 @@ async function deleteProject(user, a) {
   const r = await commitAs(user, doc => { const p = needOne(findProject(doc, a.project), 'project', a.project); doc.projects = doc.projects.filter(x => x.id !== p.id); const n = (doc.tasks || []).filter(t => t.projectId === p.id).length; doc.tasks = (doc.tasks || []).filter(t => t.projectId !== p.id); return { name: p.name, n }; });
   denyCheck(r, 'you may not delete projects');
   return 'Deleted the project “' + r.out.name + '” and its ' + r.out.n + ' task(s).';
+}
+
+async function addOem(user, a) {
+  const r = await commitAs(user, doc => {
+    const p = needOne(findProject(doc, a.project), 'project', a.project);
+    const o = cleanOem({ ...a, id: undefined, updatedAt: todayISO() });
+    if (!o) throw new Error('The OEM needs a name.');
+    p.oems = p.oems || [];
+    const had = p.oems.findIndex(x => lc(x.name) === lc(o.name) && lc(x.product) === lc(o.product));
+    if (had >= 0) p.oems[had] = { ...p.oems[had], ...o, id: p.oems[had].id }; else p.oems.push(o);
+    p.updatedAt = todayISO();
+    return { project: p.name, name: o.name, updated: had >= 0, count: p.oems.length };
+  });
+  denyCheck(r, 'you may not change that project');
+  return (r.out.updated ? 'Updated the OEM “' : 'Saved the OEM “') + r.out.name + '” on “' + r.out.project + '” (' + r.out.count + ' OEM' + (r.out.count === 1 ? '' : 's') + ' there now). It shows in the project’s OEMs tab.';
+}
+
+async function updateOem(user, a) {
+  const r = await commitAs(user, doc => {
+    const p = needOne(findProject(doc, a.project), 'project', a.project);
+    const hits = (p.oems || []).filter(x => lc(x.name) === lc(a.oem) || lc(x.name).includes(lc(a.oem)));
+    const o = needOne(hits.length === 1 ? hits[0] : hits.find(x => lc(x.name) === lc(a.oem)), 'OEM', a.oem);
+    const next = cleanOem({ ...o, ...Object.fromEntries(Object.entries(a).filter(([k, v]) => ['name', 'product', 'contact', 'phone', 'email', 'status', 'quote', 'notes'].includes(k) && v != null)), id: o.id, updatedAt: todayISO() });
+    p.oems[p.oems.indexOf(o)] = next; p.updatedAt = todayISO();
+    return { project: p.name, name: next.name };
+  });
+  denyCheck(r, 'you may not change that project');
+  return 'Updated the OEM “' + r.out.name + '” on “' + r.out.project + '”.';
 }
 
 async function listTasks(user, a) {
@@ -505,7 +541,7 @@ export async function callTool(user, name, args) {
   if (name === 'list_pipelines') return listPipelines(user);
   if (name === 'add_project') return addProject(user, a);
   if (name === 'create_pipeline') return createPipeline(user, a);
-  const MORE = { get_project: getProject, update_project: updateProject, delete_project: deleteProject, list_tasks: listTasks, update_task: updateTask, delete_task: deleteTask, list_meetings: listMeetings, add_meeting: addMeeting, update_meeting: updateMeeting, delete_meeting: deleteMeeting, list_people: listPeople, add_person: addPerson, list_team: listTeam, list_followups: listFollowups, add_followup: addFollowup, complete_followup: completeFollowup, summary };
+  const MORE = { add_oem: addOem, update_oem: updateOem, get_project: getProject, update_project: updateProject, delete_project: deleteProject, list_tasks: listTasks, update_task: updateTask, delete_task: deleteTask, list_meetings: listMeetings, add_meeting: addMeeting, update_meeting: updateMeeting, delete_meeting: deleteMeeting, list_people: listPeople, add_person: addPerson, list_team: listTeam, list_followups: listFollowups, add_followup: addFollowup, complete_followup: completeFollowup, summary };
   if (MORE[name]) return MORE[name](user, a);
   throw new Error('Unknown tool ' + name);
 }
