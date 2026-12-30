@@ -148,10 +148,10 @@ export function TenderReview({ onCount }) {
                       </td>
                       <td><span className={'tr-type ' + (t.category || 'none')}>{typeLabel(t)}</span></td>
                       <td className="tr-where">{[t.sector, t.state, t.country].filter(Boolean).map((x, k) => <div key={k}>{x}</div>)}{!t.sector && !t.state && !t.country && '—'}</td>
-                      <td className="tr-nowrap">
+                      <td className="tr-money">
                         <div>{t.closing || '—'}{d && <small className={'tr-due ' + d.status}>{d.text}</small>}</div>
                         <div className="tr-val">{t.estimatedValue ? formatINR(t.estimatedValue) : '—'}</div>
-                        {emd && <div className="tr-emd">EMD {emd}</div>}
+                        {emd && <div className="tr-emd" title={'EMD ' + emd}>EMD {emd.length > 40 ? emd.slice(0, 38).trim() + '…' : emd}</div>}
                       </td>
                       <td className="tr-cell"><Bullets items={must} cls="tick" /></td>
                       <td className="tr-cell">{bench.length ? <ul className="tr-ul bm">{bench.map((b, k) => <li key={k}><b>{b.label}</b>{b.value ? <span>{b.value}</span> : null}</li>)}</ul> : <span className="tr-none">—</span>}</td>
