@@ -2784,7 +2784,6 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .dl-del { flex: none; opacity: .55; margin-left: 4px; } .dl-row:hover .dl-del, .dl-del:focus-visible { opacity: 1; color: #b3261e; }
 
 /* Project panel from the right (pipeline list) */
-.pd-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(28,24,20,.18); animation: overlayFade .15s ease; }
 .pd { position: fixed; top: 0; right: 0; bottom: 0; z-index: 61; width: min(520px, 100vw); background: var(--paper, #fbfaf4); border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgba(28,24,20,.16); display: flex; flex-direction: column; animation: pdIn .2s ease; }
 @keyframes pdIn { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .pd-head { display: flex; align-items: flex-start; gap: 6px; padding: 16px 16px 10px 20px; border-bottom: 1px solid var(--line); }
@@ -2807,3 +2806,6 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .pd-full { align-self: flex-start; }
 .matrix-row.selected { box-shadow: inset 3px 0 0 var(--forest); }
 @media (max-width: 700px) { .pd { width: 100vw; } .pd-two { grid-template-columns: 1fr; } }
+
+@media (min-width: 901px) { body.pd-open .content { margin-right: min(520px, 100vw); transition: margin-right .2s ease; } }
+@media (min-width: 901px) { body.pd-open .fab-menu { right: calc(min(520px, 100vw) + 8px); } body.pd-open .matrix-wrap { overflow-x: auto; } }

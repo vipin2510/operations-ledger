@@ -38,18 +38,37 @@ export function htmlText(h) {
   return t.slice(a > 0 ? a : 0, b > a ? b : undefined).slice(0, 60000);
 }
 
+// GeM's server drops the connection now and then (a socket error, not a refusal) — the same address works on the next try.
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+export const RETRIES = 4;
+async function getBody(cur, fetchImpl) {
+  let last;
+  for (let i = 0; i < RETRIES; i++) {
+    try {
+      const r = await fetchImpl(cur, { redirect: 'manual', signal: AbortSignal.timeout(25000), headers: { 'user-agent': 'Mozilla/5.0 (ledgeop tender reader)', accept: 'application/pdf,text/html;q=0.8,*/*;q=0.5' } });
+      if (r.status >= 300 && r.status < 400) return { r };
+      if (r.status >= 500 && i < RETRIES - 1) { last = new Error('GeM answered ' + r.status); await sleep(600 * (i + 1)); continue; }
+      if (!r.ok) return { r };
+      const len = Number(r.headers.get('content-length') || 0);
+      if (len > MAX_ATTACH_BYTES) return { r, tooBig: len };
+      return { r, buf: Buffer.from(await r.arrayBuffer()) };      // the body can be cut off too, so it is inside the retry
+    } catch (e) { last = e; if (e && e.name === 'TimeoutError') break; if (i < RETRIES - 1) await sleep(600 * (i + 1)); }
+  }
+  throw last;
+}
+
 // → { ok:true, data:base64, bytes } | { ok:true, text, bytes } | { ok:false, error }
 export async function fetchAttachment(url, fetchImpl = fetch) {
   let cur = url;
   try {
     for (let hop = 0; hop < 4; hop++) {
       if (!allowedUrl(cur)) return { ok: false, error: 'not a gem.gov.in address' };
-      const r = await fetchImpl(cur, { redirect: 'manual', signal: AbortSignal.timeout(25000), headers: { 'user-agent': 'Mozilla/5.0 (ledgeop tender reader)', accept: 'application/pdf,text/html;q=0.8,*/*;q=0.5' } });
+      const got = await getBody(cur, fetchImpl);
+      const r = got.r;
       if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { cur = new URL(r.headers.get('location'), cur).href; continue; }
       if (!r.ok) return { ok: false, error: 'GeM answered ' + r.status };
-      const len = Number(r.headers.get('content-length') || 0);
-      if (len > MAX_ATTACH_BYTES) return { ok: false, error: 'file is too big (' + Math.round(len / 1048576) + ' MB)' };
-      const buf = Buffer.from(await r.arrayBuffer());
+      if (got.tooBig) return { ok: false, error: 'file is too big (' + Math.round(got.tooBig / 1048576) + ' MB)' };
+      const buf = got.buf;
       if (buf.length > MAX_ATTACH_BYTES) return { ok: false, error: 'file is too big' };
       if (buf.slice(0, 2).toString('latin1') === 'PK') {      // an Excel sheet (the bill of quantities)
         try { const text = xlsxText(buf); return text.length > 40 ? { ok: true, text, bytes: buf.length } : { ok: false, error: 'the sheet was empty' }; }
@@ -66,5 +85,5 @@ export async function fetchAttachment(url, fetchImpl = fetch) {
       return { ok: true, data: buf.toString('base64'), bytes: buf.length };
     }
     return { ok: false, error: 'too many redirects' };
-  } catch (e) { return { ok: false, error: String(e && e.name === 'TimeoutError' ? 'GeM took too long' : (e.message || e)).slice(0, 120) }; }
+  } catch (e) { return { ok: false, error: String(e && e.name === 'TimeoutError' ? 'GeM took too long' : (e.cause && (e.cause.code || e.cause.message)) ? 'GeM’s website cut the automatic download (' + (e.cause.code || e.cause.message) + ')' : (e.message || e)).slice(0, 140) }; }
 }

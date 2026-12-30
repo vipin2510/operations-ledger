@@ -231,7 +231,7 @@ export async function tenderFromUrls(urls, who) {
     if (got.ok && got.data) { main = got; break; }
     errors.push(u.slice(0, 70) + ' — ' + (got.error || 'not a PDF'));
   }
-  if (!main) return { ok: false, error: 'Could not download any of the PDFs: ' + errors.slice(0, 3).join('; ') };
+  if (!main) return { ok: false, error: 'Could not download any of the PDFs: ' + errors.slice(0, 3).join('; ') + '. GeM’s website blocks automatic downloads at times (it protects itself with a CAPTCHA) and ledgeop does not get around that. Ask the person to attach the tender PDF(s) in this chat (or download and upload them), read them yourself and send the details with add_tender_project.' };
   const job = { id: 'mcp', status: 'running', step: '', progress: 0 };
   await runJob(job, { mime: 'application/pdf', data: main.data, name: decodeURIComponent((list[0].split('/').pop() || 'tender.pdf').split('?')[0]).slice(0, 120) || 'tender.pdf', who, extraUrls: list });
   return job.status === 'done' ? { ok: true, tender: job.tender } : { ok: false, error: job.error || 'Could not read the tender.' };

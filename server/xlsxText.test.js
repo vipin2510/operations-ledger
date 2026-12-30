@@ -35,3 +35,18 @@ describe('BOQ spreadsheets', () => {
     expect(got.ok).toBe(false);
   });
 });
+
+describe('GeM drops connections now and then', () => {
+  it('tries again when the socket is cut, and reads the PDF on the next try', async () => {
+    let n = 0;
+    const pdf = Buffer.from('%PDF-1.4 hello');
+    const f = async () => { n++; if (n < 3) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_SOCKET' } }); return { status: 200, ok: true, headers: new Headers({ 'content-type': 'application/pdf' }), arrayBuffer: async () => pdf }; };
+    const got = await fetchAttachment('https://bidplus.gem.gov.in/showbidDocument/1', f);
+    expect(got.ok).toBe(true); expect(n).toBe(3);
+  });
+  it('says so plainly when every try fails', async () => {
+    const f = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_SOCKET' } }); };
+    const got = await fetchAttachment('https://bidplus.gem.gov.in/showbidDocument/1', f);
+    expect(got.ok).toBe(false); expect(got.error).toContain('UND_ERR_SOCKET');
+  });
+});

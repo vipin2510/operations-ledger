@@ -7,7 +7,8 @@ import { resolveUser } from '../gate.js';
 import { signSession } from '../session.js';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const INSTRUCTIONS = 'ledgeop is a project and operations tracker. Use add_tender_project to add a GeM tender once you have read its documents (fill the brief, eligibility split into vendor / OEM / either, marks, mismatches), list_projects to check what is already there, and add_task for follow-ups. Never invent figures: leave a field out when the tender does not say.';
+const INSTRUCTIONS = 'If add_tender_from_links cannot download a GeM PDF (the GeM site blocks automatic downloads at times), do not guess or invent the tender: ask the person to attach the PDF(s) in the chat, read them yourself and call add_tender_project. '
+  + 'ledgeop is a project and operations tracker. Use add_tender_project to add a GeM tender once you have read its documents (fill the brief, eligibility split into vendor / OEM / either, marks, mismatches), list_projects to check what is already there, and add_task for follow-ups. Never invent figures: leave a field out when the tender does not say.';
 
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id == null ? null : id, error: { code, message } });
 

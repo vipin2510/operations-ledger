@@ -162,6 +162,8 @@ export function ProjectDrawer({ project: p, onClose }) {
   const deleteProject = useDeleteProject();
   const [tab, setTab] = useState('tasks');
   const open = projectTasks(doc, p.id).length;
+  // While the panel is open the page makes room for it (it sits beside the list, not over it).
+  useEffect(() => { document.body.classList.add('pd-open'); return () => document.body.classList.remove('pd-open'); }, []);
   // Esc closes the panel — unless a dialog is open (it takes the key first).
   useEffect(() => {
     const onKey = e => { if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.modal-overlay, .dlg-overlay, [role="dialog"]')) return; e.preventDefault(); onClose(); };
@@ -170,7 +172,6 @@ export function ProjectDrawer({ project: p, onClose }) {
   }, [onClose]);
   return (
     <>
-      <div className="pd-scrim" onClick={onClose} />
       <aside className="pd" role="complementary" aria-label={'Project: ' + p.name}>
         <div className="pd-head">
           <div className="pd-title"><div className="pd-name" title={p.name}>{p.name}</div>{p.client && <div className="pd-client">{p.client}</div>}</div>
