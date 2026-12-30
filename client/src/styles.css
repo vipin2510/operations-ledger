@@ -2856,3 +2856,7 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .tr-pdfbtn[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: #fff; } .tr-pdfbtn[aria-pressed="true"] svg { color: #fff; }
 
 .tm-tab .tr-count { margin-left: 7px; }
+
+.toast-act { margin-left: 12px; border: 0; background: rgba(255,255,255,.18); color: #fff; font: inherit; font-weight: 700; padding: 3px 12px; border-radius: 999px; cursor: pointer; text-decoration: underline; }
+.toast-act:hover { background: rgba(255,255,255,.32); }
+.tr-left { font-size: 13.5px; color: var(--ink-3); } .tr-left b { color: var(--ink); font-size: 16px; }

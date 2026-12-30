@@ -8,7 +8,6 @@ import { formatINR, formatDueDate } from '../lib/format.js';
 import { typeLabel, emdOf, mustHaves, benchmarkRows, otherTerms, pdfLinks, searchText } from '../lib/tenderSheet.js';
 
 const TYPES = [['', 'All types'], ['ai', 'AI'], ['non_ai', 'Non-AI'], ['work_order', 'Work order']];
-const STATES = [['pending', 'To review'], ['done', 'Handled'], ['all', 'All']];
 
 // The tender PDF beside the list. GeM does not let its pages be shown inside another site, so ledgeop shows the copy it downloaded when it read the tender.
 function PdfPanel({ item, onClose }) {
@@ -64,7 +63,6 @@ export function TenderReview({ onCount }) {
   const [items, setItems] = useState(null);
   const [busy, setBusy] = useState('');
   const [type, setType] = useState('');
-  const [show, setShow] = useState('pending');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState('');
   const [pdfId, setPdfId] = useState('');
@@ -73,33 +71,53 @@ export function TenderReview({ onCount }) {
   const load = useCallback(async () => { const r = await api('/api/tender-inbox'); if (r.ok) put(r.data.items || []); else setItems(prev => prev || []); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); const id = setInterval(load, 20000); return () => clearInterval(id); }, [load]);
 
-  const act = async (action, id, done) => {
+  // The decision comes back as a toast with Undo, so the table only ever holds what still waits for a decision.
+  const post = async (action, id) => {
     setBusy(id || action);
     const r = await api('/api/tender-inbox', { method: 'POST', body: { action, id } });
     setBusy('');
-    if (!r.ok) { toast(r.data.error || 'Could not do that.', 'error', 6000); return; }
+    if (!r.ok) { toast(r.data.error || 'Could not do that.', 'error', 6000); return null; }
     put(r.data.items || []);
     if (action !== 'discard') reloadDoc();      // a keep / undo adds or removes a project — show it in the pipeline
-    if (done) toast(done, 'success');
-    if (action === 'keepAll') toast(r.data.kept + ' tender' + (r.data.kept === 1 ? '' : 's') + ' added' + (r.data.failed ? ', ' + r.data.failed + ' could not be added' : '') + '.', r.data.failed ? 'error' : 'success');
+    return r.data;
+  };
+  // One toast for ten seconds: Undo cancels the decision; the toast that follows offers Redo for ten seconds, then it is final.
+  const TEN = 10000;
+  const decide = async (action, i) => {
+    if (!await post(action, i.id)) return;
+    const label = action === 'keep' ? '“' + i.name + '” added to GeM Tenders.' : 'Discarded “' + i.name + '”.';
+    toast(label, 'success', TEN, { label: 'Undo', onClick: async () => {
+      if (!await post('undo', i.id)) return;
+      toast('Undone — “' + i.name + '” is back in the list.', 'success', TEN, { label: 'Redo', onClick: () => decide(action, i) });
+    } });
+  };
+  const keepAll = async () => {
+    const ids = (items || []).filter(i => i.status === 'pending').map(i => i.id);
+    const d = await post('keepAll');
+    if (!d) return;
+    const keptIds = ids.filter(id => (d.items || []).some(x => x.id === id && x.status === 'kept'));
+    toast(d.kept + ' tender' + (d.kept === 1 ? '' : 's') + ' added' + (d.failed ? ', ' + d.failed + ' could not be added' : '') + '.', d.failed ? 'error' : 'success', TEN, d.kept ? { label: 'Undo', onClick: async () => {
+      let n = 0; for (const id of keptIds) if (await post('undo', id)) n++;
+      if (n) toast('Undone — ' + n + ' tender' + (n === 1 ? ' is' : 's are') + ' back in the list.', 'success', TEN, { label: 'Redo', onClick: keepAll });
+    } } : undefined);
   };
 
   const rows = useMemo(() => (items || [])
-    .filter(i => (show === 'all' || (show === 'pending' ? i.status === 'pending' : i.status !== 'pending')) && (!type || (i.tender && i.tender.category) === type) && (!q.trim() || searchText(i).includes(q.trim().toLowerCase())))
-    .sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || String(b.at).localeCompare(String(a.at))), [items, show, type, q]);
+    .filter(i => i.status === 'pending' && (!type || (i.tender && i.tender.category) === type) && (!q.trim() || searchText(i).includes(q.trim().toLowerCase())))
+    .sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || String(b.at).localeCompare(String(a.at))), [items, type, q]);
   const pending = (items || []).filter(i => i.status === 'pending').length;
   const pdfItem = (items || []).find(i => i.id === pdfId);
 
   return (
     <div className="tr-page">
       <div className="tr-bar">
-        <div className="tm-tabs tr-tabs">{STATES.map(([k, l]) => <button key={k} className={'tm-tab' + (show === k ? ' on' : '')} onClick={() => setShow(k)}>{l}{k === 'pending' && pending ? <span className="tr-count">{pending}</span> : null}</button>)}</div>
+        <div className="tr-left"><b>{pending}</b> waiting for your decision</div>
         <div className="tm-tabs tr-tabs">{TYPES.map(([k, l]) => <button key={k} className={'tm-tab' + (type === k ? ' on' : '')} onClick={() => setType(k)}>{l}</button>)}</div>
         <input className="field-input tr-search" placeholder="Search bid, department, state…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search tenders" />
-        <button className="btn-primary" disabled={!pending || busy === 'keepAll'} onClick={() => act('keepAll')}>Keep all {pending || ''}</button>
+        <button className="btn-primary" disabled={!pending || busy === 'keepAll'} onClick={keepAll}>Keep all {pending || ''}</button>
       </div>
       {items === null ? <div className="dl-empty">Loading…</div> : rows.length === 0 ? (
-        <div className="empty"><h3>{(items || []).length ? 'Nothing here with these filters' : 'No tenders from Claude yet'}</h3><p>{(items || []).length ? 'Change the filters above.' : 'In Claude say “add these tenders to ledgeop” and they will show up here to keep or discard.'}</p></div>
+        <div className="empty"><h3>{pending ? 'Nothing here with these filters' : 'All caught up'}</h3><p>{pending ? 'Change the filters above.' : 'In Claude say “add these tenders to ledgeop” and they will show up here to keep or discard.'}</p></div>
       ) : (
         <div className="tr-wrap">
           <table className="tr-tbl">
@@ -112,19 +130,15 @@ export function TenderReview({ onCount }) {
                 const t = i.tender || {};
                 const d = t.closing ? formatDueDate(t.closing) : null;
                 const must = mustHaves(t), bench = benchmarkRows(t), other = otherTerms(t), links = pdfLinks(t);
-                const pend = i.status === 'pending';
                 const emd = emdOf(t);
                 return (
                   <FragmentRow key={i.id}>
                     <tr className={'tr-row ' + i.status + (open === i.id ? ' open' : '')}>
                       <td className="tr-act">
-                        {pend ? (<div className="tr-btns">
-                          <button className="btn-primary tr-keep" disabled={busy === i.id} onClick={() => act('keep', i.id, '“' + i.name + '” added to GeM Tenders.')}><Icon name="check" /> Keep</button>
-                          <button className="btn-secondary" disabled={busy === i.id} onClick={() => act('discard', i.id)}><Icon name="close" /> Discard</button>
-                        </div>) : (<div className="tr-btns">
-                          <span className={'tr-state ' + i.status}>{i.status === 'kept' ? '✓ Added' : '✕ Discarded'}</span>
-                          <button className="btn-ghost" disabled={busy === i.id} onClick={() => act('undo', i.id, i.status === 'kept' ? 'Undone — the project was taken out again.' : 'Back in the list.')}>↺ Undo</button>
-                        </div>)}
+                        <div className="tr-btns">
+                          <button className="btn-primary tr-keep" disabled={busy === i.id} onClick={() => decide('keep', i)}><Icon name="check" /> Keep</button>
+                          <button className="btn-secondary" disabled={busy === i.id} onClick={() => decide('discard', i)}><Icon name="close" /> Discard</button>
+                        </div>
                         {i.exists && <div className="tr-dup" title="A project with this bid number is already in GeM Tenders — keeping it only updates that project">already a project</div>}
                       </td>
                       <td className="tr-name">
