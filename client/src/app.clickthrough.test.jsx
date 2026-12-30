@@ -233,8 +233,8 @@ describe('click through every screen', () => {
     expect(nav().classList.contains('collapsed')).toBe(true);
     expect(localStorage.getItem('ops_sidebar_collapsed')).toBe('1');
     expect(el.querySelector('.side-toggle').getAttribute('aria-label')).toBe('Expand sidebar');
-    const tab = [...nav().querySelectorAll('button.tab')].find(b => b.getAttribute('title') === 'Todo');
-    expect(tab, 'icon-only tabs keep a tooltip').toBeTruthy();
+    const tab = [...nav().querySelectorAll('button.tab')].find(b => b.getAttribute('aria-label') === 'Todo');
+    expect(tab, 'icon-only tabs keep an accessible name').toBeTruthy();
     await click(tab); await settle();                       // still navigates while collapsed
     expect(el.querySelector('.kb')).toBeTruthy();
     await click(el.querySelector('.side-toggle')); await settle();

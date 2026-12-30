@@ -48,7 +48,7 @@ export function Sidebar() {
   const pipeActive = pipeKeys.includes(view) || view === 'all';
   const go = key => { setView(key); setExpandedId(null); setDrawer(false); };
   const Tab = ({ k, icon, label, badge, on }) => (
-    <button className={'tab' + ((on || [k]).includes(view) ? ' active' : '')} onClick={() => go(k)} title={isCollapsed ? label : undefined}>
+    <button className={'tab' + ((on || [k]).includes(view) ? ' active' : '')} onClick={() => go(k)} aria-label={isCollapsed ? label : undefined}>
       <span className="tab-ic"><Icon name={icon} /></span><span className="tab-label">{label}</span>
       {badge != null && <span className="badge">{badge}</span>}
     </button>
@@ -61,7 +61,7 @@ export function Sidebar() {
     pipelines: (
       <>
           <button className={'tab tab-acc' + (pipeActive && !pipesOpen ? ' active' : '')} aria-expanded={pipesOpen} aria-controls="pipelines-list"
-            onClick={() => setPipesOpen(o => !o)} title={isCollapsed ? 'Pipelines' : undefined}>
+            onClick={() => setPipesOpen(o => !o)} aria-label={isCollapsed ? 'Pipelines' : undefined}>
             <span className="tab-ic"><Icon name="layers" /></span><span className="tab-label">Pipelines</span>
             <span className="badge">{pipeKeys.length}</span>
           </button>

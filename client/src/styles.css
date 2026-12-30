@@ -2895,7 +2895,6 @@ td.tr-act { height: 1px; padding: 8px; width: 120px; min-width: 110px; }
 .tr-money .tr-emd { font-size: 13.5px; color: var(--ink-2); font-weight: 600; line-height: 1.35; }
 .tr-money .tr-vlabel { font-size: 10px; color: var(--copper); }
 
-.cut-tip { position: fixed; z-index: 100000; display: none; max-width: min(340px, 90vw); padding: 6px 10px; border-radius: 8px; background: rgba(28,25,23,.92); color: #fff; font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.18); white-space: normal; overflow-wrap: anywhere; }
 
 .mt-sort { display: flex; align-items: center; gap: 6px; margin: 4px 0 12px; }
 .mt-sort-l { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-4); margin-right: 2px; }
