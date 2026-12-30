@@ -163,53 +163,7 @@ function WhatsAppCard({ info, reload }) {
         </div>
       )}
 
-      {manager && <div className="cn-detail">To set or change anyone else’s number, go to People &amp; Team → WhatsApp numbers.</div>}
-    </section>
-  );
-}
-
-// Admin and CEO: see and set everybody's WhatsApp number (People & Team → WhatsApp numbers).
-export function WhatsAppTeam() {
-  const toast = useToast();
-  const [team, setTeam] = useState(null);                 // everybody + their numbers
-  const [drafts, setDrafts] = useState({});
-  const [busy, setBusy] = useState(false);
-  const loadTeam = useCallback(async () => {
-    const [u, w] = await Promise.all([api('/api/access'), api('/api/connectors?all=1')]);
-    if (u.ok) setTeam({ users: (u.data.users || []).filter(x => x.active !== false), phones: (w.ok && w.data.whatsapp) || {} });
-  }, []);
-  useEffect(() => { loadTeam(); }, [loadTeam]);
-  const send = async (action, body, done) => {
-    setBusy(true);
-    const r = await api('/api/connectors', { method: 'POST', body: { action, ...body } });
-    setBusy(false);
-    if (!r.ok) { toast(r.data.error || 'Could not save.', 'error', 6000); return false; }
-    toast(done, 'success'); loadTeam(); return true;
-  };
-  const clear = email => setDrafts(d => { const n = { ...d }; delete n[email]; return n; });
-  if (!team) return <div className="dl-empty">Loading…</div>;
-  return (
-    <section className="dash-card cn-card wa-team-card">
-      <div className="cn-head">
-        <span className="cn-ic"><Icon name="whatsapp" /></span>
-        <div><div className="cn-title">WhatsApp numbers</div><div className="cn-sub">Follow-up buttons message people on these. You can set anyone’s; each person can also add their own in Settings → Connectors.</div></div>
-      </div>
-      <div className="wa-team">
-        {team.users.map(u => {
-          const cur = team.phones[u.email] || '';
-          const v = drafts[u.email] !== undefined ? drafts[u.email] : phoneInput(cur);
-          const changed = v !== phoneInput(cur);
-          const save = async () => { if (await send('whatsapp-save', { email: u.email, phone: v }, u.name + '’s WhatsApp saved.')) clear(u.email); };
-          return (
-            <div key={u.email} className="wa-team-row">
-              <span className="wa-team-name">{u.name}<small>{cur ? 'Connected' : 'Not connected'}</small></span>
-              <PhoneField value={v} onChange={x => setDrafts(d => ({ ...d, [u.email]: x }))} label={'WhatsApp number of ' + u.name} onEnter={() => changed && toPhone(v) && save()} />
-              <button className="btn-secondary" disabled={busy || !changed || !toPhone(v)} onClick={save}>Save</button>
-              {cur && <button className="chev" title="Disconnect" aria-label={'Disconnect ' + u.name} disabled={busy} onClick={() => send('whatsapp-remove', { email: u.email }, u.name + '’s WhatsApp disconnected.')}><Icon name="trash" /></button>}
-            </div>
-          );
-        })}
-      </div>
+      {manager && <div className="cn-detail">Your number is also saved in your Contacts entry. To set or change anyone else’s number, edit their contact in People &amp; Team → Contacts.</div>}
     </section>
   );
 }

@@ -38,8 +38,8 @@ export function PersonModal({ editId }) {
         <div><label className="field-label" htmlFor="pp_name">Name *</label><input ref={ref} className="field-input" id="pp_name" value={f.name} maxLength={120} placeholder="e.g. Aman ji" onChange={set('name')} /></div>
         <div className="field-row">
           <div>
-            <label className="field-label" htmlFor="pp_phone">WhatsApp number</label>
-            <PhoneField id="pp_phone" label="WhatsApp number" value={f.phone} onChange={v => setF(s => ({ ...s, phone: v }))} />
+            <label className="field-label" htmlFor="pp_phone">Phone / WhatsApp number</label>
+            <PhoneField id="pp_phone" label="Phone / WhatsApp number" value={f.phone} onChange={v => setF(s => ({ ...s, phone: v }))} />
           </div>
           <div><label className="field-label" htmlFor="pp_role">Role</label><input className="field-input" id="pp_role" value={f.role} maxLength={120} placeholder="e.g. Printing vendor" onChange={set('role')} /></div>
         </div>

@@ -6,6 +6,23 @@
 //   GET  /api/connectors/google/callback?code&state       → Google redirects here; stores the token, then returns to /connectors
 import { requireGate, loadAccess, saveAccess } from '../gate.js';
 import { cleanPhone } from '../access.js';
+import { readRow, writeRow, withLock } from '../store.js';
+
+// A team member's WhatsApp number and their Contacts entry are the same thing: saving the number puts it on their contact (created if there is none), clearing it clears it there too.
+export async function syncContact(u, phone) {
+  await withLock('main', async () => {
+    const doc = await readRow('main', null);
+    if (!doc || typeof doc !== 'object') return;
+    const list = Array.isArray(doc.people) ? doc.people : [];
+    const nm = String(u.name || '').trim().toLowerCase(), em = String(u.email || '').trim().toLowerCase();
+    const p = list.find(x => (x.email && String(x.email).trim().toLowerCase() === em) || (nm && String(x.name || '').trim().toLowerCase() === nm));
+    if (p) { if ((p.phone || '') === phone) return; p.phone = phone; if (!p.email) p.email = u.email; }
+    else if (phone) list.push({ id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: u.name || u.email, phone, email: u.email, role: u.role || '', note: '' });
+    else return;
+    doc.people = list;
+    await writeRow('main', doc);
+  });
+}
 import { googleConfig, authUrl, redirectUri, readState, exchangeCode, accountFromIdToken, getGoogle, setGoogle, revokeGoogle, connectedEmails, GOOGLE_SCOPES } from '../connectors.js';
 
 export default async function handler(req, res) {
@@ -46,6 +63,7 @@ export default async function handler(req, res) {
         if (!u) return res.status(404).json({ error: target === me.toLowerCase() ? 'You are not on the team list yet — ask an admin to add you.' : 'That person is not on the team list.' });
         u.phone = phone;
         await saveAccess({ users: a.users, roles: a.roles, chains: a.chains });
+        try { await syncContact(u, phone); } catch { /* the number is saved on the team either way */ }
         return res.status(200).json({ ok: true, email: u.email, phone });
       }
       return res.status(400).json({ error: 'Unknown action.' });

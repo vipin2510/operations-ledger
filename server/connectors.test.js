@@ -89,6 +89,16 @@ describe('WhatsApp number', () => {
     const r = await post({ action: 'whatsapp-remove' }); expect(r.code).toBe(200);
     expect(mem.get('access').users[0].phone).toBe('');
   });
+  it('the number and the Contacts entry are one: saving creates / updates the contact, removing clears it', async () => {
+    seed(); mem.set('main', { people: [{ id: 'p1', name: 'You', phone: '', email: '', role: 'x', note: '' }], projects: [], tasks: [] });
+    await post({ action: 'whatsapp-save', phone: '9876543210' });                       // Me: no contact yet → one is made
+    let people = mem.get('main').people;
+    expect(people.find(p => p.name === 'Me')).toMatchObject({ phone: '+919876543210', email: 'me@x.com' });
+    await post({ action: 'whatsapp-save', email: 'you@x.com', phone: '9123456789' }, { email: 'me@x.com', name: 'Me', perms: { users: true } });
+    people = mem.get('main').people; expect(people.filter(p => p.name === 'You')).toHaveLength(1); expect(people.find(p => p.name === 'You').phone).toBe('+919123456789');
+    await post({ action: 'whatsapp-remove' });
+    expect(mem.get('main').people.find(p => p.name === 'Me').phone).toBe('');
+  });
   it('only an admin can set somebody else’s number', async () => {
     seed();
     let r = await post({ action: 'whatsapp-save', email: 'you@x.com', phone: '9123456789' }); expect(r.code).toBe(403);

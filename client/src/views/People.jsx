@@ -45,7 +45,7 @@ export function People() {
                   <div>
                     <div className="meeting-title">{p.name}{p.role && <> <span className="firm-chip">{p.role}</span></>}</div>
                     <div className="meeting-time">
-                      {p.phone ? '📱 ' + p.phone : <span style={{ color: 'var(--ink-4)' }}>No WhatsApp number</span>}{p.email && ' · ' + p.email}
+                      {p.phone ? '📱 ' + p.phone : <span style={{ color: 'var(--ink-4)' }}>No phone number</span>}{p.email && ' · ' + p.email}
                     </div>
                     {p.note && <div className="meeting-time" style={{ color: 'var(--ink-3)', whiteSpace: 'pre-wrap' }}>{p.note}</div>}
                     <div className="meeting-time">{openTasks} open task{openTasks === 1 ? '' : 's'}{unopened > 0 && <> ({unopened} not opened yet)</>} · {doneList.length} done · {projCount} project{projCount === 1 ? '' : 's'}</div>

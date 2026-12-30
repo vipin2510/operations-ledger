@@ -185,17 +185,19 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   // Someone's WhatsApp number: the one they connected themselves (Connectors), else the one saved for them under People.
   const rosterRef = useRef([]);
   rosterRef.current = roster;
+  // Contacts and WhatsApp numbers are one thing: the Contacts entry first, else the number saved on the team member.
   const phoneOf = useCallback(name => {
     const k = String(name || '').trim().toLowerCase();
-    const mine = rosterRef.current.find(x => x.name.toLowerCase() === k && x.phone);
-    if (mine) return mine.phone;
     const person = personByName(docRef.current.people, name);
-    return (person && person.phone) || '';
+    const mine = rosterRef.current.find(x => x.name.toLowerCase() === k && x.phone);
+    const raw = (person && person.phone) || (mine && mine.phone) || '';
+    const d = String(raw).replace(/\D/g, '');
+    return d.length === 10 ? '+91' + d : raw;       // a bare 10-digit Indian mobile number gets its country code
   }, []);
   const whatsappTo = useCallback((name, msg) => {
     const phone = phoneOf(name);
     if (!phone) {
-      toast('No WhatsApp number for "' + name + '". They can connect it under Connectors, or add it under People.');
+      toast('No phone number for "' + name + '" yet — add it in Contacts.');
       setView('people');
       return;
     }
