@@ -2740,3 +2740,4 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .pm-ai-note { margin-top: 10px; font-size: 12.5px; color: var(--ink-3); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tn-drop svg { width: 30px; height: 30px; color: var(--forest); }
 .pm-tabs svg { width: 16px; height: 16px; }
+.mg-head .mg-add { margin-left: auto; font-size: 12px; padding: 5px 12px; }

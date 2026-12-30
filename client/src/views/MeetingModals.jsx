@@ -10,7 +10,8 @@ import { api } from '../lib/api.js';
 import { newId, today } from '../lib/format.js';
 import { normalizeMeeting, normalizeTask, nextTaskOrder, allPeople, clampToTender } from '../lib/model.js';
 
-export function MeetingModal({ editId, kind: kindProp }) {
+// group: open with this chain already chosen; chainFrom: the standalone meeting this one continues (it joins the chain too).
+export function MeetingModal({ editId, kind: kindProp, group: groupProp, chainFrom }) {
   const { doc, commit } = useLedger();
   const { closeModal } = useUI();
   const toast = useToast();
@@ -21,7 +22,7 @@ export function MeetingModal({ editId, kind: kindProp }) {
   const groupNames = [...new Set(doc.meetings.filter(x => (x.kind || 'meet') === kind && x.group).map(x => x.group))];
   const [f, setF] = useState({
     title: m?.title || '', datetime: m?.datetime || '', location: m?.location || '',
-    attendees: m?.attendees || [], agenda: m?.agenda || '', projectId: m?.projectId || '', group: m?.group || '',
+    attendees: m?.attendees || [], agenda: m?.agenda || '', projectId: m?.projectId || '', group: m ? (m.group || '') : (groupProp || ''),
   });
   const set = k => e => setF(p => ({ ...p, [k]: e.target.value }));
 
@@ -42,7 +43,15 @@ export function MeetingModal({ editId, kind: kindProp }) {
     });
     else {
       const nm = normalizeMeeting({ id: newId(), ...data, createdAt: today() });
-      commit(d => { d.meetings.push(nm); });
+      commit(d => {
+        d.meetings.push(nm);
+        // Continuing a standalone meeting: it becomes the first link of the chain, and any follow-ups it already had move into it.
+        const src = chainFrom && data.group ? d.meetings.find(x => x.id === chainFrom) : null;
+        if (src && !(src.group || '').trim()) {
+          src.group = data.group;
+          d.tasks.forEach(t => { if ((src.taskIds || []).includes(t.id) && !t.mgroup) { t.mkind = kind; t.mgroup = data.group; } });
+        }
+      });
     }
     closeModal();
     toast(m ? (visit ? 'Visit saved.' : 'Meeting saved.') : (visit ? 'Visit added.' : 'Meeting added.'), 'success');
@@ -68,7 +77,7 @@ export function MeetingModal({ editId, kind: kindProp }) {
             {doc.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </Select></div>
         <div><label className="field-label" htmlFor="mt_agenda">{visit ? 'Purpose / notes' : 'Agenda'}</label><textarea className="field-textarea" id="mt_agenda" value={f.agenda} placeholder={visit ? 'Why you are going, what to carry…' : 'Points to cover…'} onChange={set('agenda')} /></div>
-        <div><label className="field-label" htmlFor="mt_group">Group <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(optional — {visit ? 'visits' : 'meetings'} in one group stack together and share follow-up todos, e.g. “DFO for RAG”)</span></label>
+        <div><label className="field-label" htmlFor="mt_group">Chain / group <span style={{ color: 'var(--ink-4)', fontWeight: 400 }}>(optional — {visit ? 'visits' : 'meetings'} with the same name here form one chain and stack together and share follow-up todos, e.g. “DFO for RAG”)</span></label>
           <input className="field-input" id="mt_group" list="mt_groups" value={f.group} maxLength={80} placeholder="Type a new group name or pick one" onChange={set('group')} />
           <datalist id="mt_groups">{groupNames.map(g => <option key={g} value={g} />)}</datalist></div>
       </div>

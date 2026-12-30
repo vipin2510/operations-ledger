@@ -85,6 +85,10 @@ function Card({ m, edit }) {
           ))}
         </div>
       )}
+      {!m.group && edit && <div style={{ marginTop: 12 }}>
+        <button className="btn-secondary" style={{ fontSize: 12, padding: '5px 12px' }} title={'Start a chain: the next ' + W.one + ' is added together with this one'}
+          onClick={() => openModal('meeting', { kind: visit ? 'visit' : 'meet', group: m.title, chainFrom: m.id })}><Icon name="plus" /> Next {W.one} in this chain</button>
+      </div>}
       {!m.group && c.createTask && <div style={{ marginTop: 12 }}>
         <button className="btn-ghost" style={{ fontSize: 11, padding: '4px 10px' }}
           onClick={() => openModal('task', { follow: { assignees: m.attendees || [], meetingId: m.id } })}><Icon name="plus" /> Follow-up task</button>
@@ -179,6 +183,7 @@ function GroupTasks({ group, kind }) {
 
 // A named group of meetings (or visits): several of them stack as cards; the follow-up todos sit under them.
 function Group({ group, kind, edit }) {
+  const { openModal } = useUI();
   const [openAll, setOpenAll] = useState(false);
   const many = group.items.length > 1;
   return (
@@ -187,6 +192,7 @@ function Group({ group, kind, edit }) {
         <span className="mg-name">{group.name}</span>
         <span className="mg-chip">{group.items.length} {WORDS[kind].one}{many ? 's' : ''}</span>
         {many && <button className="btn-ghost mg-toggle" onClick={() => setOpenAll(v => !v)}>{openAll ? 'Stack them' : 'Show all ' + group.items.length}</button>}
+        {edit && <button className="btn-secondary mg-add" onClick={() => openModal('meeting', { kind, group: group.name })}><Icon name="plus" /> Add {WORDS[kind].one} to this chain</button>}
       </div>
       {many && !openAll ? (
         <div className="mg-stack" onClick={e => { if (!e.target.closest('button, a, input')) setOpenAll(true); }} title="Show all">
