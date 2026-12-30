@@ -276,6 +276,219 @@ async function addProject(user, a) {
   return 'Added the project “' + name + '” to the ' + r.out.pipeline + ' pipeline (id ' + r.out.id + ')' + (r.out.task ? ', with the task “' + r.out.task + '”' : '') + '.';
 }
 
+// ── Everything else Claude may do: read, change and delete tasks, projects, meetings, contacts and follow-ups. All of it goes through commitAs → applyPatch as the signed-in person. ──
+const S = { type: 'string' };
+const NEW_TOOLS = [
+  { name: 'get_project', description: 'Full details of one project: status, client, value, notes, contact, tender summary, stages and its tasks.', inputSchema: { type: 'object', required: ['project'], properties: { project: { type: 'string', description: 'Name, id or bid number' } } } },
+  { name: 'update_project', description: 'Change a project: name, client, status, value, target, owner, contact, notes (appended unless replaceNotes), or mark a stage in_progress/done.', inputSchema: { type: 'object', required: ['project'], properties: { project: S, name: S, client: S, status: { type: 'string', enum: ['pipeline', 'sanctioned', 'completed'] }, value: { type: 'number' }, target: { type: 'number' }, owner: S, contact: S, notes: { type: 'string', description: 'Text added to the notes' }, replaceNotes: { type: 'boolean' }, stage: { type: 'string', description: 'Stage name of its pipeline' }, stageStatus: { type: 'string', enum: ['in_progress', 'done', 'clear'] } } } },
+  { name: 'delete_project', description: 'Permanently delete a project and its tasks. Ask the person first, and pass confirm: true only after they agreed.', inputSchema: { type: 'object', required: ['project', 'confirm'], properties: { project: S, confirm: { type: 'boolean' } } } },
+  { name: 'list_tasks', description: 'List tasks. Filter by assignee (name), project, status (open/done/all, default open), overdue, or due on/before a date.', inputSchema: { type: 'object', properties: { assignee: S, project: S, status: { type: 'string', enum: ['open', 'done', 'all'] }, overdue: { type: 'boolean' }, dueBefore: { type: 'string', description: 'YYYY-MM-DD' }, limit: { type: 'number' } } } },
+  { name: 'update_task', description: 'Change a task (found by id or by its title): title, due date, assignee, priority, or mark it done / open again.', inputSchema: { type: 'object', required: ['task'], properties: { task: { type: 'string', description: 'Task id or (part of) its title' }, title: S, due: S, assignee: S, priority: { type: 'string', enum: ['high', 'normal', 'low'] }, status: { type: 'string', enum: ['open', 'done'] } } } },
+  { name: 'delete_task', description: 'Delete a task. Ask the person first, and pass confirm: true only after they agreed.', inputSchema: { type: 'object', required: ['task', 'confirm'], properties: { task: S, confirm: { type: 'boolean' } } } },
+  { name: 'list_meetings', description: 'List meetings and visits, nearest first (upcoming ones first, then past). kind: meet or visit.', inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['meet', 'visit'] }, upcomingOnly: { type: 'boolean' }, limit: { type: 'number' } } } },
+  { name: 'add_meeting', description: 'Add a meeting or a visit (kind visit = a place to go; attendees are then the people to meet).', inputSchema: { type: 'object', required: ['title'], properties: { title: S, datetime: { type: 'string', description: 'YYYY-MM-DDTHH:MM' }, location: S, attendees: { type: 'array', items: S }, agenda: S, kind: { type: 'string', enum: ['meet', 'visit'] }, project: { type: 'string', description: 'Project it is about (optional)' } } } },
+  { name: 'update_meeting', description: 'Change a meeting or visit (found by id or title): title, time, place, attendees, agenda, summary, or mark it done.', inputSchema: { type: 'object', required: ['meeting'], properties: { meeting: S, title: S, datetime: S, location: S, attendees: { type: 'array', items: S }, agenda: S, summary: S, done: { type: 'boolean' } } } },
+  { name: 'delete_meeting', description: 'Delete a meeting or visit. Ask the person first, then pass confirm: true.', inputSchema: { type: 'object', required: ['meeting', 'confirm'], properties: { meeting: S, confirm: { type: 'boolean' } } } },
+  { name: 'list_people', description: 'Search the contacts (clients, officials): name, phone, email, role, note.', inputSchema: { type: 'object', properties: { query: S, limit: { type: 'number' } } } },
+  { name: 'add_person', description: 'Add a contact to the address book.', inputSchema: { type: 'object', required: ['name'], properties: { name: S, phone: S, email: S, role: S, note: S } } },
+  { name: 'list_team', description: 'The team: names, roles and who reports to whom (what you are allowed to see).', inputSchema: { type: 'object', properties: {} } },
+  { name: 'list_followups', description: 'Open follow-ups across approvals / chains, with their dates and owners (soonest first).', inputSchema: { type: 'object', properties: { owner: S, limit: { type: 'number' } } } },
+  { name: 'add_followup', description: 'Add a follow-up to an approval (found by id or title).', inputSchema: { type: 'object', required: ['approval', 'text'], properties: { approval: S, text: S, date: { type: 'string', description: 'YYYY-MM-DD' }, owner: S } } },
+  { name: 'complete_followup', description: 'Mark a follow-up done (by its id, from list_followups).', inputSchema: { type: 'object', required: ['followup'], properties: { followup: S } } },
+  { name: 'summary', description: 'A quick picture of ledgeop for the signed-in person: counts of projects, open and overdue tasks, today’s and upcoming meetings.', inputSchema: { type: 'object', properties: {} } },
+];
+
+TOOLS.push(...NEW_TOOLS);
+
+const num0 = v => Math.max(0, Math.round(Number(v) || 0));
+const lim = (a, d = 30) => Math.min(Math.max(Number(a.limit) || d, 1), 100);
+const denyCheck = (r, what) => { if (r.denied && r.denied.length) throw new Error('ledgeop did not allow this for you (' + what + ').'); };
+const findTask = (doc, ref) => { const r = lc(ref); if (!r) return null; const ts = doc.tasks || []; return ts.find(t => lc(t.id) === r) || ts.find(t => lc(t.title) === r) || (ts.filter(t => lc(t.title).includes(r)).length === 1 ? ts.find(t => lc(t.title).includes(r)) : null); };
+const findMeeting = (doc, ref) => { const r = lc(ref); if (!r) return null; const ms = doc.meetings || []; return ms.find(m => lc(m.id) === r) || ms.find(m => lc(m.title) === r) || (ms.filter(m => lc(m.title).includes(r)).length === 1 ? ms.find(m => lc(m.title).includes(r)) : null); };
+const needOne = (x, kind, ref) => { if (!x) throw new Error('I could not find exactly one ' + kind + ' matching “' + str(ref, 80) + '”. List them first and use the id.'); return x; };
+const taskRow = t => ({ id: t.id, title: t.title, assignees: t.assignees, due: t.due || '', status: t.status, priority: t.priority, projectId: t.projectId || '' });
+const asDoc = async user => filterDoc(await readRow('main', {}), user);
+
+async function getProject(user, a) {
+  const doc = await asDoc(user); const p = needOne(findProject(doc, a.project), 'project', a.project);
+  const pl = (doc.pipelines || {})[p.pipeline] || { stages: [] };
+  const b = (p.tender && p.tender.brief) || {};
+  return JSON.stringify({ id: p.id, name: p.name, client: p.client, pipeline: pl.label || p.pipeline, status: p.status, value: p.value, target: p.target, owner: p.assignee, contact: p.contact, notes: p.notes,
+    stages: (pl.stages || []).map(s => ({ stage: s.label, status: (p.stages && p.stages[s.id] && p.stages[s.id].status) || 'todo' })),
+    tender: p.tender ? { bidNo: p.tender.bidNo, department: p.tender.department, closing: p.tender.closing, overview: b.overview || p.tender.summary || '' } : null,
+    tasks: (doc.tasks || []).filter(t => t.projectId === p.id).map(taskRow) }, null, 1);
+}
+
+async function updateProject(user, a) {
+  const r = await commitAs(user, doc => {
+    const p = needOne(findProject(doc, a.project), 'project', a.project);
+    if (str(a.name, 200)) p.name = str(a.name, 200);
+    if (a.client != null) p.client = str(a.client, 200);
+    if (['pipeline', 'sanctioned', 'completed'].includes(a.status)) p.status = a.status;
+    if (a.value != null) p.value = num0(a.value);
+    if (a.target != null) p.target = num0(a.target);
+    if (a.owner != null) p.assignee = str(a.owner, 120);
+    if (a.contact != null) p.contact = str(a.contact, 200);
+    if (a.notes != null) p.notes = a.replaceNotes ? str(a.notes, 4000) : str((p.notes ? p.notes + '\n' : '') + str(a.notes, 2000), 4000);
+    if (a.stage) {
+      const pl = (doc.pipelines || {})[p.pipeline]; const st = pl && (pl.stages || []).find(s => lc(s.label) === lc(a.stage) || lc(s.id) === lc(a.stage) || lc(s.full) === lc(a.stage));
+      if (!st) throw new Error('This project’s pipeline has no stage “' + str(a.stage, 60) + '”. Stages: ' + ((pl && pl.stages) || []).map(s => s.label).join(', ') + '.');
+      p.stages = p.stages || {};
+      if (a.stageStatus === 'clear') delete p.stages[st.id]; else p.stages[st.id] = { status: a.stageStatus === 'in_progress' ? 'in_progress' : 'done', date: todayISO() };
+    }
+    p.updatedAt = todayISO();
+    return p.name;
+  });
+  denyCheck(r, r.denied && r.denied.slice(0, 3).join(', '));
+  return 'Updated the project “' + r.out + '”.';
+}
+
+async function deleteProject(user, a) {
+  if (a.confirm !== true) throw new Error('Not deleted: ask the person first and call again with confirm: true.');
+  const r = await commitAs(user, doc => { const p = needOne(findProject(doc, a.project), 'project', a.project); doc.projects = doc.projects.filter(x => x.id !== p.id); const n = (doc.tasks || []).filter(t => t.projectId === p.id).length; doc.tasks = (doc.tasks || []).filter(t => t.projectId !== p.id); return { name: p.name, n }; });
+  denyCheck(r, 'you may not delete projects');
+  return 'Deleted the project “' + r.out.name + '” and its ' + r.out.n + ' task(s).';
+}
+
+async function listTasks(user, a) {
+  const doc = await asDoc(user); const today = todayISO(); const who = lc(a.assignee);
+  let p = null; if (a.project) p = needOne(findProject(doc, a.project), 'project', a.project);
+  const st = a.status || 'open';
+  const rows = (doc.tasks || []).filter(t => (st === 'all' || (st === 'done') === (t.status === 'done'))
+    && (!who || (t.assignees || []).some(x => lc(x).includes(who))) && (!p || t.projectId === p.id)
+    && (!a.overdue || (t.status !== 'done' && t.due && t.due < today)) && (!iso(a.dueBefore) || (t.due && t.due <= iso(a.dueBefore))))
+    .sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999')).slice(0, lim(a)).map(taskRow);
+  return rows.length ? JSON.stringify(rows, null, 1) : 'No tasks match.';
+}
+
+async function updateTask(user, a) {
+  const r = await commitAs(user, doc => {
+    const t = needOne(findTask(doc, a.task), 'task', a.task);
+    if (str(a.title, 300)) t.title = str(a.title, 300);
+    if (a.due != null) { const d = iso(a.due); const p = t.projectId && (doc.projects || []).find(x => x.id === t.projectId); const l = p ? tenderLimit(p) : ''; t.due = d && l && l >= todayISO() && d > l ? l : d; }
+    if (str(a.assignee, 120)) t.assignees = [str(a.assignee, 120)];
+    if (['high', 'normal', 'low'].includes(a.priority)) t.priority = a.priority;
+    if (a.status === 'done') { t.status = 'done'; t.column = 'done'; t.completedAt = todayISO(); t.doneAt = new Date().toISOString(); t.doneBy = user.name; t.doneByEmail = user.email; }
+    if (a.status === 'open') { t.status = 'open'; t.column = 'todo'; t.completedAt = null; t.doneAt = null; t.doneBy = null; t.doneByEmail = null; }
+    return t.title + (t.due ? ' (due ' + t.due + ')' : '');
+  });
+  denyCheck(r, 'you may not change that task');
+  return 'Updated the task “' + r.out + '”.';
+}
+
+async function deleteTask(user, a) {
+  if (a.confirm !== true) throw new Error('Not deleted: ask the person first and call again with confirm: true.');
+  const r = await commitAs(user, doc => { const t = needOne(findTask(doc, a.task), 'task', a.task); doc.tasks = doc.tasks.filter(x => x.id !== t.id); return t.title; });
+  denyCheck(r, 'you may not delete that task');
+  return 'Deleted the task “' + r.out + '”.';
+}
+
+const meetRow = m => ({ id: m.id, title: m.title, kind: m.kind || 'meet', datetime: m.datetime || '', location: m.location, attendees: m.attendees, agenda: m.agenda, summary: m.summary, done: !!m.done });
+async function listMeetings(user, a) {
+  const doc = await asDoc(user); const now = new Date().toISOString().slice(0, 16);
+  const key = m => m.datetime || m.createdAt || '';
+  let ms = (doc.meetings || []).filter(m => !a.kind || (m.kind || 'meet') === a.kind);
+  if (a.upcomingOnly) ms = ms.filter(m => key(m) >= now.slice(0, 10));
+  const up = ms.filter(m => key(m) >= now.slice(0, 10)).sort((x, y) => key(x).localeCompare(key(y)));
+  const past = ms.filter(m => key(m) < now.slice(0, 10)).sort((x, y) => key(y).localeCompare(key(x)));
+  const rows = [...up, ...past].slice(0, lim(a)).map(meetRow);
+  return rows.length ? JSON.stringify(rows, null, 1) : 'No meetings or visits.';
+}
+
+async function addMeeting(user, a) {
+  const title = str(a.title, 200); if (!title) throw new Error('The meeting needs a title.');
+  const r = await commitAs(user, doc => {
+    const p = a.project ? needOne(findProject(doc, a.project), 'project', a.project) : null;
+    const m = { id: newId(), title, datetime: /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(String(a.datetime || '')) ? String(a.datetime) : '', location: str(a.location, 200), attendees: (Array.isArray(a.attendees) ? a.attendees : []).map(x => str(x, 120)).filter(Boolean).slice(0, 30), agenda: str(a.agenda, 2000), kind: a.kind === 'visit' ? 'visit' : 'meet', group: '', projectId: p ? p.id : '', transcript: '', summary: '', taskIds: [], done: false, completedAt: null, createdAt: todayISO(), processedAt: null };
+    doc.meetings = doc.meetings || []; doc.meetings.push(m); return m;
+  });
+  denyCheck(r, 'you may not add meetings');
+  return 'Added the ' + (r.out.kind === 'visit' ? 'visit' : 'meeting') + ' “' + title + '”' + (r.out.datetime ? ' for ' + r.out.datetime : '') + ' (id ' + r.out.id + ').';
+}
+
+async function updateMeeting(user, a) {
+  const r = await commitAs(user, doc => {
+    const m = needOne(findMeeting(doc, a.meeting), 'meeting', a.meeting);
+    if (str(a.title, 200)) m.title = str(a.title, 200);
+    if (a.datetime != null && /^(\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?)?$/.test(String(a.datetime))) m.datetime = String(a.datetime);
+    if (a.location != null) m.location = str(a.location, 200);
+    if (Array.isArray(a.attendees)) m.attendees = a.attendees.map(x => str(x, 120)).filter(Boolean).slice(0, 30);
+    if (a.agenda != null) m.agenda = str(a.agenda, 2000);
+    if (a.summary != null) m.summary = str(a.summary, 4000);
+    if (typeof a.done === 'boolean') { m.done = a.done; m.completedAt = a.done ? todayISO() : null; }
+    return m.title;
+  });
+  denyCheck(r, 'you may not change meetings');
+  return 'Updated “' + r.out + '”.';
+}
+
+async function deleteMeeting(user, a) {
+  if (a.confirm !== true) throw new Error('Not deleted: ask the person first and call again with confirm: true.');
+  const r = await commitAs(user, doc => { const m = needOne(findMeeting(doc, a.meeting), 'meeting', a.meeting); doc.meetings = doc.meetings.filter(x => x.id !== m.id); return m.title; });
+  denyCheck(r, 'you may not delete meetings');
+  return 'Deleted “' + r.out + '”.';
+}
+
+async function listPeople(user, a) {
+  const doc = await asDoc(user); const q = lc(a.query);
+  const rows = (doc.people || []).filter(p => !q || [p.name, p.role, p.email, p.note].some(x => lc(x).includes(q))).slice(0, lim(a)).map(p => ({ id: p.id, name: p.name, phone: p.phone, email: p.email, role: p.role, note: p.note }));
+  return rows.length ? JSON.stringify(rows, null, 1) : 'No contacts match.';
+}
+
+async function addPerson(user, a) {
+  const name = str(a.name, 120); if (!name) throw new Error('The contact needs a name.');
+  const r = await commitAs(user, doc => {
+    doc.people = doc.people || [];
+    if (doc.people.some(p => lc(p.name) === lc(name) && (!a.phone || String(p.phone || '').replace(/\D/g, '') === String(a.phone).replace(/\D/g, '')))) throw new Error('There is already a contact called “' + name + '”.');
+    doc.people.push({ id: newId(), name, phone: String(a.phone || '').replace(/[^\d+]/g, ''), email: str(a.email, 160), role: str(a.role, 120), note: str(a.note, 600) });
+  });
+  denyCheck(r, 'you may not add contacts');
+  return 'Added the contact “' + name + '”.';
+}
+
+async function listTeam(user) {
+  const doc = await asDoc(user);
+  const t = doc.team || doc.users || [];
+  if (Array.isArray(t) && t.length) return JSON.stringify(t.map(u => ({ name: u.name, role: u.role, reportsTo: u.reportsTo || u.manager || '' })), null, 1);
+  const names = [...new Set((doc.tasks || []).flatMap(x => x.assignees || []).concat((doc.projects || []).map(p => p.assignee).filter(Boolean)))];
+  return names.length ? 'People seen on tasks and projects: ' + names.join(', ') : 'No team information is visible to you.';
+}
+
+const fuRows = doc => (doc.approvals || []).flatMap(ap => (ap.followups || []).filter(f => !f.done).map(f => ({ id: f.id, approval: ap.title, approvalId: ap.id, text: f.text, date: f.date || '', owners: (f.owners && f.owners.length ? f.owners : [f.owner || ap.owner]).filter(Boolean) })));
+async function listFollowups(user, a) {
+  const doc = await asDoc(user); const o = lc(a.owner);
+  const rows = fuRows(doc).filter(f => !o || f.owners.some(x => lc(x).includes(o))).sort((x, y) => (x.date || '9999').localeCompare(y.date || '9999')).slice(0, lim(a));
+  return rows.length ? JSON.stringify(rows, null, 1) : 'No open follow-ups.';
+}
+async function addFollowup(user, a) {
+  const text = str(a.text, 300); if (!text) throw new Error('The follow-up needs some text.');
+  const r = await commitAs(user, doc => {
+    const ref = lc(a.approval); const aps = doc.approvals || [];
+    const ap = needOne(aps.find(x => lc(x.id) === ref) || aps.find(x => lc(x.title) === ref) || (aps.filter(x => lc(x.title).includes(ref)).length === 1 ? aps.find(x => lc(x.title).includes(ref)) : null), 'approval', a.approval);
+    ap.followups = ap.followups || []; ap.followups.push({ id: newId(), text, date: iso(a.date), owner: str(a.owner, 120) || user.name, owners: [str(a.owner, 120) || user.name], done: false });
+    return ap.title;
+  });
+  denyCheck(r, 'you may not change approvals');
+  return 'Added the follow-up to “' + r.out + '”.';
+}
+async function completeFollowup(user, a) {
+  const r = await commitAs(user, doc => {
+    for (const ap of doc.approvals || []) { const f = (ap.followups || []).find(x => lc(x.id) === lc(a.followup)); if (f) { f.done = true; f.doneAt = todayISO(); return f.text; } }
+    throw new Error('No follow-up with that id. Use list_followups.');
+  });
+  denyCheck(r, 'you may not change approvals');
+  return 'Marked the follow-up done: ' + r.out;
+}
+
+async function summary(user) {
+  const doc = await asDoc(user); const today = todayISO();
+  const open = (doc.tasks || []).filter(t => t.status !== 'done'); const mine = open.filter(t => (t.assignees || []).some(x => lc(x) === lc(user.name)));
+  const key = m => (m.datetime || '').slice(0, 10);
+  return JSON.stringify({ you: user.name, projects: (doc.projects || []).length, activeProjects: (doc.projects || []).filter(p => p.status !== 'completed').length,
+    openTasks: open.length, overdueTasks: open.filter(t => t.due && t.due < today).length, yourOpenTasks: mine.length, yourOverdue: mine.filter(t => t.due && t.due < today).length,
+    meetingsToday: (doc.meetings || []).filter(m => key(m) === today).map(m => m.title), upcomingMeetings: (doc.meetings || []).filter(m => key(m) > today).length, openFollowups: fuRows(doc).length }, null, 1);
+}
+
 // The tool list is built per person, so the pipeline is a real choice: only the pipelines that exist.
 export async function toolsFor(user) {
   let keys = [];
@@ -292,5 +505,7 @@ export async function callTool(user, name, args) {
   if (name === 'list_pipelines') return listPipelines(user);
   if (name === 'add_project') return addProject(user, a);
   if (name === 'create_pipeline') return createPipeline(user, a);
+  const MORE = { get_project: getProject, update_project: updateProject, delete_project: deleteProject, list_tasks: listTasks, update_task: updateTask, delete_task: deleteTask, list_meetings: listMeetings, add_meeting: addMeeting, update_meeting: updateMeeting, delete_meeting: deleteMeeting, list_people: listPeople, add_person: addPerson, list_team: listTeam, list_followups: listFollowups, add_followup: addFollowup, complete_followup: completeFollowup, summary };
+  if (MORE[name]) return MORE[name](user, a);
   throw new Error('Unknown tool ' + name);
 }

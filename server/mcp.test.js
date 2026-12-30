@@ -111,7 +111,7 @@ describe('the /mcp endpoint', () => {
     let r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude', version: '1' } } });
     expect(r.body.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'ledgeop' } }); expect(r.body.result.capabilities.tools).toBeDefined();
     r = await call(tok, { jsonrpc: '2.0', method: 'notifications/initialized' }); expect(r.code).toBe(202);
-    r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); expect(r.body.result.tools.map(x => x.name)).toEqual(['add_tender_project', 'add_tender_from_links', 'list_projects', 'add_task', 'list_pipelines', 'add_project', 'create_pipeline']);
+    r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); expect(r.body.result.tools.map(x => x.name)).toEqual(expect.arrayContaining(['add_tender_project', 'add_tender_from_links', 'list_projects', 'add_task', 'list_pipelines', 'add_project', 'create_pipeline', 'update_task', 'update_project', 'list_meetings', 'add_meeting', 'add_person', 'list_followups']));
     r = await call(tok, { jsonrpc: '2.0', id: 3, method: 'nope' }); expect(r.body.error.code).toBe(-32601);
   });
   const inbox = () => (mem.get('tender_inbox') || { items: [] }).items;
@@ -219,6 +219,29 @@ describe('the /mcp endpoint', () => {
     expect(r.body.result.isError).toBe(true); expect(r.body.result.content[0].text).toContain('create_pipeline');
     r = await call(tok, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'list_pipelines', arguments: {} } });
     expect(r.body.result.content[0].text).toContain('Consulting Work');
+  });
+
+  it('Claude can read and change tasks, projects, meetings and contacts — deletes need confirm', async () => {
+    const { t } = await connect(); const tok = t.body.access_token;
+    const run = async (name, args) => { const r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }); return { err: !!r.body.result.isError, text: r.body.result.content[0].text }; };
+    expect((await run('add_project', { name: 'Alpha Co', pipeline: 'GeM Tenders', value: 1000 })).err).toBe(false);
+    expect((await run('add_task', { title: 'Call Alpha', project: 'alpha', due: '2020-01-01' })).err).toBe(false);
+    let r = await run('list_tasks', { overdue: true }); expect(r.text).toContain('Call Alpha');
+    expect((await run('update_task', { task: 'call alpha', status: 'done' })).err).toBe(false);
+    expect(mem.get('main').tasks.find(x => x.title === 'Call Alpha').status).toBe('done');
+    expect((await run('list_tasks', {})).text).toBe('No tasks match.');
+    expect((await run('update_project', { project: 'alpha', status: 'sanctioned', notes: 'Met them', value: 5000 })).err).toBe(false);
+    const p = mem.get('main').projects.find(x => x.name === 'Alpha Co'); expect(p.status).toBe('sanctioned'); expect(p.value).toBe(5000); expect(p.notes).toContain('Met them');
+    expect((await run('get_project', { project: 'alpha' })).text).toContain('Call Alpha');
+    expect((await run('add_meeting', { title: 'Site visit', datetime: '2099-01-05T10:00', kind: 'visit', attendees: ['Mr Rao'] })).err).toBe(false);
+    expect((await run('add_meeting', { title: 'Old call', datetime: '2020-01-05T10:00' })).err).toBe(false);
+    expect((await run('list_meetings', {})).text.indexOf('Site visit')).toBeLessThan((await run('list_meetings', {})).text.indexOf('Old call'));
+    expect((await run('add_person', { name: 'Mr Rao', phone: '+91 98765 43210', role: 'EE' })).err).toBe(false);
+    expect((await run('list_people', { query: 'rao' })).text).toContain('919876543210'.slice(0, 0) + '+919876543210');
+    expect((await run('delete_task', { task: 'call alpha' })).err).toBe(true);
+    expect((await run('delete_task', { task: 'call alpha', confirm: true })).err).toBe(false);
+    expect(mem.get('main').tasks.find(x => x.title === 'Call Alpha')).toBeUndefined();
+    expect((await run('summary', {})).text).toContain('openTasks');
   });
 
 });

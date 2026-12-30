@@ -212,6 +212,7 @@ export function Meetings() {
   const edit = c.meetings === 'edit';
   const { openModal } = useUI();
   const [tab, setTab] = useState('meet');
+  const [order, setOrder] = useState('nearest');      // nearest: what is coming up soonest first, then the past, newest first | latest: newest date first
   const W = WORDS[tab];
   const sortKey = m => m.datetime || m.createdAt || '';
 
@@ -225,8 +226,13 @@ export function Meetings() {
       if (!groups.has(k)) { const e = { key: 'g:' + k, at: sortKey(m), group: { name: g, items: [] } }; groups.set(k, e); out.push(e); }
       groups.get(k).group.items.push(m);
     }
-    return out.sort((a, b) => b.at.localeCompare(a.at));
-  }, [doc.meetings, tab]);
+    if (order === 'latest') return out.sort((a, b) => b.at.localeCompare(a.at));
+    const day = new Date().toISOString().slice(0, 10);
+    const next = e => { const keys = (e.group ? e.group.items : [e.m]).map(sortKey).filter(k => k.slice(0, 10) >= day).sort(); return keys[0] || ''; };
+    const up = out.map(e => ({ e, n: next(e) })).filter(x => x.n).sort((a, b) => a.n.localeCompare(b.n)).map(x => x.e);
+    const past = out.filter(e => !next(e)).sort((a, b) => b.at.localeCompare(a.at));
+    return [...up, ...past];
+  }, [doc.meetings, tab, order]);
   const counts = { meet: doc.meetings.filter(m => (m.kind || 'meet') === 'meet').length, visit: doc.meetings.filter(m => m.kind === 'visit').length };
 
   return (
@@ -238,6 +244,12 @@ export function Meetings() {
       <div className="tm-tabs" role="tablist">
         {['meet', 'visit'].map(k => <button key={k} role="tab" aria-selected={tab === k} className={'tm-tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{WORDS[k].tab} <span className="mg-chip">{counts[k]}</span></button>)}
       </div>
+      {counts[tab] > 1 && (
+        <div className="mt-sort" role="group" aria-label="Sort">
+          <span className="mt-sort-l">Sort</span>
+          {[['nearest', 'Nearest'], ['latest', 'Latest']].map(([k, l]) => <button key={k} className={'mt-chip' + (order === k ? ' on' : '')} aria-pressed={order === k} onClick={() => setOrder(k)}>{l}</button>)}
+        </div>
+      )}
       {entries.length ? (
         <div className="meeting-grid">
           {entries.map(e => e.group
