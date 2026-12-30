@@ -97,7 +97,7 @@ describe('views render with data', () => {
     const html = wrap(<><StatsStrip pipelineKey="ai" /><Matrix pipelineKey="ai" /></>);
     expect(html).toContain('2 firms');
     expect(html).toContain('Open tasks');
-    expect(html).toContain('Next pending task');
+    expect(html).toContain('Tasks');
     expect(html).toContain('Call DRM');
     expect(html).not.toMatch(/Missed steps|>Idle<|Proposal/);
     expect(html).toContain('Sanctioned');

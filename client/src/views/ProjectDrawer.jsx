@@ -5,69 +5,14 @@ import { useToast } from '../context/ToastContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Select } from '../components/Select.jsx';
 import { PeoplePicker } from '../components/PeoplePicker.jsx';
-import { CalendarButton } from '../components/CalendarButton.jsx';
 import { TenderView } from '../components/TenderPanel.jsx';
 import { OemTab } from './OemTab.jsx';
-import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { useDeleteProject } from '../lib/useDeleteProject.js';
-import { formatINR, formatDueDate, today, asMe, asMeList, indianGroup, parseDigits } from '../lib/format.js';
+import { formatINR, today, indianGroup, parseDigits } from '../lib/format.js';
 import { can } from '../lib/perms.js';
-import { clampToTender, markDone, STATUSES, STATUS_LABEL, projectTasks, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
+import { clampToTender, STATUSES, STATUS_LABEL, allPeople } from '../lib/model.js';
 
-// A project opened from the pipeline list: a panel from the right with two tabs — Tasks (the default) and Info (see, edit or add details).
-function ProjectTasks({ project: p, canEdit }) {
-  const { doc, commit, me } = useLedger();
-  const deleteTask = useDeleteTask();
-  const toast = useToast();
-  const [title, setTitle] = useState('');
-  const [who, setWho] = useState('');
-  const [due, setDue] = useState('');
-  const [open, setOpen] = useState(false);      // the fields appear only after tapping "Add a task"
-  const list = projectTasks(doc, p.id);
-  const done = (doc.tasks || []).filter(t => t.projectId === p.id && t.status === 'done').length;
-  const finish = id => commit(d => { const t = d.tasks.find(x => x.id === id); if (t) markDone(t, me); });
-  const add = () => {
-    if (!title.trim()) { toast('Type the task first.'); return; }
-    commit(d => {
-      const t = normalizeTask({ title: title.trim(), assignee: who.trim(), due: clampToTender(p, due).date, projectId: p.id, pipeline: p.pipeline, source: 'project', order: nextTaskOrder(d.tasks) }, d.pipelines);
-      if (t) d.tasks.push(t);
-      const q = d.projects.find(x => x.id === p.id); if (q) q.updatedAt = today();
-    });
-    setTitle(''); setWho(''); setDue(''); setOpen(false);
-    toast('Task added.', 'success');
-  };
-  return (
-    <>
-      <div className="detail-label" style={{ color: 'var(--copper)' }}>Tasks{list.length || done ? ` (${list.length} open${done ? ' · ' + done + ' done' : ''})` : ''}</div>
-      <div className="steps-list" style={{ margin: '8px 0' }}>
-        {list.length ? list.map(t => {
-          const dd = t.due ? formatDueDate(t.due) : null;
-          return (
-            <div className="step-row" key={t.id}>
-              <button className="task-check" title="Mark done" disabled={!canEdit} onClick={() => finish(t.id)} />
-              <div className="step-main"><div className="step-text">{t.title}</div>
-                <div className="step-meta">{[(t.assignees || []).length ? '👤 ' + asMeList(t.assignees, me).join(', ') : 'Unassigned', dd ? dd.text : ''].filter(Boolean).join(' · ')}</div></div>
-              <CalendarButton task={t} />
-              {can(me).deleteTask(t) && <button className="chev" title="Delete task" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
-            </div>
-          );
-        }) : <div style={{ fontSize: 12, color: 'var(--ink-4)', padding: '4px 0' }}>No open tasks for this project.</div>}
-      </div>
-      {canEdit && !open && <button className="btn-secondary pd-addtask" onClick={() => setOpen(true)}><Icon name="plus" /> Add a task</button>}
-      {canEdit && open && (
-        <div className="step-add-row">
-          <input className="field-input" autoFocus placeholder="What needs doing? e.g. Get printing quote" maxLength={240} value={title}
-            onChange={e => setTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { e.preventDefault(); e.nativeEvent.stopImmediatePropagation(); setOpen(false); } }} />
-          <input className="field-input" list="teamList" placeholder="Assign to" maxLength={120} value={who} onChange={e => setWho(e.target.value)} />
-          <input className="field-input mono" type="date" value={due} onChange={e => setDue(e.target.value)} />
-          <div className="pd-addbtns"><button className="btn-primary" onClick={add}><Icon name="plus" /> Add task</button><button className="btn-ghost" onClick={() => { setOpen(false); setTitle(''); setWho(''); setDue(''); }}>Cancel</button></div>
-        </div>
-      )}
-    </>
-  );
-}
-
-
+// A project opened from the pipeline list: a panel from the right with two tabs — Info (see, edit or add details) and OEMs. Its tasks live in the project's card in the list, always visible.
 // Who is on this project, and pending requests for people ranked above whoever asked.
 function TeamEditor({ project: p, canEdit }) {
   const { doc, commit } = useLedger();
@@ -163,8 +108,7 @@ export function ProjectDrawer({ project: p, onClose }) {
   const c = can(me);
   const canEdit = c.editProject(p);
   const deleteProject = useDeleteProject();
-  const [tab, setTab] = useState('tasks');
-  const open = projectTasks(doc, p.id).length;
+  const [tab, setTab] = useState('info');
   // While the panel is open the page makes room for it (it sits beside the list, not over it).
   useEffect(() => { document.body.classList.add('pd-open'); return () => document.body.classList.remove('pd-open'); }, []);
   // Esc closes the panel — unless a dialog is open (it takes the key first).
@@ -182,12 +126,11 @@ export function ProjectDrawer({ project: p, onClose }) {
           <button className="chev" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="close" /></button>
         </div>
         <div className="pd-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? 'on' : ''} onClick={() => setTab('tasks')}>Tasks{open ? <span className="pd-n">{open}</span> : null}</button>
-          <button role="tab" aria-selected={tab === 'oems'} className={tab === 'oems' ? 'on' : ''} onClick={() => setTab('oems')}>OEMs{(p.oems || []).length ? <span className="pd-n">{p.oems.length}</span> : null}</button>
           <button role="tab" aria-selected={tab === 'info'} className={tab === 'info' ? 'on' : ''} onClick={() => setTab('info')}>Info</button>
+          <button role="tab" aria-selected={tab === 'oems'} className={tab === 'oems' ? 'on' : ''} onClick={() => setTab('oems')}>OEMs{(p.oems || []).length ? <span className="pd-n">{p.oems.length}</span> : null}</button>
         </div>
         <div className="pd-body">
-          {tab === 'tasks' ? <ProjectTasks project={p} canEdit={canEdit} /> : tab === 'oems' ? <OemTab project={p} canEdit={canEdit} /> : <InfoTab project={p} canEdit={canEdit} />}
+          {tab === 'oems' ? <OemTab project={p} canEdit={canEdit} /> : <InfoTab project={p} canEdit={canEdit} />}
         </div>
       </aside>
     </>

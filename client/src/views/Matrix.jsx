@@ -6,8 +6,9 @@ import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { formatINR, formatDueDate, today, isValidISO, asMe, asMeList } from '../lib/format.js';
 import { can } from '../lib/perms.js';
-import { clampToTender, markDone, STATUSES, STATUS_LABEL, projectTasks, nextTask, normalizeTask, nextTaskOrder, allPeople } from '../lib/model.js';
+import { markDone, STATUSES, STATUS_LABEL } from '../lib/model.js';
 import { useDeleteProject } from '../lib/useDeleteProject.js';
+import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { ProjectDrawer } from './ProjectDrawer.jsx';
 
 function EmptyState({ pipeKey }) {
@@ -45,6 +46,9 @@ export function Matrix({ pipelineKey }) {
   if (!list.length) return isAll ? <div className="empty"><h3>No projects yet</h3><p>Projects from every pipeline will show up here.</p></div> : <EmptyState pipeKey={pipelineKey} />;
 
   const deleteProject = useDeleteProject();
+  const deleteTask = useDeleteTask();
+  const tasksOf = p => (doc.tasks || []).filter(t => t.projectId === p.id)
+    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.due || '9999').localeCompare(b.due || '9999') || (Number(a.order) || 0) - (Number(b.order) || 0));
   const cols = `28px minmax(220px, 1.4fr) minmax(260px, 1.8fr) ${c.money ? '96px 96px ' : ''}64px`;
   const toggle = id => setExpandedId(expandedId === id ? null : id);
 
@@ -61,7 +65,7 @@ export function Matrix({ pipelineKey }) {
         <div className="matrix-head" style={{ gridTemplateColumns: cols }}>
           <div className="head-cell left">#</div>
           <div className="head-cell left">Project</div>
-          <div className="head-cell left">Next pending task</div>
+          <div className="head-cell left">Tasks</div>
           {c.money && <div className="head-cell right">Value</div>}
           {c.money && <div className="head-cell right">Target</div>}
           <div />
@@ -70,9 +74,9 @@ export function Matrix({ pipelineKey }) {
         {list.map((p, idx) => {
           const expanded = expandedId === p.id;
           const canEdit = c.editProject(p);
-          const nt = nextTask(doc, p.id);
-          const dueInfo = nt && nt.due ? formatDueDate(nt.due) : null;
-          const more = Math.max(0, projectTasks(doc, p.id).length - 1);
+          const mine = tasksOf(p);
+          const nOpen = mine.filter(t => t.status !== 'done').length;
+          const nLate = mine.filter(t => t.status !== 'done' && t.due && t.due < today()).length;
           return (
             <Fragment key={p.id}>
               <div className={'matrix-row ' + (expanded ? 'expanded selected' : '')} data-row-id={p.id}
@@ -92,17 +96,10 @@ export function Matrix({ pipelineKey }) {
                     </span>
                   </div>
                 </div>
-                <div className="pm-next" title={nt ? nt.title : ''}>
-                  {nt ? (
-                    <>
-                      <button className="task-check" title="Mark this task done" disabled={!canEdit} onClick={() => finishTask(nt.id)} />
-                      <span className="pm-who">{asMeList(nt.assignees, me).join(', ') || 'Unassigned'}</span>
-                      <span className="pm-step" onClick={() => toggle(p.id)}>{nt.title}</span>
-                      {dueInfo && <span className={'ns-item-due ' + dueInfo.status} title={dueInfo.full}>{dueInfo.text}</span>}
-                      {more > 0 && <span className="pm-more" title={more + ' more open task' + (more === 1 ? '' : 's')}>+{more}</span>}
-                    </>
-                  ) : <span className="pm-none" onClick={() => toggle(p.id)}>No pending task</span>}
-                  {c.createTask && <button className="pm-addtask" title={'New task for ' + p.name} aria-label={'New task for ' + p.name}
+                <div className="pm-next">
+                  <span className="pm-count" onClick={() => toggle(p.id)}>{mine.length ? nOpen + ' open' + (mine.length - nOpen ? ' · ' + (mine.length - nOpen) + ' done' : '') : 'No tasks'}</span>
+                  {nLate > 0 && <span className="ns-item-due overdue">{nLate} overdue</span>}
+                  {c.createTask && <button className="pm-addtask" aria-label={'New task for ' + p.name}
                     onClick={() => openModal('task', { follow: { projectId: p.id, assignees: p.assignee ? [p.assignee] : [] } })}><Icon name="plus" /> Task</button>}
                 </div>
                 {c.money && <div className="proj-value">{formatINR(p.value)}</div>}
@@ -114,6 +111,22 @@ export function Matrix({ pipelineKey }) {
                   </button>
                 </div>
               </div>
+              {mine.length > 0 && (
+                <div className="pm-tasks" data-for={p.id}>
+                  {mine.map(t => {
+                    const dd = t.due ? formatDueDate(t.due) : null; const done = t.status === 'done';
+                    return (
+                      <div className={'pm-t' + (done ? ' done' : '')} key={t.id}>
+                        <button className="task-check" aria-label={done ? 'Done' : 'Mark done: ' + t.title} disabled={!canEdit || done} onClick={() => finishTask(t.id)} />
+                        <span className="pm-who">{asMeList(t.assignees, me).join(', ') || 'Unassigned'}</span>
+                        <span className="pm-t-title">{t.title}</span>
+                        {dd && !done && <span className={'ns-item-due ' + dd.status}>{dd.text}</span>}
+                        {c.deleteTask && c.deleteTask(t) && <button className="chev pm-t-del" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </Fragment>
           );
         })}

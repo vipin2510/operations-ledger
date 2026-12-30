@@ -2918,3 +2918,13 @@ td.tr-act { height: 1px; padding: 8px; width: 120px; min-width: 110px; }
 .oem-acts { display: flex; gap: 4px; margin-top: 6px; } .oem-acts .btn-ghost { padding: 3px 8px; font-size: 12px; }
 .oem-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .oem-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Tasks live in the project's card, always visible under the project row */
+.pm-count { font-size: 12.5px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.pm-tasks { padding: 2px 16px 10px 56px; background: var(--paper-2, #f6f4ea); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.pm-t { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; min-width: 0; }
+.pm-t .pm-t-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--ink); }
+.pm-t.done .pm-t-title { text-decoration: line-through; color: var(--ink-4); } .pm-t.done .pm-who { opacity: .55; }
+.pm-t .pm-t-del { margin-left: auto; opacity: 0; transition: opacity .12s; } .pm-t:hover .pm-t-del, .pm-t .pm-t-del:focus-visible { opacity: 1; }
+.matrix-row.selected + .pm-tasks { background: color-mix(in srgb, var(--forest) 5%, var(--paper-2, #f6f4ea)); }
+@media (max-width: 700px) { .pm-tasks { padding: 2px 12px 10px 14px; } .pm-t { flex-wrap: wrap; } .pm-t .pm-t-del { opacity: 1; } }
