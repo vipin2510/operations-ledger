@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { api, apiFileUrl } from '../lib/api.js';
 import { formatINR, formatDueDate } from '../lib/format.js';
-import { typeLabel, emdOf, mustHaves, benchmarkRows, otherTerms, pdfLinks, searchText } from '../lib/tenderSheet.js';
+import { typeLabel, emdOf, valueOf, mustHaves, benchmarkRows, otherTerms, pdfLinks, searchText } from '../lib/tenderSheet.js';
 
 const TYPES = [['', 'All types'], ['ai', 'AI'], ['non_ai', 'Non-AI'], ['work_order', 'Work order']];
 
@@ -131,6 +131,7 @@ export function TenderReview({ onCount }) {
                 const d = t.closing ? formatDueDate(t.closing) : null;
                 const must = mustHaves(t), bench = benchmarkRows(t), other = otherTerms(t), links = pdfLinks(t);
                 const emd = emdOf(t);
+                const val = valueOf(t);
                 return (
                   <FragmentRow key={i.id}>
                     <tr className={'tr-row ' + i.status + (open === i.id ? ' open' : '')}>
@@ -150,8 +151,8 @@ export function TenderReview({ onCount }) {
                       <td className="tr-where">{[t.sector, t.state, t.country].filter(Boolean).map((x, k) => <div key={k}>{x}</div>)}{!t.sector && !t.state && !t.country && '—'}</td>
                       <td className="tr-money">
                         <div>{t.closing || '—'}{d && <small className={'tr-due ' + d.status}>{d.text}</small>}</div>
-                        <div className="tr-val">{t.estimatedValue ? formatINR(t.estimatedValue) : '—'}</div>
-                        {emd && <div className="tr-emd" title={'EMD ' + emd}>EMD {emd.length > 40 ? emd.slice(0, 38).trim() + '…' : emd}</div>}
+                        <div className="tr-val"><small className="tr-vlabel">Total value</small>{val.amount ? formatINR(val.amount) : val.text || <span className="tr-nov">Not stated</span>}</div>
+                        {emd && <div className="tr-emd"><small className="tr-vlabel">EMD</small>{emd}</div>}
                       </td>
                       <td className="tr-cell"><Bullets items={must} cls="tick" /></td>
                       <td className="tr-cell">{bench.length ? <ul className="tr-ul bm">{bench.map((b, k) => <li key={k}><b>{b.label}</b>{b.value ? <span>{b.value}</span> : null}</li>)}</ul> : <span className="tr-none">—</span>}</td>

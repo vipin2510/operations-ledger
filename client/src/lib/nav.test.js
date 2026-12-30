@@ -128,3 +128,14 @@ describe('tender review sheet rows', () => {
     expect(mustHaves(o)).toEqual(['Turnover 50 L', 'ISO']); expect(benchmarkRows(o)).toEqual([{ label: 'Turnover 50 L', value: '' }]);
   });
 });
+
+import { valueOf } from './tenderSheet.js';
+import { describe as d2, it as i2, expect as e2 } from 'vitest';
+d2('valueOf', () => {
+  i2('uses the sent figure, else a value fact, else nothing', () => {
+    e2(valueOf({ estimatedValue: 500000 })).toEqual({ amount: 500000, text: '' });
+    e2(valueOf({ brief: { keyFacts: [{ label: 'EMD Amount', value: '₹84,000' }, { label: 'Total Estimated Value', value: '₹11,37,000/-' }] } })).toEqual({ amount: 1137000, text: '' });
+    e2(valueOf({ brief: { keyFacts: [{ label: 'Contract value', value: 'As per BoQ, about 1.2 Cr' }] } }).text).toMatch(/BoQ/);
+    e2(valueOf({ brief: { keyFacts: [{ label: 'EMD Amount', value: '₹84,000' }] } })).toEqual({ amount: 0, text: '' });
+  });
+});

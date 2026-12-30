@@ -9,6 +9,15 @@ export function emdOf(t) {
   const hit = facts.find(f => /\bemd\b|earnest/i.test(f.label) && !/exempt/i.test(f.label));
   return hit ? hit.value : '';
 }
+// The tender's total value: the figure Claude sent, else a value-like fact from the brief (Total / Estimated / Contract value). Returns { amount, text } — amount in rupees when it is a plain number.
+export function valueOf(t) {
+  if (t.estimatedValue) return { amount: t.estimatedValue, text: '' };
+  const facts = [...((t.brief && t.brief.keyFacts) || []), ...(t.fees || []), ...(t.info || [])];
+  const hit = facts.find(f => /value|worth|cost|amount/i.test(f.label || '') && !/emd|earnest|security|fee|penalt|exempt|per\s/i.test(f.label || '') && String(f.value || '').trim());
+  if (!hit) return { amount: 0, text: '' };
+  const v = String(hit.value).trim(); const n = Number(v.replace(/[₹,\s]|rs\.?|inr|\/-/gi, ''));
+  return Number.isFinite(n) && n > 0 && /^[\d.,\s₹]+(rs\.?|inr|\/-)?$/i.test(v) ? { amount: Math.round(n), text: '' } : { amount: 0, text: v };
+}
 // The short must-have chips: the brief's list, else the mandatory criteria badges.
 export function mustHaves(t) {
   const b = t.brief && t.brief.mustHave;

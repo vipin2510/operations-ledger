@@ -2880,3 +2880,17 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 
 .tr-money { width: 170px; min-width: 150px; max-width: 190px; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .tr-money .tr-emd { white-space: normal; line-height: 1.35; margin-top: 2px; }
+
+.tr-vlabel { display: block; font-family: var(--mono); font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-4); font-weight: 400; margin-bottom: 1px; }
+.tr-money .tr-val { margin-top: 8px; } .tr-money .tr-emd { margin-top: 8px; font-size: 12px; } .tr-nov { color: var(--ink-4); font-weight: 400; font-size: 12px; }
+
+/* Keep / Discard fill the row: two big buttons, half the row height each */
+td.tr-act { height: 1px; padding: 8px; width: 120px; min-width: 110px; }
+.tr-act .tr-btns { height: 100%; min-height: 96px; width: 100%; align-items: stretch; gap: 8px; }
+.tr-act .tr-btns > button { flex: 1 1 0; width: 100%; min-height: 44px; justify-content: center; font-size: 14px; font-weight: 700; border-radius: 12px; }
+/* Total value and EMD stand out */
+.tr-money { width: 210px; min-width: 190px; max-width: 240px; }
+.tr-money .tr-val { font-size: 18px; font-weight: 700; color: var(--ink); line-height: 1.2; }
+.tr-money .tr-val .tr-nov { font-size: 13px; }
+.tr-money .tr-emd { font-size: 13.5px; color: var(--ink-2); font-weight: 600; line-height: 1.35; }
+.tr-money .tr-vlabel { font-size: 10px; color: var(--copper); }
