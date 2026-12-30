@@ -1931,7 +1931,7 @@ main.view-dashboard *::-webkit-scrollbar, .dash-card::-webkit-scrollbar, .dash-c
 .kb-dump-label { font-family: var(--mono); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; color: var(--green); }
 .kb-dump-hint { flex: 1; color: var(--ink-4); font-size: 12px; }
 .kb-dump-chev { color: var(--ink-4); font-size: 12px; }
-.kb-dump-list { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); max-height: min(300px, 45vh); overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-md, 0 12px 30px rgba(28,25,23,.14)); padding: 6px; z-index: 20; scrollbar-width: none; }
+.kb-dump-list { position: static; margin-bottom: 8px; max-height: min(300px, 45vh); overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-md, 0 12px 30px rgba(28,25,23,.14)); padding: 6px; z-index: 20; scrollbar-width: none; }
 .kb-dump-list::-webkit-scrollbar { display: none; }
 .kb-dump-row { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 9px; }
 .kb-dump-row:hover { background: var(--paper-2); }
@@ -2543,7 +2543,7 @@ a.wa-btn { text-decoration: none; }
 /* WhatsApp connector */
 .wa-field { display: flex; align-items: stretch; flex: 1; min-width: 190px; max-width: 280px; }
 .wa-cc { display: flex; align-items: center; padding: 0 12px; background: var(--forest-soft); border: 1px solid var(--line); border-right: 0; border-radius: 10px 0 0 10px; font-weight: 600; color: var(--forest); font-family: var(--mono, inherit); }
-.wa-field .field-input { border-radius: 0 10px 10px 0; min-width: 0; }
+.wa-field .field-input { min-width: 0; width: 100%; }
 .wa-connect { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
 .wa-team { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
 .wa-team-title { font-weight: 600; font-size: 14px; margin-bottom: 8px; }
@@ -2741,3 +2741,6 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .tn-drop svg { width: 30px; height: 30px; color: var(--forest); }
 .pm-tabs svg { width: 16px; height: 16px; }
 .mg-head .mg-add { margin-left: auto; font-size: 12px; padding: 5px 12px; }
+.kb-dump-title { text-decoration: line-through; color: var(--ink-4); }
+.mg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mg-actions .btn-secondary { font-size: 12px; padding: 5px 12px; }

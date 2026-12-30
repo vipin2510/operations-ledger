@@ -139,7 +139,7 @@ describe('click through every screen', () => {
     await click([...document.querySelectorAll('.dlg button')].find(b => /Complete task/.test(b.textContent))); await settle();
     expect([...el.querySelectorAll('.kb-card')].some(c => c.textContent.includes('Call Railtel'))).toBe(false);
     expect(Number(bar().querySelector('.kb-count').textContent)).toBe(before + 1);
-    await click(bar()); await settle();
+    // the finished tasks are shown below the board without opening anything
     const row = [...el.querySelectorAll('.kb-dump-row')].find(r => r.textContent.includes('Call Railtel'));
     expect(row, 'listed in the dump').toBeTruthy();
     await click(row.querySelector('.kb-dump-undo')); await settle();

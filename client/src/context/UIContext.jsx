@@ -22,7 +22,9 @@ export function UIProvider({ children }) {
   // Esc closes the top-most dialog (voice → notes → modal).
   useEffect(() => {
     const onKey = e => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (!voice && !notesOpen && !modal) return;
+      e.preventDefault();      // Esc belongs to the dialog now — not to the browser (full screen, stop loading …)
       if (voice) setVoice(null);
       else if (notesOpen) setNotesOpen(false);
       else if (modal) setModal(null);

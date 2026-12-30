@@ -4,7 +4,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { api } from '../lib/api.js';
 import { Icon } from '../components/Icon.jsx';
-import { PhoneField, tenDigits, showPhone } from '../components/PhoneField.jsx';
+import { PhoneField, phoneInput, toPhone, showPhone } from '../components/PhoneField.jsx';
 import { Modal, ModalHead } from '../components/Modal.jsx';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { today } from '../lib/format.js';
@@ -138,7 +138,7 @@ function WhatsAppCard({ info, reload }) {
     if (!r.ok) { toast(r.data.error || 'Could not save.', 'error', 6000); return false; }
     toast(done, 'success'); reload(); return true;
   };
-  const connect = async () => { if (num.length !== 10) { toast('Enter your 10-digit mobile number.'); return; } if (await send('whatsapp-save', { phone: num }, 'WhatsApp connected.')) { setNum(''); setEditing(false); } };
+  const connect = async () => { if (!toPhone(num)) { toast('Enter your mobile number.'); return; } if (await send('whatsapp-save', { phone: num }, 'WhatsApp connected.')) { setNum(''); setEditing(false); } };
   const disconnect = async () => { if (await send('whatsapp-remove', {}, 'WhatsApp disconnected.')) setEditing(false); };
 
   return (
@@ -152,13 +152,13 @@ function WhatsAppCard({ info, reload }) {
       {(!mine || editing) && (
         <div className="wa-connect">
           <PhoneField id="wa_mine" value={num} onChange={setNum} onEnter={connect} label="Your WhatsApp number" />
-          <button className="btn-primary" disabled={busy || num.length !== 10} onClick={connect}>{busy ? 'Connecting…' : mine ? 'Save number' : 'Connect WhatsApp'}</button>
+          <button className="btn-primary" disabled={busy || !toPhone(num)} onClick={connect}>{busy ? 'Connecting…' : mine ? 'Save number' : 'Connect WhatsApp'}</button>
           {editing && <button className="btn-ghost" onClick={() => { setEditing(false); setNum(''); }}>Cancel</button>}
         </div>
       )}
       {mine && !editing && (
         <div className="cn-actions">
-          <button className="btn-ghost" onClick={() => { setEditing(true); setNum(tenDigits(mine)); }}>Change number</button>
+          <button className="btn-ghost" onClick={() => { setEditing(true); setNum(phoneInput(mine)); }}>Change number</button>
           <button className="btn-ghost" disabled={busy} onClick={disconnect}>Disconnect</button>
         </div>
       )}
@@ -197,14 +197,14 @@ export function WhatsAppTeam() {
       <div className="wa-team">
         {team.users.map(u => {
           const cur = team.phones[u.email] || '';
-          const v = drafts[u.email] !== undefined ? drafts[u.email] : tenDigits(cur);
-          const changed = v !== tenDigits(cur);
+          const v = drafts[u.email] !== undefined ? drafts[u.email] : phoneInput(cur);
+          const changed = v !== phoneInput(cur);
           const save = async () => { if (await send('whatsapp-save', { email: u.email, phone: v }, u.name + '’s WhatsApp saved.')) clear(u.email); };
           return (
             <div key={u.email} className="wa-team-row">
               <span className="wa-team-name">{u.name}<small>{cur ? 'Connected' : 'Not connected'}</small></span>
-              <PhoneField value={v} onChange={x => setDrafts(d => ({ ...d, [u.email]: x }))} label={'WhatsApp number of ' + u.name} onEnter={() => changed && v.length === 10 && save()} />
-              <button className="btn-secondary" disabled={busy || !changed || v.length !== 10} onClick={save}>Save</button>
+              <PhoneField value={v} onChange={x => setDrafts(d => ({ ...d, [u.email]: x }))} label={'WhatsApp number of ' + u.name} onEnter={() => changed && toPhone(v) && save()} />
+              <button className="btn-secondary" disabled={busy || !changed || !toPhone(v)} onClick={save}>Save</button>
               {cur && <button className="chev" title="Disconnect" aria-label={'Disconnect ' + u.name} disabled={busy} onClick={() => send('whatsapp-remove', { email: u.email }, u.name + '’s WhatsApp disconnected.')}><Icon name="trash" /></button>}
             </div>
           );

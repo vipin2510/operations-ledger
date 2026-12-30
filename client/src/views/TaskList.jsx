@@ -32,7 +32,7 @@ export function TaskList({ tasks }) {
   const dialog = useDialog();
   const deleteTask = useDeleteTask();
   const cal = useTaskCalendar();
-  const [showDone, setShowDone] = useState(false);
+  const [showDone, setShowDone] = useState(true);      // finished tasks stay visible at the bottom, struck through
   const [dragOver, setDragOver] = useState(null);
   const dragId = useRef(null);
 

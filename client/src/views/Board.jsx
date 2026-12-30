@@ -27,7 +27,7 @@ export function Board() {
   const c = can(me);
   const [project, setProject] = useState('all');   // all | general | <project id>
   const [owner, setOwner] = useState('all');       // all | me | <name>
-  const [dumpOpen, setDumpOpen] = useState(false);
+  const [dumpOpen, setDumpOpen] = useState(true);      // finished tasks stay visible below the board, struck through
   useEffect(() => { if (ownerFocus) { setOwner(ownerFocus); setProject('all'); setOwnerFocus(''); } }, [ownerFocus, setOwnerFocus]);
   const deleteTask = useDeleteTask();
   const { prefs, setPref } = usePrefs();            // saved per person on the server

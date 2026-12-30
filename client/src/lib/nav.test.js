@@ -95,7 +95,7 @@ describe('"Myself" for your own name', () => {
 });
 
 import { normalizeTask } from './model.js';
-import { tenDigits, toPhone, isForeign, showPhone } from '../components/PhoneField.jsx';
+import { typedPhone, phoneInput, toPhone, showPhone } from '../components/PhoneField.jsx';
 describe('visits and groups', () => {
   it('a meeting is a meet unless it is a visit; the group name is trimmed', () => {
     expect(normalizeMeeting({ title: 'A' }).kind).toBe('meet');
@@ -107,12 +107,12 @@ describe('visits and groups', () => {
     expect(normalizeTask({ title: 'x', mkind: 'bogus' }).mkind).toBeUndefined();
   });
 });
-describe('phone numbers: +91 is already there', () => {
-  it('you type 10 digits; pasted +91 / 91 / 0 forms are tidied', () => {
-    expect(tenDigits('98765 43210')).toBe('9876543210'); expect(tenDigits('+91 98765-43210')).toBe('9876543210');
-    expect(tenDigits('919876543210')).toBe('9876543210'); expect(tenDigits('09876543210')).toBe('9876543210'); expect(tenDigits('98765432101234')).toBe('9876543210');
-    expect(toPhone('9876543210')).toBe('+919876543210'); expect(toPhone('')).toBe(''); expect(toPhone('98765')).toBeNull();
+describe('phone numbers: typed as they are, no forced country code', () => {
+  it('tidies what is typed, takes 10 digits as Indian and keeps foreign numbers as they are', () => {
+    expect(typedPhone('98765 43210')).toBe('9876543210'); expect(typedPhone('+971 50-123 4567')).toBe('+971501234567'); expect(typedPhone('(098) 76')).toBe('09876');
+    expect(toPhone('98765 43210')).toBe('+919876543210'); expect(toPhone('+91 98765-43210')).toBe('+919876543210'); expect(toPhone('09876543210')).toBe('+919876543210');
+    expect(toPhone('+14155550123')).toBe('+14155550123'); expect(toPhone('')).toBe(''); expect(toPhone('98765')).toBeNull();
+    expect(phoneInput('+919876543210')).toBe('9876543210'); expect(phoneInput('+14155550123')).toBe('+14155550123'); expect(phoneInput('')).toBe('');
     expect(showPhone('+919876543210')).toBe('+91 98765 43210');
-    expect(isForeign('+14155550123')).toBe(true); expect(isForeign('+919876543210')).toBe(false); expect(isForeign('9876543210')).toBe(false); expect(isForeign('')).toBe(false);
   });
 });

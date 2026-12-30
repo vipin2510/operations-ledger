@@ -40,7 +40,7 @@ export default async function handler(req, res) {
         const target = String((req.body && req.body.email) || me).trim().toLowerCase();
         if (target !== me.toLowerCase() && !req.user.perms.users) return res.status(403).json({ error: 'Only an admin or the CEO can set someone else’s WhatsApp number.' });
         const phone = action === 'whatsapp-save' ? cleanPhone(req.body && req.body.phone) : '';
-        if (action === 'whatsapp-save' && !phone) return res.status(400).json({ error: 'Enter a valid mobile number — 10 digits (the +91 is added for you).' });
+        if (action === 'whatsapp-save' && !phone) return res.status(400).json({ error: 'Enter a valid phone number (10 digits, or with the country code).' });
         const a = await loadAccess();
         const u = (a.users || []).find(x => x.email.toLowerCase() === target);
         if (!u) return res.status(404).json({ error: target === me.toLowerCase() ? 'You are not on the team list yet — ask an admin to add you.' : 'That person is not on the team list.' });

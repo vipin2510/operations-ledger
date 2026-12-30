@@ -85,13 +85,11 @@ function Card({ m, edit }) {
           ))}
         </div>
       )}
-      {!m.group && edit && <div style={{ marginTop: 12 }}>
-        <button className="btn-secondary" style={{ fontSize: 12, padding: '5px 12px' }} title={'Start a chain: the next ' + W.one + ' is added together with this one'}
-          onClick={() => openModal('meeting', { kind: visit ? 'visit' : 'meet', group: m.title, chainFrom: m.id })}><Icon name="plus" /> Next {W.one} in this chain</button>
-      </div>}
-      {!m.group && c.createTask && <div style={{ marginTop: 12 }}>
-        <button className="btn-ghost" style={{ fontSize: 11, padding: '4px 10px' }}
-          onClick={() => openModal('task', { follow: { assignees: m.attendees || [], meetingId: m.id } })}><Icon name="plus" /> Follow-up task</button>
+      {!m.group && (edit || c.createTask) && <div className="mg-actions">
+        {edit && <button className="btn-secondary" title={'Start a chain: the next ' + W.one + ' is added together with this one'}
+          onClick={() => openModal('meeting', { kind: visit ? 'visit' : 'meet', group: m.title, chainFrom: m.id })}><Icon name="plus" /> Next {W.one} in this chain</button>}
+        {c.createTask && <button className="btn-secondary"
+          onClick={() => openModal('task', { follow: { assignees: m.attendees || [], meetingId: m.id } })}><Icon name="plus" /> Follow-up task</button>}
       </div>}
     </div>
   );
