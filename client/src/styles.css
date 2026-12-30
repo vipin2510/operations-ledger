@@ -2860,3 +2860,10 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .toast-act { margin-left: 12px; border: 0; background: rgba(255,255,255,.18); color: #fff; font: inherit; font-weight: 700; padding: 3px 12px; border-radius: 999px; cursor: pointer; text-decoration: underline; }
 .toast-act:hover { background: rgba(255,255,255,.32); }
 .tr-left { font-size: 13.5px; color: var(--ink-3); } .tr-left b { color: var(--ink); font-size: 16px; }
+
+/* The right panels (project info, tender PDF) are floating rounded cards, like the sidebar on the left */
+.pd { top: 14px; right: 14px; bottom: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 24px; overflow: hidden;
+  box-shadow: 0 10px 30px -14px rgba(28,25,23,0.22), 0 1px 3px rgba(28,25,23,0.05); }
+.pd-head { padding-top: 18px; }
+@media (min-width: 901px) { body.pd-open .content { margin-right: calc(min(520px, 100vw) + 20px); } body.pd-open:has(.pdf-pane) .content { margin-right: calc(min(640px, 100vw) + 20px); } body.pd-open .fab-menu { right: calc(min(520px, 100vw) + 28px); } }
+@media (max-width: 900px) { .pd { top: 8px; right: 8px; bottom: 8px; left: 8px; width: auto; border-radius: 20px; } }
