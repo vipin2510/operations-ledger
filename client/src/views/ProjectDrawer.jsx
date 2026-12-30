@@ -21,6 +21,7 @@ function ProjectTasks({ project: p, canEdit }) {
   const [title, setTitle] = useState('');
   const [who, setWho] = useState('');
   const [due, setDue] = useState('');
+  const [open, setOpen] = useState(false);      // the fields appear only after tapping "Add a task"
   const list = projectTasks(doc, p.id);
   const done = (doc.tasks || []).filter(t => t.projectId === p.id && t.status === 'done').length;
   const finish = id => commit(d => { const t = d.tasks.find(x => x.id === id); if (t) markDone(t, me); });
@@ -31,7 +32,7 @@ function ProjectTasks({ project: p, canEdit }) {
       if (t) d.tasks.push(t);
       const q = d.projects.find(x => x.id === p.id); if (q) q.updatedAt = today();
     });
-    setTitle(''); setWho(''); setDue('');
+    setTitle(''); setWho(''); setDue(''); setOpen(false);
     toast('Task added.', 'success');
   };
   return (
@@ -51,13 +52,14 @@ function ProjectTasks({ project: p, canEdit }) {
           );
         }) : <div style={{ fontSize: 12, color: 'var(--ink-4)', padding: '4px 0' }}>No open tasks for this project.</div>}
       </div>
-      {canEdit && (
+      {canEdit && !open && <button className="btn-secondary pd-addtask" onClick={() => setOpen(true)}><Icon name="plus" /> Add a task</button>}
+      {canEdit && open && (
         <div className="step-add-row">
-          <input className="field-input" placeholder="Add a task — e.g. Get printing quote" maxLength={240} value={title}
-            onChange={e => setTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} />
+          <input className="field-input" autoFocus placeholder="What needs doing? e.g. Get printing quote" maxLength={240} value={title}
+            onChange={e => setTitle(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { e.preventDefault(); e.nativeEvent.stopImmediatePropagation(); setOpen(false); } }} />
           <input className="field-input" list="teamList" placeholder="Assign to" maxLength={120} value={who} onChange={e => setWho(e.target.value)} />
           <input className="field-input mono" type="date" value={due} onChange={e => setDue(e.target.value)} />
-          <button className="btn-secondary" onClick={add}><Icon name="plus" /> Add task</button>
+          <div className="pd-addbtns"><button className="btn-primary" onClick={add}><Icon name="plus" /> Add task</button><button className="btn-ghost" onClick={() => { setOpen(false); setTitle(''); setWho(''); setDue(''); }}>Cancel</button></div>
         </div>
       )}
     </>

@@ -2874,3 +2874,6 @@ main.view-board .kb-cards:has(> .kb-card) { flex: 0 1 auto; }
 .ss-badge .ss-ic { width: 20px; height: 20px; } .ss-badge .ss-ic svg { width: 11px; height: 11px; }
 .ss-badge em { font-size: 9px; letter-spacing: .1em; } .ss-badge b { font-size: 12.5px; } .ss-badge b small { font-size: 10px; }
 @media (max-width: 860px) { .ss-badge { flex: 0 0 auto !important; min-height: 0 !important; } }
+
+.pd-addtask { margin-top: 8px; }
+.pd-body .step-add-row > .pd-addbtns { grid-column: 1 / -1; display: flex; gap: 8px; }
