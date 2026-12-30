@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from './Icon.jsx';
+import { CATEGORY_LABEL } from '../../../shared/tender.js';
 
 // GeM tenders only: upload the tender document and the AI reads out what it asks — who can bid (turnover, experience, company age,
 // certificates), what is to be supplied, the papers to attach, the dates and the fees. Each condition is a badge; click one for its detail.
@@ -95,10 +96,19 @@ function BriefView({ tender }) {
   if (!b) return null;
   const copy = async () => { try { await navigator.clipboard.writeText(briefText(tender)); toast('Brief copied.', 'success'); } catch { toast('Could not copy — select the text instead.', 'error'); } };
   const el = b.eligibility || {};
+  const mustHave = b.mustHave || [], benchmarks = b.benchmarks || [], otherTerms = b.otherTerms || [];
   return (
     <div className="tn-brief">
       <div className="tn-brief-h"><b>Bid brief</b><button type="button" className="btn-ghost" onClick={copy}>Copy as text</button></div>
       {b.overview && <p className="tn-overview">{b.overview}</p>}
+      {(mustHave.length > 0 || benchmarks.length > 0 || otherTerms.length > 0) && (
+        <div className="tn-sec"><div className="tn-sec-h">At a glance</div>
+          <table className="tn-tbl"><tbody>
+            {mustHave.length > 0 && <tr><th>Must-haves</th><td>{mustHave.join(' · ')}</td></tr>}
+            {benchmarks.length > 0 && <tr><th>Benchmarks</th><td>{benchmarks.map(x => x.label + ': ' + x.value).join(' · ')}</td></tr>}
+            {otherTerms.length > 0 && <tr><th>Other terms</th><td>{otherTerms.join(' · ')}</td></tr>}
+          </tbody></table></div>
+      )}
       {b.keyFacts.length > 0 && <table className="tn-tbl"><tbody>{b.keyFacts.map((d, i) => <tr key={i}><th>{d.label}</th><td>{d.value}</td></tr>)}</tbody></table>}
       {ELIG.map(([k, label]) => (el[k] || []).length > 0 && (
         <div key={k} className="tn-sec"><div className="tn-sec-h">Eligibility — {label}</div>
@@ -124,6 +134,7 @@ export function TenderView({ tender, actions = null }) {
         <div>
           <div className="tn-title">{tender.title || 'Tender'}</div>
           <div className="tn-meta">{[tender.bidNo, tender.department].filter(Boolean).join(' · ')}{tender.closing ? ' · closes ' + tender.closing : ''}</div>
+          {(tender.category || tender.state || tender.sector || tender.country) && <div className="tn-meta">{[CATEGORY_LABEL[tender.category], tender.sector, tender.state, tender.country].filter(Boolean).join(' · ')}</div>}
           <div className="tn-meta">{tender.fileName}{tender.at ? ' · read ' + tender.at.slice(0, 10) : ''}{tender.by ? ' by ' + tender.by : ''}</div>
         </div>
         {actions}

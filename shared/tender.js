@@ -10,6 +10,8 @@ const s = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice
 const rows = (v, n) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object').slice(0, n) : []);
 const day = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 
+export const TENDER_CATEGORIES = ['ai', 'non_ai', 'work_order'];
+export const CATEGORY_LABEL = { ai: 'AI', non_ai: 'Non-AI', work_order: 'Work order' };
 export function cleanTender(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const criteria = rows(raw.criteria, 40).map(c => ({
@@ -40,12 +42,20 @@ export function cleanTender(raw) {
     marks: rows(br.marks, 20).map(d => ({ parameter: s(d.parameter, 120), marks: s(d.marks, 40), note: s(d.note, 400) })).filter(d => d.parameter),
     conflicts: rows(br.conflicts, 20).map(d => ({ topic: s(d.topic, 120), detail: s(d.detail, 600) })).filter(d => d.topic && d.detail),
     missing: list(br.missing, 15, 300), nextSteps: list(br.nextSteps, 12, 300),
+    // The crisp sheet view: what a bidder must have, the numbers to beat (turnover, years, marks cut-off …), and the remaining terms.
+    mustHave: list(br.mustHave, 25, 200),
+    benchmarks: rows(br.benchmarks, 20).map(d => ({ label: s(d.label, 80), value: s(d.value, 200) })).filter(d => d.label && d.value),
+    otherTerms: list(br.otherTerms, 20, 300),
   };
-  const hasBrief = !!(brief.overview || brief.keyFacts.length || brief.eligibility.vendor.length || brief.eligibility.oem.length || brief.eligibility.either.length || brief.marks.length || brief.conflicts.length || brief.missing.length || brief.nextSteps.length);
+  const hasBrief = !!(brief.overview || brief.mustHave.length || brief.benchmarks.length || brief.otherTerms.length || brief.keyFacts.length || brief.eligibility.vendor.length || brief.eligibility.oem.length || brief.eligibility.either.length || brief.marks.length || brief.conflicts.length || brief.missing.length || brief.nextSteps.length);
   const t = {
     fileName: s(raw.fileName, 200), at: s(raw.at, 40), by: s(raw.by, 120),
     title: s(raw.title, 300), bidNo: s(raw.bidNo, 80), department: s(raw.department, 200),
     summary: s(raw.summary, 800), closing: day(raw.closing),
+    // How the tender is sorted: AI / non-AI / work order, where it is, and which kind of department (forest, railway, health …).
+    category: TENDER_CATEGORIES.includes(raw.category) ? raw.category : '', country: s(raw.country, 80), state: s(raw.state, 80), sector: s(raw.sector, 80),
+    pdfUrl: /^https:\/\//i.test(String(raw.pdfUrl || '')) ? s(raw.pdfUrl, 600) : '',
+    links: rows(raw.links, 20).map(l => ({ label: s(l.label, 120), url: /^https:\/\//i.test(String(l.url || '')) ? s(l.url, 600) : '' })).filter(l => l.url),
     estimatedValue: Math.max(0, Math.round(Number(String(raw.estimatedValue == null ? '' : raw.estimatedValue).replace(/[^\d.]/g, '')) || 0)),
     criteria, items, documents, dates, fees, info, scope, brief: hasBrief ? brief : null,
   };

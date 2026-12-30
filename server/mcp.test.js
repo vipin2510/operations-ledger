@@ -114,39 +114,71 @@ describe('the /mcp endpoint', () => {
     r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/list' }); expect(r.body.result.tools.map(x => x.name)).toEqual(['add_tender_project', 'add_tender_from_links', 'list_projects', 'add_task']);
     r = await call(tok, { jsonrpc: '2.0', id: 3, method: 'nope' }); expect(r.body.error.code).toBe(-32601);
   });
-  it('adds a tender as a GeM project with its brief and a submit-the-bid task, once per bid number', async () => {
+  const inbox = () => (mem.get('tender_inbox') || { items: [] }).items;
+  const review = async (method, body, email = ME) => { const { default: route } = await import('./routes/tenderInbox.js'); const { signSession } = await import('./session.js'); const r = res(); await route(req({ method, body, headers: { host: 'app.test', authorization: 'Bearer ' + signSession(email) } }), r); return r; };
+  it('sends a tender to the review sheet — nothing becomes a project until it is kept', async () => {
     const { t } = await connect(); const tok = t.body.access_token;
     const args = { name: 'Smart Class Korba', bidNo: 'GEM/2026/B/8405830', department: 'Tribal Welfare Korba', closing: '2099-01-11', estimatedValue: 11370000, overview: 'Panels for 30 hostels.',
+      category: 'non_ai', country: 'India', state: 'Chhattisgarh', sector: 'Tribal welfare', pdfUrl: 'https://bidplus.gem.gov.in/a.pdf', mustHave: ['ISO 9001', 'MAF'], benchmarks: [{ label: 'Turnover', value: '₹56.85 L' }], otherTerms: ['Payment in 45 days'],
       keyFacts: [{ label: 'EMD', value: '₹1,13,700' }], eligibility: { vendor: [{ criterion: 'Turnover', requirement: '₹56.85 lakh' }], oem: [{ criterion: 'Turnover', requirement: '₹4.55 crore' }], either: [{ criterion: '15 years registered', requirement: 'OEM/Bidder' }] },
       criteria: [{ kind: 'turnover', short: 'Turnover ₹56.85 L+', text: 'x' }], conflicts: [{ topic: 'Security deposit', detail: 'No vs 3%' }], deliverables: ['75-inch panels'] };
     let r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_tender_project', arguments: args } });
-    expect(r.body.result.isError).toBeUndefined(); expect(r.body.result.content[0].text).toContain('Added the project');
-    let doc = mem.get('main');
-    expect(doc.projects).toHaveLength(1);
-    const p = doc.projects[0];
-    expect(p).toMatchObject({ pipeline: 'gem', name: 'Smart Class Korba', client: 'Tribal Welfare Korba', value: 11370000, assignee: 'Shubham Goyal' });
-    expect(p.tender.bidNo).toBe('GEM/2026/B/8405830'); expect(p.tender.brief.eligibility.either[0].criterion).toBe('15 years registered'); expect(p.tender.criteria[0].short).toBe('Turnover ₹56.85 L+');
-    expect(p.tender.scope[0].deliverables).toEqual(['75-inch panels']);
-    expect(doc.tasks).toHaveLength(1); expect(doc.tasks[0]).toMatchObject({ projectId: p.id, due: '2099-01-09', pipeline: 'gem' }); expect(doc.tasks[0].title).toContain('Submit the bid');
+    expect(r.body.result.isError).toBeUndefined(); expect(r.body.result.content[0].text).toContain('review sheet');
+    expect(mem.get('main').projects).toHaveLength(0); expect(mem.get('main').tasks).toHaveLength(0);
+    expect(inbox()).toHaveLength(1);
+    expect(inbox()[0]).toMatchObject({ status: 'pending', name: 'Smart Class Korba', by: ME });
+    expect(inbox()[0].tender).toMatchObject({ bidNo: 'GEM/2026/B/8405830', category: 'non_ai', state: 'Chhattisgarh', country: 'India', sector: 'Tribal welfare', pdfUrl: 'https://bidplus.gem.gov.in/a.pdf' });
+    expect(inbox()[0].tender.brief).toMatchObject({ mustHave: ['ISO 9001', 'MAF'], otherTerms: ['Payment in 45 days'] }); expect(inbox()[0].tender.brief.benchmarks[0].label).toBe('Turnover');
+    // the same bid sent again replaces the waiting row instead of doubling it
     r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'add_tender_project', arguments: { ...args, overview: 'Updated overview.' } } });
-    expect(r.body.result.content[0].text).toContain('already existed');
-    doc = mem.get('main'); expect(doc.projects).toHaveLength(1); expect(doc.projects[0].tender.brief.overview).toBe('Updated overview.'); expect(doc.tasks).toHaveLength(1);
+    expect(r.body.result.content[0].text).toContain('Updated the waiting entry'); expect(inbox()).toHaveLength(1); expect(inbox()[0].tender.brief.overview).toBe('Updated overview.');
+    // keep → the project and its submit-the-bid task appear
+    let l = await review('GET'); expect(l.body.items[0]).toMatchObject({ status: 'pending', exists: false });
+    r = await review('POST', { action: 'keep', id: inbox()[0].id }); expect(r.code).toBe(200);
+    const doc = mem.get('main'); const p = doc.projects[0];
+    expect(p).toMatchObject({ pipeline: 'gem', name: 'Smart Class Korba', client: 'Tribal Welfare Korba', value: 11370000, assignee: 'Shubham Goyal' });
+    expect(doc.tasks).toHaveLength(1); expect(doc.tasks[0]).toMatchObject({ projectId: p.id, due: '2099-01-09', pipeline: 'gem' });
+    expect(inbox()[0]).toMatchObject({ status: 'kept', projectId: p.id, created: true });
+    // undo the keep → back to waiting, the project and the task are gone again
+    r = await review('POST', { action: 'undo', id: inbox()[0].id }); expect(r.code).toBe(200);
+    expect(mem.get('main').projects).toHaveLength(0); expect(mem.get('main').tasks).toHaveLength(0); expect(inbox()[0].status).toBe('pending');
   });
-  it('reads a tender from PDF addresses on the server and stores it like any other', async () => {
+  it('discard and undo, keep all, and a second keep of the same bid only updates the project', async () => {
+    const { t } = await connect(); const tok = t.body.access_token;
+    const send = (n, bid) => call(tok, { jsonrpc: '2.0', id: n, method: 'tools/call', params: { name: 'add_tender_project', arguments: { name: 'T' + n, bidNo: bid, closing: '2099-03-10', overview: 'x' } } });
+    await send(1, 'GEM/2099/B/1'); await send(2, 'GEM/2099/B/2'); expect(inbox()).toHaveLength(2);
+    let r = await review('POST', { action: 'discard', id: inbox()[0].id }); expect(r.code).toBe(200); expect(inbox()[0].status).toBe('discarded');
+    r = await review('POST', { action: 'undo', id: inbox()[0].id }); expect(inbox()[0].status).toBe('pending');
+    r = await review('POST', { action: 'discard', id: inbox()[0].id });
+    r = await review('POST', { action: 'keepAll' }); expect(r.body.kept).toBe(1); expect(mem.get('main').projects).toHaveLength(1);
+    expect(inbox().map(i => i.status)).toEqual(['discarded', 'kept']);
+    await send(3, 'GEM/2099/B/2'); expect(inbox().filter(i => i.status === 'pending')).toHaveLength(1);
+    const l = await review('GET'); expect(l.body.items.find(i => i.status === 'pending').exists).toBe(true);
+    r = await review('POST', { action: 'keep', id: inbox().find(i => i.status === 'pending').id }); expect(mem.get('main').projects).toHaveLength(1);
+    r = await review('POST', { action: 'undo', id: inbox().find(i => i.created === false && i.status === 'kept').id }); expect(r.code).toBe(409);
+  });
+  it('the review sheet is for people who can create projects only', async () => {
+    const r = await review('GET', undefined, 'intern@x.com'); expect(r.code).toBe(403);
+  });
+  it('reads a tender from PDF addresses on the server and puts it on the review sheet', async () => {
     const { t } = await connect(); const tok = t.body.access_token;
     let seen = null;
     FROM_LINKS = async urls => { seen = urls; return { ok: true, tender: { title: 'Smart Class Korba', bidNo: 'GEM/2026/B/9', department: 'Tribal Welfare', closing: '2099-03-10', estimatedValue: 5000000, summary: 'x', brief: { overview: 'Panels.', eligibility: { vendor: [{ criterion: 'GST', requirement: 'x' }], oem: [], either: [] }, conflicts: [{ topic: 'Payment', detail: 'd' }] }, scope: [{ kind: 'scope', ok: true, title: 'Scope' }] } }; };
     let r = await call(tok, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_tender_from_links', arguments: { urls: ['https://bidplus.gem.gov.in/a.pdf'], bidNo: 'GEM/2026/B/8405830', closing: '2099-04-20' } } });
     expect(r.body.result.isError).toBeUndefined(); expect(seen).toEqual(['https://bidplus.gem.gov.in/a.pdf']);
-    expect(r.body.result.content[0].text).toContain('Added the project'); expect(r.body.result.content[0].text).toContain('vendor 1');
-    const doc = mem.get('main'); expect(doc.projects[0]).toMatchObject({ name: 'Smart Class Korba', pipeline: 'gem', value: 5000000 }); expect(doc.projects[0].tender).toMatchObject({ bidNo: 'GEM/2026/B/8405830', closing: '2099-04-20' }); expect(doc.tasks[0].due).toBe('2099-04-18');
+    expect(r.body.result.content[0].text).toContain('review sheet'); expect(r.body.result.content[0].text).toContain('vendor 1');
+    expect(mem.get('main').projects).toHaveLength(0);
+    expect(inbox()[0].tender).toMatchObject({ bidNo: 'GEM/2026/B/8405830', closing: '2099-04-20' });
+    await review('POST', { action: 'keep', id: inbox()[0].id });
+    expect(mem.get('main').projects[0]).toMatchObject({ name: 'Smart Class Korba', pipeline: 'gem', value: 5000000 }); expect(mem.get('main').tasks[0].due).toBe('2099-04-18');
     FROM_LINKS = async () => ({ ok: false, error: 'Only https addresses on gem.gov.in can be read (not https://evil.com/a.pdf).' });
     r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'add_tender_from_links', arguments: { urls: ['https://evil.com/a.pdf'] } } });
-    expect(r.body.result.isError).toBe(true); expect(r.body.result.content[0].text).toContain('gem.gov.in'); expect(mem.get('main').projects).toHaveLength(1);
+    expect(r.body.result.isError).toBe(true); expect(r.body.result.content[0].text).toContain('gem.gov.in'); expect(inbox()).toHaveLength(1);
   });
   it('lists projects and adds a task kept 2 days before the bid closes', async () => {
     const { t } = await connect(); const tok = t.body.access_token;
     await call(tok, { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'add_tender_project', arguments: { name: 'Smart Class Korba', bidNo: 'GEM/2099/B/1', closing: '2099-06-10', overview: 'x' } } });
+    await review('POST', { action: 'keepAll' });
     let r = await call(tok, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_projects', arguments: { query: 'korba' } } });
     expect(r.body.result.content[0].text).toContain('GEM/2099/B/1'); expect(r.body.result.content[0].text).toContain('"openTasks": 1');
     r = await call(tok, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'add_task', arguments: { title: 'Collect GST copies', project: 'korba', due: '2099-06-30' } } });

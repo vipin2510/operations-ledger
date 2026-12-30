@@ -19,6 +19,7 @@ import { ProjectModal } from './views/ProjectModal.jsx';
 import { SectionModal } from './views/SectionModal.jsx';
 import { TaskModal } from './views/TaskModal.jsx';
 import { MeetingModal, MeetingProcessModal } from './views/MeetingModals.jsx';
+import { TenderReview } from './views/TenderReview.jsx';
 import { PersonModal } from './views/PersonModal.jsx';
 import { NotesModal } from './views/NotesModal.jsx';
 import { VoiceModal } from './views/VoiceModal.jsx';
@@ -75,6 +76,7 @@ function Shell() {
       {modal?.type === 'section' && <SectionModal {...modal} />}
       {modal?.type === 'task' && <TaskModal {...modal} />}
       {modal?.type === 'meeting' && <MeetingModal {...modal} />}
+      {modal?.type === 'tenderReview' && <TenderReview />}
       {modal?.type === 'process' && <MeetingProcessModal {...modal} />}
       {modal?.type === 'person' && <PersonModal {...modal} />}
       {modal?.type === 'approval' && <ApprovalModal {...modal} />}

@@ -1,9 +1,28 @@
+import { useEffect, useState } from 'react';
 import { useLedger } from '../context/LedgerContext.jsx';
+import { api } from '../lib/api.js';
 import { useUI } from '../context/UIContext.jsx';
 import { IconDot } from '../components/Icon.jsx';
 import { formatINR } from '../lib/format.js';
 import { today } from '../lib/format.js';
 import { can } from '../lib/perms.js';
+
+// GeM Tenders: the button to the review sheet of tenders sent from Claude, with how many wait.
+function ReviewButton() {
+  const { me } = useLedger();
+  const { openModal } = useUI();
+  const [n, setN] = useState(null);       // null = not allowed / unknown
+  const may = !!(me && me.perms && me.perms.projects && me.perms.projects.create);
+  useEffect(() => {
+    if (!may) return undefined;
+    let alive = true;
+    const load = (first) => { if (first === true || document.visibilityState !== 'hidden') api('/api/tender-inbox').then(r => { if (alive && r.ok) setN((r.data.items || []).filter(i => i.status === 'pending').length); }); };
+    load(true); const id = setInterval(load, 60000);
+    return () => { alive = false; clearInterval(id); };
+  }, [may]);
+  if (!may || n === null) return null;
+  return <button className={'btn-secondary tr-open' + (n ? ' has' : '')} onClick={() => openModal('tenderReview')} title="Tenders sent from Claude wait here to be kept or discarded">Review from Claude{n ? <span className="tr-count">{n}</span> : null}</button>;
+}
 
 export function StatsStrip({ pipelineKey }) {
   const { doc, me } = useLedger();
@@ -26,6 +45,7 @@ export function StatsStrip({ pipelineKey }) {
       <div className="container">
         <div className="section-bar">
           <div className="section-bar-name">{isAll ? 'All projects' : doc.pipelines[pipelineKey].label}</div>
+          {pipelineKey === 'gem' && <ReviewButton />}
           {!isAll && c.pipelines && <button className="btn-ghost" onClick={() => openModal('section', { editKey: pipelineKey })} title="Rename, edit stages, or delete this section">
             <IconDot name="gear" size={13} /> Edit section
           </button>}

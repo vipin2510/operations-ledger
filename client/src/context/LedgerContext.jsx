@@ -376,7 +376,7 @@ export function LedgerProvider({ children, initialMe = null }) {   // initialMe:
   }, [commit, toast, view, me, roster]);
 
   const value = useMemo(() => ({
-    doc, commit, view, setView, expandedId, setExpandedId, ownerFocus, setOwnerFocus, sync, blockers, me, team, above, refreshTeam,
+    doc, commit, view, setView, expandedId, setExpandedId, ownerFocus, setOwnerFocus, reloadDoc: cloudLoad, sync, blockers, me, team, above, refreshTeam,
     whatsappTo, phoneOf, notifyTask, calendarAdd, openProject, applyVoiceAction,
   }), [doc, commit, view, expandedId, ownerFocus, sync, me, team, above, refreshTeam, whatsappTo, phoneOf, roster, notifyTask, calendarAdd, openProject, applyVoiceAction]);
 

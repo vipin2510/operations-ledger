@@ -25,6 +25,7 @@ import approvalDocs from './routes/approvalDocs.js';
 import authConfig from './routes/auth-config.js';
 import mcp from './routes/mcp.js';
 import claudeAccess from './routes/claudeAccess.js';
+import tenderInbox from './routes/tenderInbox.js';
 import { mcpEnabled, resourceMetadata, serverMetadata, register, authorizePage, confirm, token } from './mcp/oauth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,6 +65,7 @@ app.all('/api/notify', wrap(notify));
 app.all('/api/tender', wrap(tender));
 app.all('/api/approval-docs', wrap(approvalDocs));
 app.all('/api/claude-access', wrap(claudeAccess));
+app.all('/api/tender-inbox', wrap(tenderInbox));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 
 // Claude connector (MCP) — only accounts an admin has allowed (Connectors page) can ever sign in.

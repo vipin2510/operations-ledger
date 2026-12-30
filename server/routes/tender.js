@@ -97,6 +97,13 @@ export const BRIEF_TOOL = {
   input_schema: {
     type: 'object',
     properties: {
+      category: { type: 'string', enum: ['ai', 'non_ai', 'work_order'], description: 'ai = the bid is for AI / machine-learning / analytics / computer-vision / chatbot / data-science software or services; work_order = a works or service contract executed on site (civil work, installation, maintenance, manpower, repair); non_ai = everything else (supply of goods, hardware, furniture, ordinary IT)' },
+      country: { type: 'string', description: 'Country of the buyer, normally India' },
+      state: { type: 'string', description: 'State or union territory of the buyer / delivery location, e.g. Chhattisgarh' },
+      sector: { type: 'string', description: 'The kind of department in one or two words: Forest, Railway, Health, Education, Tribal welfare, Police, Municipal, Power, Defence, Water, Agriculture …' },
+      mustHave: { type: 'array', items: { type: 'string' }, description: 'The short must-have list a bidder cannot skip, each in a few words: registrations, certificates (ISO 9001), authorisation (OEM / MAF), affidavits, EMD, local-content / MSE rules' },
+      benchmarks: { type: 'array', description: 'The numbers to meet or beat, as label and value: minimum turnover, years of experience, similar orders needed, registration age, marks cut-off, minimum product specs (panel size, warranty years), delivery days', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] } },
+      otherTerms: { type: 'array', items: { type: 'string' }, description: 'The remaining terms in one short line each: payment terms, penalties / liquidated damages, security deposit or performance guarantee, warranty, delivery schedule, pre-bid meeting, buyer-specific conditions' },
       overview: { type: 'string', description: 'What the bid is in two plain sentences: what is to be supplied or done, where, how many sites, for whom, and any training or warranty' },
       keyFacts: { type: 'array', description: 'Buyer, last date and time, any corrigendum, estimated value (with value per site if sites are known), EMD (the exact EMD amount from the EMD detail — it is NOT the estimated value) and who is exempt, delivery period and warranty, selection method (QCBS weights, minimum technical marks), security deposit', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] } },
       eligibility: { type: 'object', description: 'Every eligibility condition, once, under who must satisfy it', properties: {
@@ -114,6 +121,7 @@ export const BRIEF_TOOL = {
 export const BRIEF_SYSTEM = `You prepare the one-page brief of an Indian government GeM tender for a small company deciding whether to bid.
 You are given what was read from the GeM bid page and from each linked document (scope of work, tender document, specifications, buyer's terms), as JSON.
 Use only that material; copy numbers, dates, percentages and rupee amounts exactly. Never join two figures: the EMD amount is the one given under the fees / EMD detail, and the estimated value is a different, larger figure.
+Classify the tender (category, country, state, sector) from the buyer, the items and the work, and fill mustHave, benchmarks and otherTerms as short crisp lines for a one-row comparison sheet.
 Include every eligibility condition any source gives — do not shorten the list — and the full marking scheme. Put each eligibility condition once under vendor (the bidder), oem (the manufacturer) or either (the document says "bidder or OEM" / "OEM/bidder" without saying which).
 Be especially careful to list in conflicts every disagreement between sources (security deposit, payment terms, years of experience, registration age, who must comply) and, in missing, what the documents do not say (quantities, sub-contracting). Keep every line short and plain. Call record_brief.`;
 
@@ -136,8 +144,8 @@ async function readAttachments(pdfBuffer, fetchImpl, onStep = () => {}, extraUrl
       same.add(h);
       if (got.text) {      // a web page of terms (the bid's own SLA page): read as text
         try {
-          const r = await callLLM(ATTACH_SYSTEM, 'Here is the text of the bid\'s terms page. Extract what the bidder must do and deliver, the payment terms, and any penalties.\n\n' + got.text, ATTACH_TOOL);
-          out[i] = { ...r, url, ok: true, kind: r.kind || 'atc', title: r.title || 'Bid terms page (GeM)' };
+          const r = await callLLM(ATTACH_SYSTEM, 'Here is the text of a page linked from the bid (its terms page, or the product catalogue with the minimum specifications). Extract what the bidder must do and deliver, the payment terms, any penalties, and the minimum specifications / benchmarks.\n\n' + got.text, ATTACH_TOOL);
+          out[i] = { ...r, url, ok: true, kind: r.kind || 'atc', title: r.title || (/showCatalogue/i.test(url) ? 'Product catalogue — minimum specifications' : 'Bid terms page (GeM)') };
         } catch (e) { out[i] = { url, ok: false, error: 'the AI could not read it: ' + String(e.message || e).slice(0, 80), title: 'Bid terms page' }; }
         continue;
       }
@@ -200,7 +208,9 @@ export async function runJob(job, { mime, data, name, who, extraUrls = [] }) {
       const input = JSON.stringify({ bidPage: { title: out.title, bidNo: out.bidNo, department: out.department, summary: out.summary, closing, estimatedValue, criteria: out.criteria, items: out.items, documents: out.documents, dates: out.dates, fees: out.fees, info }, linkedDocuments: okDocs.map(slim) }).slice(0, 90000);
       brief = await callLLM(BRIEF_SYSTEM, 'Here is what was read from the tender. Write the brief.\n' + input, BRIEF_TOOL);
     } catch { brief = null; }
-    const t = cleanTender({ ...out, brief, estimatedValue, closing, info, title: out.title || (okDocs[0] && okDocs[0].title) || '', summary: out.summary || (okDocs[0] && okDocs[0].summary) || '', scope, fileName: name.slice(0, 200), at: new Date().toISOString(), by: who });
+    const t = cleanTender({ ...out, brief, estimatedValue, closing, info, title: out.title || (okDocs[0] && okDocs[0].title) || '', summary: out.summary || (okDocs[0] && okDocs[0].summary) || '', scope, fileName: name.slice(0, 200), at: new Date().toISOString(), by: who,
+      category: (brief && brief.category) || out.category, country: (brief && brief.country) || out.country, state: (brief && brief.state) || out.state, sector: (brief && brief.sector) || out.sector,
+      pdfUrl: extraUrls[0] || '', links: extraUrls.slice(0, 12).map((u, i) => ({ label: i === 0 ? 'Bid document' : 'Linked document ' + i, url: u })) });
     if (!t) { job.status = 'error'; job.code = 422; job.error = 'I could not find any tender conditions in that file. Is it the tender / bid document?'; return; }
     job.tender = t; job.status = 'done'; set('Done', 100);
   } catch (e) {

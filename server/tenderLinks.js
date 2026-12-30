@@ -11,7 +11,7 @@ export const allowedUrl = u => {
 };
 
 const unescapePdf = s => s.replace(/\\([()\\])/g, '$1').replace(/\\\r?\n/g, '');
-// The web addresses sitting in link annotations, in page order, without repeats. The standard GeM general terms (GTC) are skipped; the bid's own terms page (bidsla) is read as text.
+// The web addresses sitting in link annotations, in page order, without repeats. The standard GeM general terms (GTC) are skipped; the bid's own terms page (bidsla) and the product catalogue page (showCatalogue, the minimum specifications) are read as text.
 export function extractGemLinks(buf) {
   const text = Buffer.isBuffer(buf) ? buf.toString('latin1') : String(buf || '');
   const seen = new Set(); const out = [];
@@ -20,7 +20,7 @@ export function extractGemLinks(buf) {
     const x = allowedUrl(url);
     if (!x || seen.has(x.href)) continue;
     if (/\/apis\/v1\/gtc\//i.test(x.pathname)) continue;
-    if (!/\.pdf$/i.test(x.pathname) && !/downloadBuyerDoc|slafds|\/bidsla\//i.test(x.pathname + x.search)) continue;
+    if (!/\.pdf$/i.test(x.pathname) && !/downloadBuyerDoc|slafds|\/bidsla\/|\/showCatalogue\//i.test(x.pathname + x.search)) continue;
     seen.add(x.href); out.push(x.href);
     if (out.length >= MAX_ATTACHMENTS) break;
   }
@@ -31,7 +31,7 @@ export function extractGemLinks(buf) {
 export function htmlText(h) {
   let t = String(h).replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]*>/g, ' ');
   t = t.replace(/&nbsp;/g, ' ').replace(/&rsquo;|&lsquo;/g, "'").replace(/&ndash;/g, '-').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
-  const a = t.search(/PREAMBLE|Terms and Conditions governing|Service Level Agreement/i);
+  const a = t.search(/Catalogue values for|PREAMBLE|Terms and Conditions governing|Service Level Agreement/i);
   const b = t.search(/WEB INFO|ABOUT GeM/);
   return t.slice(a > 0 ? a : 0, b > a ? b : undefined).slice(0, 60000);
 }
@@ -51,7 +51,7 @@ export async function fetchAttachment(url, fetchImpl = fetch) {
       if (buf.length > MAX_ATTACH_BYTES) return { ok: false, error: 'file is too big' };
       if (buf.slice(0, 5).toString('latin1') !== '%PDF-') {
         // The bid's own terms page is a web page, not a PDF: keep its text.
-        if (/\/bidsla\//i.test(cur) && /html/i.test(r.headers.get('content-type') || '')) {
+        if (/\/(bidsla|showCatalogue)\//i.test(cur) && /html/i.test(r.headers.get('content-type') || '')) {
           const text = htmlText(buf.toString('utf8'));
           return text.length > 200 ? { ok: true, text, bytes: buf.length } : { ok: false, error: 'the terms page was empty' };
         }

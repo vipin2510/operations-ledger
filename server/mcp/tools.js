@@ -7,6 +7,7 @@ import { applyPatch, filterDoc } from '../access.js';
 import { makePatch, isEmptyPatch } from '../../shared/patch.js';
 import { cleanTender, CRITERIA_KINDS } from '../../shared/tender.js';
 import { tenderFromUrls } from '../routes/tender.js';
+import { stageTender } from '../tenderInbox.js';
 
 const TENDER_LEAD_DAYS = 2;
 const lc = s => String(s || '').trim().toLowerCase();
@@ -45,13 +46,22 @@ const CRIT = { type: 'array', items: { type: 'object', properties: { criterion: 
 export const TOOLS = [
   {
     name: 'add_tender_project',
-    description: 'Add a GeM tender to ledgeop as a project in the GeM Tenders pipeline, with its full tender brief (eligibility for vendor / OEM, marks, document mismatches, scope). If a project with the same bid number already exists its tender details are updated instead. Also creates the task "Submit the bid" due 2 days before the closing date. Fill in everything you know from the tender documents; leave out what they do not say.',
+    description: 'Send a GeM tender to ledgeop\'s review sheet (GeM Tenders → Review), one row per tender, with its crisp details: type (AI / non-AI / work order), country, state, department sector, bid number, closing date, value, must-haves, benchmarks, other terms, the PDF address, and the full brief (eligibility for vendor / OEM, marks, document mismatches, scope). The person then keeps or discards each row there; a kept tender becomes a project with a "Submit the bid" task due 2 days before closing. Call it once per tender. Fill in everything you know from the tender documents; leave out what they do not say.',
     inputSchema: { type: 'object', required: ['name'], properties: {
       name: { type: 'string', description: 'Project name, e.g. "Smart Class Labs — Korba 30 hostels"' },
       bidNo: { type: 'string', description: 'GeM bid number, e.g. GEM/2026/B/8405830' },
       department: { type: 'string', description: 'Buyer: ministry / department / office' },
       closing: { type: 'string', description: 'Bid end date, YYYY-MM-DD' },
       estimatedValue: { type: 'number', description: 'Estimated bid value in rupees as a plain number' },
+      category: { type: 'string', enum: ['ai', 'non_ai', 'work_order'], description: 'ai = AI / machine-learning / analytics / computer-vision / chatbot work; work_order = a works or service contract done on site (civil, installation, maintenance, manpower); non_ai = everything else (supply of goods, hardware, ordinary IT)' },
+      country: { type: 'string', description: 'Country of the buyer, normally India' },
+      state: { type: 'string', description: 'State / union territory of the buyer, e.g. Chhattisgarh' },
+      sector: { type: 'string', description: 'Kind of department in one or two words: Forest, Railway, Health, Education, Tribal welfare, Police, Municipal …' },
+      pdfUrl: { type: 'string', description: 'The address (https) of the tender PDF' },
+      links: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, url: { type: 'string' } }, required: ['label', 'url'] }, description: 'Other document addresses of the bid' },
+      mustHave: { type: 'array', items: { type: 'string' }, description: 'Short must-have list, a few words each: registrations, certificates (ISO 9001), OEM authorisation, affidavits, EMD, MSE / local-content rules' },
+      benchmarks: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, value: { type: 'string' } }, required: ['label', 'value'] }, description: 'The numbers to meet: minimum turnover, years of experience, similar orders, registration age, marks cut-off, minimum product specs, delivery days' },
+      otherTerms: { type: 'array', items: { type: 'string' }, description: 'Remaining terms, one short line each: payment terms, penalties, security deposit / PBG, warranty, delivery schedule, pre-bid meeting' },
       overview: { type: 'string', description: 'What the bid is, in two plain sentences' },
       keyFacts: { ...KV, description: 'Buyer, last date, estimated value, EMD and exemptions, delivery, warranty, selection method, security deposit' },
       eligibility: { type: 'object', description: 'Every eligibility condition once, by who must satisfy it', properties: { vendor: CRIT, oem: CRIT, either: CRIT } },
@@ -72,7 +82,7 @@ export const TOOLS = [
   },
   {
     name: 'add_tender_from_links',
-    description: 'Add a GeM tender to ledgeop from the direct web addresses of its PDFs — ledgeop downloads and reads them itself (the bid document and every linked document: scope of work, eligibility for vendor / OEM, marks, buyer terms), writes the bid brief and creates the project in the GeM Tenders pipeline with a "Submit the bid" task due 2 days before closing. Use this when the user gives you links instead of the files. Takes about half a minute. Only https addresses on gem.gov.in work.',
+    description: 'Send a GeM tender to ledgeop\'s review sheet from the direct web addresses of its documents — ledgeop downloads and reads them itself (the bid document, every linked PDF, the buyer\'s terms page and the product catalogue), writes the brief, sorts it (AI / non-AI / work order, state, department sector) and puts it on the review sheet to be kept or discarded. Use this when the user gives you links instead of the files. Takes about half a minute. Only https addresses on gem.gov.in work.',
     inputSchema: { type: 'object', required: ['urls'], properties: {
       urls: { type: 'array', items: { type: 'string' }, description: 'Direct PDF addresses: the bid document first if there is one, then the linked documents (up to 10)' },
       name: { type: 'string', description: 'Project name; leave out to use the tender\'s own title' },
@@ -103,19 +113,26 @@ async function addTender(user, a) {
     fileName: 'added from Claude', at: new Date().toISOString(), by: user.name, title: name, bidNo: str(a.bidNo, 80), department: str(a.department, 200), summary: str(a.overview, 800), closing,
     estimatedValue: Number(a.estimatedValue) || 0, criteria: a.criteria, items: a.items, documents: a.documents, dates: a.dates, fees: a.fees, info: a.keyFacts,
     scope: (a.scopeSummary || (a.deliverables || []).length || (a.penalties || []).length || (a.schedule || []).length) ? [{ kind: 'scope', title: 'Scope of work (from Claude)', ok: true, summary: a.scopeSummary, deliverables: a.deliverables, penalties: a.penalties, schedule: a.schedule }] : [],
-    brief: { overview: a.overview, keyFacts: a.keyFacts, eligibility: a.eligibility, marks: a.marks, conflicts: a.conflicts, missing: a.missing, nextSteps: a.nextSteps },
+    category: a.category, country: a.country, state: a.state, sector: a.sector, pdfUrl: a.pdfUrl, links: a.links,
+    brief: { overview: a.overview, keyFacts: a.keyFacts, eligibility: a.eligibility, marks: a.marks, conflicts: a.conflicts, missing: a.missing, nextSteps: a.nextSteps, mustHave: a.mustHave, benchmarks: a.benchmarks, otherTerms: a.otherTerms },
   });
   if (!tender) throw new Error('There was nothing about the tender to save.');
-  return storeTender(user, tender, name);
+  return stage(user, tender, name);
+}
+
+// Claude never writes projects directly: the tender goes to the review sheet (GeM Tenders → Review), where it is kept or discarded.
+async function stage(user, tender, name) {
+  const r = await stageTender({ by: user.email, byName: user.name, name, tender });
+  return (r.replaced ? 'Updated the waiting entry for ' : 'Sent to the review sheet: ') + '“' + name + '”' + (tender.bidNo ? ' (' + tender.bidNo + ')' : '') + '. ' + r.pending + ' tender' + (r.pending === 1 ? ' is' : 's are') + ' waiting for the person to keep or discard in ledgeop → GeM Tenders → Review. Nothing is added to the projects until they keep it.';
 }
 
 // Put a cleaned tender into ledgeop: a new project in the GeM Tenders pipeline (or update the one with the same bid number) and its "submit the bid" task.
-async function storeTender(user, tender, name) {
+export async function storeTender(user, tender, name) {
   const r = await commitAs(user, doc => {
     if (!doc.pipelines || !doc.pipelines.gem) throw new Error('There is no GeM Tenders pipeline in ledgeop.');
     const bid = lc(tender.bidNo);
     const had = bid && (doc.projects || []).find(p => p.tender && lc(p.tender.bidNo) === bid);
-    if (had) { had.tender = tender; had.updatedAt = todayISO(); return { id: had.id, created: false, task: null }; }
+    if (had) { had.tender = tender; had.updatedAt = todayISO(); return { id: had.id, created: false, task: null, taskId: '' }; }
     const id = newId();
     const proj = { id, pipeline: 'gem', name, client: tender.department, firm: '', firms: [], value: tender.estimatedValue || 0, target: 0, status: 'pipeline', contact: '', assignee: user.name, members: [], requests: [], docs: '', docsAt: '', docsBy: '', steps: [], nextStep: '', nextDue: '', notes: [tender.bidNo && 'Bid no: ' + tender.bidNo, tender.summary].filter(Boolean).join('\n'), stages: {}, createdAt: todayISO(), updatedAt: todayISO(), tender };
     doc.projects.push(proj);
@@ -123,12 +140,22 @@ async function storeTender(user, tender, name) {
     if (!due || due < todayISO()) due = '';
     const t = mkTask(user, { title: 'Submit the bid on GeM' + (tender.bidNo ? ' (' + tender.bidNo + ')' : ''), projectId: id, pipeline: 'gem', due, order: (doc.tasks || []).reduce((m, x) => Math.max(m, Number(x.order) || 0), 0) + 1 });
     doc.tasks.push(t);
-    return { id, created: true, task: t.title, due };
+    return { id, created: true, task: t.title, taskId: t.id, due };
   });
   if (r.denied && r.denied.length) throw new Error('ledgeop did not allow this change for you (' + r.denied.slice(0, 3).join(', ') + ').');
-  return r.out.created
+  const msg = r.out.created
     ? 'Added the project “' + name + '” to the GeM Tenders pipeline (id ' + r.out.id + ')' + (r.out.due ? ', with the task “' + r.out.task + '” due ' + r.out.due + '.' : '.')
     : 'A project with bid number ' + tender.bidNo + ' already existed (id ' + r.out.id + '); its tender details were updated.';
+  return { ...r.out, msg };
+}
+
+// Undo a keep: take away the project (and its "submit the bid" task) that the keep created.
+export async function removeKept(user, projectId, taskId) {
+  const r = await commitAs(user, doc => {
+    doc.projects = (doc.projects || []).filter(p => p.id !== projectId);
+    doc.tasks = (doc.tasks || []).filter(t => t.id !== taskId && t.projectId !== projectId);
+  });
+  if (r.denied && r.denied.length) throw new Error('You are not allowed to delete that project, so the keep cannot be undone here.');
 }
 
 // ledgeop reads the PDFs itself with its own AI; the answer tells Claude what went in, so it can report it to the person.
@@ -137,7 +164,7 @@ async function addFromLinks(user, a) {
   if (!r.ok) throw new Error(r.error);
   const t = cleanTender({ ...r.tender, ...(str(a.bidNo, 80) ? { bidNo: str(a.bidNo, 80) } : {}), ...(iso(a.closing) ? { closing: iso(a.closing) } : {}), ...(str(a.department, 200) ? { department: str(a.department, 200) } : {}) });
   const name = str(a.name, 200) || str(t.title, 200) || ('Tender ' + (t.bidNo || ''));
-  const msg = await storeTender(user, t, name);
+  const msg = await stage(user, t, name);
   const b = t.brief || {};
   const n = x => (Array.isArray(x) ? x.length : 0);
   const docs = (t.scope || []).filter(s => s.ok).length;
