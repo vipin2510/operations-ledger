@@ -7,7 +7,8 @@ import { STATUS_LABEL, nextTask, markDone } from '../lib/model.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { DashboardInsights } from './DashboardInsights.jsx';
 import { canSeeMoney } from '../lib/insights.js';
-import { visiblePipelineKeys } from '../lib/perms.js';
+import { visiblePipelineKeys, can } from '../lib/perms.js';
+import { useDeleteTask } from '../lib/useDeleteTask.js';
 import { CardFilter } from '../components/CardFilter.jsx';
 import { filterTasks } from '../lib/cardFilters.js';
 
@@ -21,6 +22,8 @@ const activate = fn => ({
 export function Dashboard() {
   const { doc, commit, setView, setExpandedId, openProject, me } = useLedger();
   const money = canSeeMoney(me);
+  const deleteTask = useDeleteTask();
+  const c = can(me);
   const toast = useToast();
   const { pipelines, projects } = doc;
   const { prefs, setPref } = usePrefs();            // saved per person on the server
@@ -114,6 +117,7 @@ export function Dashboard() {
                 </div>
                 <span className="dl-owner">{asMeList(t.assignees, me).join(', ') || 'Unassigned'}</span>
                 <span className={'ns-item-due ' + (due ? due.status : 'none')} title={due ? due.full : undefined}>{due ? due.text : 'No date'}</span>
+                {c.deleteTask(t) && <button className="chev dl-del" title="Delete this task" aria-label={'Delete ' + t.title} onClick={e => { e.stopPropagation(); deleteTask(t); }}><Icon name="trash" /></button>}
               </div>
             );
           })}
