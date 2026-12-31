@@ -247,6 +247,12 @@ describe('the /mcp endpoint', () => {
     expect((await run('update_oem', { project: 'alpha', oem: 'dell', status: 'authorised', notes: 'MAF received' })).err).toBe(false);
     expect((await run('get_project', { project: 'alpha' })).text).toContain('MAF received');
     expect((await run('update_oem', { project: 'alpha', oem: 'nobody' })).err).toBe(true);
+    const many = await run('add_oems', { project: 'alpha', oems: [{ name: 'Cisco', product: 'Switches', notes: 'Authorised partner in Raipur' }, { name: 'Dell India', product: 'Laptops', notes: 'again' }, { name: '' }] });
+    expect(many.err).toBe(false); expect(many.text).toContain('1 new OEM');
+    expect(mem.get('main').projects.find(x => x.name === 'Alpha Co').oems.map(o => o.name)).toEqual(['Dell India', 'Cisco']);
+    mem.get('main').projects.find(x => x.name === 'Alpha Co').tender = { bidNo: 'GEM/1', items: [{ name: 'Switch', quantity: '10', spec: '24 port' }], brief: { eligibility: { oem: [{ criterion: 'MAF', requirement: 'OEM authorisation' }] } }, scope: [{ kind: 'atc', title: 'ATC', conditions: ['Onsite warranty 3 years'] }] };
+    const gp = (await run('get_project', { project: 'alpha' })).text;
+    expect(gp).toContain('24 port'); expect(gp).toContain('OEM authorisation'); expect(gp).toContain('Onsite warranty 3 years');
     expect((await run('summary', {})).text).toContain('openTasks');
   });
 

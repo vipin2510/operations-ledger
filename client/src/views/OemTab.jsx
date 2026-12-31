@@ -70,7 +70,7 @@ export function OemTab({ project: p, canEdit }) {
               </div>
             )}
           </div>
-        )) : <div style={{ fontSize: 12, color: 'var(--ink-4)', padding: '4px 0' }}>No OEM added yet. Add who makes or authorises what this tender needs.</div>}
+        )) : <div style={{ fontSize: 12, color: 'var(--ink-4)', padding: '4px 0' }}>No OEM yet. In your Claude chat say “find the OEMs this tender needs for <project name> and add them to ledgeop” — Claude reads the tender, adds each OEM here and notes where to get it.</div>}
       </div>
       {canEdit && !form && <button className="btn-secondary pd-addtask" onClick={() => setForm({ ...BLANK })}><Icon name="plus" /> Add an OEM</button>}
       {canEdit && form && (

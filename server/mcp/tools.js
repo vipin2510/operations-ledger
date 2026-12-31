@@ -280,7 +280,7 @@ async function addProject(user, a) {
 // ── Everything else Claude may do: read, change and delete tasks, projects, meetings, contacts and follow-ups. All of it goes through commitAs → applyPatch as the signed-in person. ──
 const S = { type: 'string' };
 const NEW_TOOLS = [
-  { name: 'get_project', description: 'Full details of one project: status, client, value, notes, contact, tender summary, stages and its tasks.', inputSchema: { type: 'object', required: ['project'], properties: { project: { type: 'string', description: 'Name, id or bid number' } } } },
+  { name: 'get_project', description: 'Full details of one project: status, client, value, notes, contact, stages, its tasks, its OEMs, and for a tender everything ledgeop read from it — items to supply, OEM / vendor eligibility, ATC and scope conditions, deliverables. Read this first when asked to find the OEMs a tender needs.', inputSchema: { type: 'object', required: ['project'], properties: { project: { type: 'string', description: 'Name, id or bid number' } } } },
   { name: 'update_project', description: 'Change a project: name, client, status, value, target, owner, contact, notes (appended unless replaceNotes), or mark a stage in_progress/done.', inputSchema: { type: 'object', required: ['project'], properties: { project: S, name: S, client: S, status: { type: 'string', enum: ['pipeline', 'sanctioned', 'completed'] }, value: { type: 'number' }, target: { type: 'number' }, owner: S, contact: S, notes: { type: 'string', description: 'Text added to the notes' }, replaceNotes: { type: 'boolean' }, stage: { type: 'string', description: 'Stage name of its pipeline' }, stageStatus: { type: 'string', enum: ['in_progress', 'done', 'clear'] } } } },
   { name: 'delete_project', description: 'Permanently delete a project and its tasks. Ask the person first, and pass confirm: true only after they agreed.', inputSchema: { type: 'object', required: ['project', 'confirm'], properties: { project: S, confirm: { type: 'boolean' } } } },
   { name: 'list_tasks', description: 'List tasks. Filter by assignee (name), project, status (open/done/all, default open), overdue, or due on/before a date.', inputSchema: { type: 'object', properties: { assignee: S, project: S, status: { type: 'string', enum: ['open', 'done', 'all'] }, overdue: { type: 'boolean' }, dueBefore: { type: 'string', description: 'YYYY-MM-DD' }, limit: { type: 'number' } } } },
@@ -304,6 +304,7 @@ TOOLS.push(...NEW_TOOLS);
 const OEM_PROPS = { name: S, product: { type: 'string', description: 'The item / product they supply for this tender' }, contact: { type: 'string', description: 'Contact person' }, phone: S, email: S, status: { type: 'string', enum: OEM_STATUS.map(s => s[0]), description: 'to_find, contacted, quote (quote received), authorised (authorisation / MAF received), declined' }, quote: { type: 'number', description: 'Quoted price in rupees' }, notes: { type: 'string', description: 'What you found: authorisation terms, lead time, where you found them, links' } };
 TOOLS.push(
   { name: 'add_oem', description: 'Save an OEM / manufacturer / authorised source you found for a tender project (shown in the project’s OEMs tab). Use it after researching where to buy or get authorisation (MAF) for what a tender needs.', inputSchema: { type: 'object', required: ['project', 'name'], properties: { project: { type: 'string', description: 'Project name, id or bid number' }, ...OEM_PROPS } } },
+  { name: 'add_oems', description: 'Save several OEMs for one tender project in one go (same as add_oem, many at once). Use it after you have read the tender (get_project) and worked out, item by item, which manufacturers the bidder needs authorisation (MAF) or quotes from. Put in each OEM’s notes WHERE to get it: authorised distributor / channel partner / state-level dealer, official partner-locator or contact page, GeM seller listing, and what the tender needs from them (MAF, warranty, service centre, etc.). Never invent phone numbers or emails — leave them out unless you found them from a real source, and mention the source in notes.', inputSchema: { type: 'object', required: ['project', 'oems'], properties: { project: { type: 'string', description: 'Project name, id or bid number' }, oems: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name'], properties: OEM_PROPS } } } } },
   { name: 'update_oem', description: 'Change an OEM already saved on a project (found by its name): status, contact, quote, notes.', inputSchema: { type: 'object', required: ['project', 'oem'], properties: { project: S, oem: { type: 'string', description: 'The OEM’s name as saved' }, ...OEM_PROPS, name: S } } },
 );
 
@@ -316,6 +317,16 @@ const needOne = (x, kind, ref) => { if (!x) throw new Error('I could not find ex
 const taskRow = t => ({ id: t.id, title: t.title, assignees: t.assignees, due: t.due || '', status: t.status, priority: t.priority, projectId: t.projectId || '' });
 const asDoc = async user => filterDoc(await readRow('main', {}), user);
 
+// Everything ledgeop read from the tender, so Claude can work out which OEMs it needs without the PDF: items, eligibility (vendor / OEM / either), ATC and scope conditions, deliverables.
+const lst = (v, n) => (Array.isArray(v) ? v : []).slice(0, n);
+function tenderForClaude(t, b) {
+  const el = b.eligibility || {};
+  return { bidNo: t.bidNo, title: t.title, department: t.department, closing: t.closing, estimatedValue: t.estimatedValue, overview: b.overview || t.summary || '',
+    items: lst(t.items, 60), oemEligibility: lst(el.oem, 30), eitherEligibility: lst(el.either, 30), vendorEligibility: lst(el.vendor, 30), criteria: lst(t.criteria, 40).map(c => c.text || c.short),
+    keyFacts: lst(b.keyFacts, 30), buyerTerms: lst(t.info, 40),
+    documents: lst(t.scope, 10).map(a => ({ kind: a.kind, title: a.title, summary: a.summary, deliverables: lst(a.deliverables, 40), conditions: lst(a.conditions, 40), penalties: lst(a.penalties, 25) })) };
+}
+
 async function getProject(user, a) {
   const doc = await asDoc(user); const p = needOne(findProject(doc, a.project), 'project', a.project);
   const pl = (doc.pipelines || {})[p.pipeline] || { stages: [] };
@@ -323,7 +334,7 @@ async function getProject(user, a) {
   return JSON.stringify({ id: p.id, name: p.name, client: p.client, pipeline: pl.label || p.pipeline, status: p.status, value: p.value, target: p.target, owner: p.assignee, contact: p.contact, notes: p.notes,
     stages: (pl.stages || []).map(s => ({ stage: s.label, status: (p.stages && p.stages[s.id] && p.stages[s.id].status) || 'todo' })),
     oems: (p.oems || []).map(o => ({ name: o.name, product: o.product, status: o.status, contact: o.contact, phone: o.phone, email: o.email, quote: o.quote, notes: o.notes })),
-    tender: p.tender ? { bidNo: p.tender.bidNo, department: p.tender.department, closing: p.tender.closing, overview: b.overview || p.tender.summary || '' } : null,
+    tender: p.tender ? tenderForClaude(p.tender, b) : null,
     tasks: (doc.tasks || []).filter(t => t.projectId === p.id).map(taskRow) }, null, 1);
 }
 
@@ -371,6 +382,25 @@ async function addOem(user, a) {
   });
   denyCheck(r, 'you may not change that project');
   return (r.out.updated ? 'Updated the OEM “' : 'Saved the OEM “') + r.out.name + '” on “' + r.out.project + '” (' + r.out.count + ' OEM' + (r.out.count === 1 ? '' : 's') + ' there now). It shows in the project’s OEMs tab.';
+}
+
+async function addOems(user, a) {
+  const list = Array.isArray(a.oems) ? a.oems.slice(0, 20) : [];
+  if (!list.length) throw new Error('Give at least one OEM.');
+  const r = await commitAs(user, doc => {
+    const p = needOne(findProject(doc, a.project), 'project', a.project);
+    p.oems = p.oems || []; let added = 0, updated = 0;
+    for (const x of list) {
+      const o = cleanOem({ ...x, id: undefined, updatedAt: todayISO() });
+      if (!o) continue;
+      const had = p.oems.findIndex(y => lc(y.name) === lc(o.name) && lc(y.product) === lc(o.product));
+      if (had >= 0) { p.oems[had] = { ...p.oems[had], ...o, id: p.oems[had].id }; updated++; } else { p.oems.push(o); added++; }
+    }
+    p.updatedAt = todayISO();
+    return { project: p.name, added, updated, count: p.oems.length };
+  });
+  denyCheck(r, 'you may not change that project');
+  return 'Saved on “' + r.out.project + '”: ' + r.out.added + ' new OEM' + (r.out.added === 1 ? '' : 's') + (r.out.updated ? ', ' + r.out.updated + ' updated' : '') + ' (' + r.out.count + ' there now). They show in the project’s OEMs tab.';
 }
 
 async function updateOem(user, a) {
@@ -541,7 +571,7 @@ export async function callTool(user, name, args) {
   if (name === 'list_pipelines') return listPipelines(user);
   if (name === 'add_project') return addProject(user, a);
   if (name === 'create_pipeline') return createPipeline(user, a);
-  const MORE = { add_oem: addOem, update_oem: updateOem, get_project: getProject, update_project: updateProject, delete_project: deleteProject, list_tasks: listTasks, update_task: updateTask, delete_task: deleteTask, list_meetings: listMeetings, add_meeting: addMeeting, update_meeting: updateMeeting, delete_meeting: deleteMeeting, list_people: listPeople, add_person: addPerson, list_team: listTeam, list_followups: listFollowups, add_followup: addFollowup, complete_followup: completeFollowup, summary };
+  const MORE = { add_oem: addOem, add_oems: addOems, update_oem: updateOem, get_project: getProject, update_project: updateProject, delete_project: deleteProject, list_tasks: listTasks, update_task: updateTask, delete_task: deleteTask, list_meetings: listMeetings, add_meeting: addMeeting, update_meeting: updateMeeting, delete_meeting: deleteMeeting, list_people: listPeople, add_person: addPerson, list_team: listTeam, list_followups: listFollowups, add_followup: addFollowup, complete_followup: completeFollowup, summary };
   if (MORE[name]) return MORE[name](user, a);
   throw new Error('Unknown tool ' + name);
 }
