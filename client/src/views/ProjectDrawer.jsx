@@ -109,6 +109,7 @@ export function ProjectDrawer({ project: p, onClose }) {
   const canEdit = c.editProject(p);
   const deleteProject = useDeleteProject();
   const [tab, setTab] = useState('info');
+  const [wide, setWide] = useState(false);                     // the OEMs sheet can take the whole width
   // While the panel is open the page makes room for it (it sits beside the list, not over it).
   useEffect(() => { document.body.classList.add('pd-open'); return () => document.body.classList.remove('pd-open'); }, []);
   // Esc closes the panel — unless a dialog is open (it takes the key first).
@@ -119,7 +120,7 @@ export function ProjectDrawer({ project: p, onClose }) {
   }, [onClose]);
   return (
     <>
-      <aside className="pd" role="complementary" aria-label={'Project: ' + p.name}>
+      <aside className={'pd' + (wide && tab === 'oems' ? ' wide' : '')} role="complementary" aria-label={'Project: ' + p.name}>
         <div className="pd-head">
           <div className="pd-title"><div className="pd-name" title={p.name}>{p.name}</div>{p.client && <div className="pd-client">{p.client}</div>}</div>
           {c.deleteProject(p) && <button className="chev" title="Delete this project" aria-label={'Delete ' + p.name} onClick={async () => { await deleteProject(p); }}><Icon name="trash" /></button>}
@@ -128,6 +129,7 @@ export function ProjectDrawer({ project: p, onClose }) {
         <div className="pd-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'info'} className={tab === 'info' ? 'on' : ''} onClick={() => setTab('info')}>Info</button>
           <button role="tab" aria-selected={tab === 'oems'} className={tab === 'oems' ? 'on' : ''} onClick={() => setTab('oems')}>OEMs{(p.oems || []).length ? <span className="pd-n">{p.oems.length}</span> : null}</button>
+          {tab === 'oems' && <button className="btn-ghost pd-wide-btn" onClick={() => setWide(w => !w)}>{wide ? 'Narrow' : 'Widen sheet'}</button>}
         </div>
         <div className="pd-body">
           {tab === 'oems' ? <OemTab project={p} canEdit={canEdit} /> : <InfoTab project={p} canEdit={canEdit} />}
