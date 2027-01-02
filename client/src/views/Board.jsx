@@ -125,8 +125,8 @@ export function Board() {
                     {t.delayReason && <div className="kb-delay">delayed: {t.delayReason}</div>}
                     <div className="kb-foot">
                       <span className="kb-avs" title={who.join(', ') || 'Unassigned'}>
-                        {who.slice(0, 3).map(n => <span className="kb-av" key={n}>{initials(n)}</span>)}
-                        {who.length > 3 && <span className="kb-av more">+{who.length - 3}</span>}
+                        {who.slice(0, 1).map(n => <span className="kb-av" key={n}>{initials(n)}</span>)}
+                        {who.length > 1 && <span className="kb-av more">+{who.length - 1}</span>}
                         {!who.length && <span className="kb-av none">?</span>}
                       </span>
                       <span className="kb-who" title={(t.createdByName ? 'Owner: ' + t.createdByName + ' · ' : '') + 'Assigned to: ' + (who.join(', ') || 'nobody') + (who.length ? ' · ' + who.map(a => { const s = seenOf(t, a); return a + (s ? ' saw it ' + fmtWhen(s.at) : ' has not opened it'); }).join('; ') : '')}>{who.length ? who[0] : 'Unassigned'}</span>

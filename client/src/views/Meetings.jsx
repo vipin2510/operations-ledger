@@ -7,7 +7,7 @@ import { useDialog } from '../context/DialogContext.jsx';
 import { Icon, IconDot } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { api } from '../lib/api.js';
-import { today, newId, formatDueDate, asMeList } from '../lib/format.js';
+import { today, newId, formatDueDate, asMeList, whoShort } from '../lib/format.js';
 import { normalizeTask, nextTaskOrder, markDone as markTaskDone, addMissingPeople, allPeople } from '../lib/model.js';
 
 const fmtDT = s => {
@@ -80,7 +80,7 @@ function Card({ m, edit }) {
           <div className="detail-label">Action items ({tasks.length})</div>
           {tasks.map(t => (
             <div key={t.id} className={'task-mini ' + (t.status === 'done' ? 'done' : '')}>
-              {t.status === 'done' ? '✓' : '○'} {t.title}{(t.assignees || []).length > 0 && ` — ${asMeList(t.assignees, me).join(', ')}`}
+              {t.status === 'done' ? '✓' : '○'} {t.title}{(t.assignees || []).length > 0 && ` — ${whoShort(t.assignees, me)}`}
             </div>
           ))}
         </div>
@@ -170,7 +170,7 @@ function GroupTasks({ group, kind }) {
             <span className={'mk-badge ' + kind}>{W.badge}</span>
             <span className="mg-task-t">{t.title}</span>
             {(() => { const pr = t.projectId && doc.projects.find(x => x.id === t.projectId); return <span className={'pj-tag' + (pr ? '' : ' gen')}>{pr ? pr.name : 'General'}</span>; })()}
-            <span className="mg-task-w">{asMeList(t.assignees, me).join(', ') || 'Unassigned'}</span>
+            <span className="mg-task-w">{whoShort(t.assignees, me) || 'Unassigned'}</span>
             {d && t.status !== 'done' && <span className={'ns-item-due ' + d.status} title={d.full}>{d.text}</span>}
           </div>
         );

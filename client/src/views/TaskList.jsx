@@ -9,7 +9,7 @@ import { CalendarButton } from '../components/CalendarButton.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { can } from '../lib/perms.js';
-import { formatDueDate, fmtWhen, asMeList } from '../lib/format.js';
+import { formatDueDate, fmtWhen, asMeList, whoShort } from '../lib/format.js';
 import { markDone, markOpen, seenOf } from '../lib/model.js';
 
 const PRIO_LABEL = { high: 'High', normal: 'Normal', low: 'Low' };
@@ -86,7 +86,7 @@ export function TaskList({ tasks }) {
     const p = t.projectId ? doc.projects.find(x => x.id === t.projectId) : null;
     const d = t.due ? formatDueDate(t.due) : null;
     const isDone = t.status === 'done';
-    const who = (t.assignees || []).length ? '👤 ' + asMeList(t.assignees, me).join(', ') : '';
+    const who = (t.assignees || []).length ? '👤 ' + whoShort(t.assignees, me) : '';
     const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, t.mkind ? (t.mkind === 'visit' ? 'Visit' : 'Meet') + (t.mgroup ? ' · ' + t.mgroup : '') : (t.source === 'meeting' && 'from meeting'), trail(t, me)].filter(Boolean).join(' · ');
     return (
       <div key={t.id} className={'task-row ' + (isDone ? 'done ' : '') + (dragOver === t.id ? 'drag-over' : '')} draggable={!isDone}

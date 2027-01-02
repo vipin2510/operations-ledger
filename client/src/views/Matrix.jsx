@@ -4,7 +4,7 @@ import { useUI } from '../context/UIContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { formatINR, formatDueDate, today, isValidISO, asMe, asMeList } from '../lib/format.js';
+import { formatINR, formatDueDate, today, isValidISO, asMe, asMeList, whoShort } from '../lib/format.js';
 import { can } from '../lib/perms.js';
 import { markDone, STATUSES, STATUS_LABEL } from '../lib/model.js';
 import { useDeleteProject } from '../lib/useDeleteProject.js';
@@ -118,7 +118,7 @@ export function Matrix({ pipelineKey }) {
                     return (
                       <div className={'pm-t' + (done ? ' done' : '')} key={t.id}>
                         <button className="task-check" aria-label={done ? 'Done' : 'Mark done: ' + t.title} disabled={!canEdit || done} onClick={() => finishTask(t.id)} />
-                        <span className="pm-who">{asMeList(t.assignees, me).join(', ') || 'Unassigned'}</span>
+                        <span className="pm-who">{whoShort(t.assignees, me) || 'Unassigned'}</span>
                         <span className="pm-t-title">{t.title}</span>
                         {dd && !done && <span className={'ns-item-due ' + dd.status}>{dd.text}</span>}
                         {c.deleteTask && c.deleteTask(t) && <button className="chev pm-t-del" aria-label={'Delete ' + t.title} onClick={() => deleteTask(t)}><Icon name="trash" /></button>}
