@@ -5,6 +5,7 @@ import { usePrefs } from '../context/PrefsContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useDialog } from '../context/DialogContext.jsx';
 import { Icon } from '../components/Icon.jsx';
+import { Who, More } from '../components/Who.jsx';
 import { Select } from '../components/Select.jsx';
 import { formatDueDate, fmtWhen, asMeList } from '../lib/format.js';
 import { BOARD_COLUMNS, taskColumn, nextTaskOrder, markDone, markOpen, seenOf } from '../lib/model.js';
@@ -126,7 +127,7 @@ export function Board() {
                     <div className="kb-foot">
                       <span className="kb-avs" title={who.join(', ') || 'Unassigned'}>
                         {who.slice(0, 1).map(n => <span className="kb-av" key={n}>{initials(n)}</span>)}
-                        {who.length > 1 && <span className="kb-av more">+{who.length - 1}</span>}
+                        {who.length > 1 && <More names={who} className="kb-av more">+{who.length - 1}</More>}
                         {!who.length && <span className="kb-av none">?</span>}
                       </span>
                       <span className="kb-who" title={(t.createdByName ? 'Owner: ' + t.createdByName + ' · ' : '') + 'Assigned to: ' + (who.join(', ') || 'nobody') + (who.length ? ' · ' + who.map(a => { const s = seenOf(t, a); return a + (s ? ' saw it ' + fmtWhen(s.at) : ' has not opened it'); }).join('; ') : '')}>{who.length ? who[0] : 'Unassigned'}</span>

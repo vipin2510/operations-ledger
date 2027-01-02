@@ -9,7 +9,8 @@ import { CalendarButton } from '../components/CalendarButton.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { WhatsAppButton } from '../components/WhatsAppButton.jsx';
 import { can } from '../lib/perms.js';
-import { formatDueDate, fmtWhen, asMeList, whoShort } from '../lib/format.js';
+import { formatDueDate, fmtWhen, asMeList } from '../lib/format.js';
+import { Who, More } from '../components/Who.jsx';
 import { markDone, markOpen, seenOf } from '../lib/model.js';
 
 const PRIO_LABEL = { high: 'High', normal: 'Normal', low: 'Low' };
@@ -86,8 +87,8 @@ export function TaskList({ tasks }) {
     const p = t.projectId ? doc.projects.find(x => x.id === t.projectId) : null;
     const d = t.due ? formatDueDate(t.due) : null;
     const isDone = t.status === 'done';
-    const who = (t.assignees || []).length ? '👤 ' + whoShort(t.assignees, me) : '';
-    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, t.mkind ? (t.mkind === 'visit' ? 'Visit' : 'Meet') + (t.mgroup ? ' · ' + t.mgroup : '') : (t.source === 'meeting' && 'from meeting'), trail(t, me)].filter(Boolean).join(' · ');
+    const who = (t.assignees || []).length ? <span>👤 <Who names={t.assignees} me={me} /></span> : '';
+    const meta = [t.createdByName && 'Owner: ' + t.createdByName, who, t.mkind ? (t.mkind === 'visit' ? 'Visit' : 'Meet') + (t.mgroup ? ' · ' + t.mgroup : '') : (t.source === 'meeting' && 'from meeting'), trail(t, me)].filter(Boolean);
     return (
       <div key={t.id} className={'task-row ' + (isDone ? 'done ' : '') + (dragOver === t.id ? 'drag-over' : '')} draggable={!isDone}
         onDragStart={e => { dragId.current = t.id; if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
@@ -106,8 +107,8 @@ export function TaskList({ tasks }) {
             {t.title}
             <span className={'pj-tag' + (p ? '' : ' gen')} title={p ? 'Project: ' + p.name : 'Not linked to a project'}>{p ? p.name : 'General'}</span>
           </div>
-          {(meta || t.delayReason) && (
-            <div className="task-meta">{meta}{t.delayReason && <>{meta ? ' · ' : ''}<span style={{ color: 'var(--red)' }}>delayed: {t.delayReason}</span></>}</div>
+          {(meta.length > 0 || t.delayReason) && (
+            <div className="task-meta">{meta.map((m, i) => <span key={i}>{i ? ' · ' : ''}{m}</span>)}{t.delayReason && <>{meta.length ? ' · ' : ''}<span style={{ color: 'var(--red)' }}>delayed: {t.delayReason}</span></>}</div>
           )}
         </div>
         <div className={'ns-item-due ' + (t.due ? d.status : 'none')} title={t.due ? d.full : undefined}>{t.due ? d.text : 'No date'}</div>

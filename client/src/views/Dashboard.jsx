@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { usePrefs } from '../context/PrefsContext.jsx';
 import { useLedger } from '../context/LedgerContext.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { formatINR, formatDueDate, today, asMeList, whoShort } from '../lib/format.js';
+import { formatINR, formatDueDate, today, asMeList } from '../lib/format.js';
+import { Who, More } from '../components/Who.jsx';
 import { STATUS_LABEL, nextTask, markDone } from '../lib/model.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { DashboardInsights } from './DashboardInsights.jsx';
@@ -115,7 +116,7 @@ export function Dashboard() {
                   <span className="dl-name">{t.title}</span>
                   <span className={'pj-tag' + (proj ? '' : ' gen')}>{proj ? proj.name : 'General'}</span>
                 </div>
-                <span className="dl-owner">{whoShort(t.assignees, me) || 'Unassigned'}</span>
+                <span className="dl-owner"><Who names={t.assignees} me={me} /></span>
                 <span className={'ns-item-due ' + (due ? due.status : 'none')} title={due ? due.full : undefined}>{due ? due.text : 'No date'}</span>
                 {c.deleteTask(t) && <button className="chev dl-del" title="Delete this task" aria-label={'Delete ' + t.title} onClick={e => { e.stopPropagation(); deleteTask(t); }}><Icon name="trash" /></button>}
               </div>
