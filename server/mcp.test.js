@@ -247,9 +247,6 @@ describe('the /mcp endpoint', () => {
     expect((await run('update_oem', { project: 'alpha', oem: 'dell', status: 'authorised', notes: 'MAF received' })).err).toBe(false);
     expect((await run('get_project', { project: 'alpha' })).text).toContain('MAF received');
     expect((await run('update_oem', { project: 'alpha', oem: 'nobody' })).err).toBe(true);
-    expect((await run('add_oem', { project: 'alpha', name: 'HP', product: 'Printers', qty: 10, rate: 20000, discount: 10 })).err).toBe(false);
-    expect(mem.get('main').projects.find(x => x.name === 'Alpha Co').oems.find(o => o.name === 'HP')).toMatchObject({ qty: 10, rate: 20000, discount: 10, quote: 180000 });
-    mem.get('main').projects.find(x => x.name === 'Alpha Co').oems = mem.get('main').projects.find(x => x.name === 'Alpha Co').oems.filter(o => o.name !== 'HP');
     const many = await run('add_oems', { project: 'alpha', oems: [{ name: 'Cisco', product: 'Switches', notes: 'Authorised partner in Raipur' }, { name: 'Dell India', product: 'Laptops', notes: 'again' }, { name: '' }] });
     expect(many.err).toBe(false); expect(many.text).toContain('1 new OEM');
     expect(mem.get('main').projects.find(x => x.name === 'Alpha Co').oems.map(o => o.name)).toEqual(['Dell India', 'Cisco']);

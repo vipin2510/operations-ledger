@@ -2930,7 +2930,7 @@ td.tr-act { height: 1px; padding: 8px; width: 120px; min-width: 110px; }
 
 /* OEMs as a spreadsheet */
 .sh-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-.sh { border-collapse: collapse; width: 100%; min-width: 1360px; font-size: 12.5px; }
+.sh { border-collapse: collapse; width: 100%; min-width: 1040px; font-size: 12.5px; }
 .sh th { position: sticky; top: 0; background: var(--paper-2, #f4f2e8); text-align: left; font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); padding: 7px 8px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); white-space: nowrap; }
 .sh td { padding: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: middle; }
 .sh th:last-child, .sh td:last-child { border-right: 0; } .sh tr:last-child td { border-bottom: 0; }

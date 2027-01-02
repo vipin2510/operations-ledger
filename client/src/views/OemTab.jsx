@@ -6,8 +6,7 @@ import { Icon } from '../components/Icon.jsx';
 import { today } from '../lib/format.js';
 import { OEM_STATUS, cleanOem } from '../../../shared/oem.js';
 
-const BLANK = { name: '', product: '', contact: '', phone: '', email: '', status: 'to_find', qty: '', rate: '', discount: '', landing: '', quote: '', notes: '' };
-const inr = n => (n > 0 ? '₹' + Math.round(n).toLocaleString('en-IN') : '');
+const BLANK = { name: '', product: '', contact: '', phone: '', email: '', status: 'to_find', quote: '', notes: '' };
 
 // One spreadsheet cell: type, then leave the cell (Tab / Enter / click away) to save. Esc puts the old value back.
 function Cell({ value, onSave, disabled, ...rest }) {
@@ -58,7 +57,7 @@ export function OemTab({ project: p, canEdit }) {
       <div className="sh-wrap">
         <table className="sh">
           <thead>
-            <tr><th className="sh-no">#</th>{COLS.map(([k, l, c]) => <th key={k} className={c}>{l}</th>)}<th className="sh-st">Status</th><th className="sh-n">Qty</th><th className="sh-q">Rate ₹</th><th className="sh-n">Disc %</th><th className="sh-q">Landing ₹</th><th className="sh-q">Total ₹</th><th className="sh-nt">Notes — where to get it, terms</th><th className="sh-x" /></tr>
+            <tr><th className="sh-no">#</th>{COLS.map(([k, l, c]) => <th key={k} className={c}>{l}</th>)}<th className="sh-st">Status</th><th className="sh-q">Quote ₹</th><th className="sh-nt">Notes — where to get it, terms</th><th className="sh-x" /></tr>
           </thead>
           <tbody>
             {list.map((o, i) => (
@@ -66,11 +65,7 @@ export function OemTab({ project: p, canEdit }) {
                 <td className="sh-no">{i + 1}</td>
                 {COLS.map(([k, l, c]) => <td key={k} className={c}><Cell value={o[k]} disabled={!canEdit} aria-label={l + ' of ' + o.name} onSave={v => edit(o.id, { [k]: v })} /></td>)}
                 <td className="sh-st"><select className={'sh-sel s-' + o.status} value={o.status} disabled={!canEdit} aria-label={'Status of ' + o.name} onChange={e => edit(o.id, { status: e.target.value })}>{OEM_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></td>
-                <td className="sh-n"><Cell value={o.qty || ''} inputMode="decimal" disabled={!canEdit} aria-label={'Quantity of ' + o.name} onSave={v => edit(o.id, { qty: v })} /></td>
-                <td className="sh-q"><Cell value={o.rate || ''} inputMode="numeric" disabled={!canEdit} aria-label={'Rate of ' + o.name} onSave={v => edit(o.id, { rate: v })} /></td>
-                <td className="sh-n"><Cell value={o.discount || ''} inputMode="decimal" disabled={!canEdit} aria-label={'Discount of ' + o.name} onSave={v => edit(o.id, { discount: v })} /></td>
-                <td className="sh-q"><Cell value={o.landing || ''} inputMode="numeric" disabled={!canEdit} aria-label={'Landing cost of ' + o.name} onSave={v => edit(o.id, { landing: v })} /></td>
-                <td className="sh-q sh-tot">{o.qty > 0 && o.rate > 0 ? <span className="sh-calc">{inr(o.quote)}</span> : <Cell value={o.quote > 0 ? o.quote : ''} inputMode="numeric" disabled={!canEdit} aria-label={'Total of ' + o.name} onSave={v => edit(o.id, { quote: v })} />}</td>
+                <td className="sh-q"><Cell value={o.quote > 0 ? o.quote : ''} inputMode="numeric" disabled={!canEdit} aria-label={'Quote of ' + o.name} onSave={v => edit(o.id, { quote: v })} /></td>
                 <td className="sh-nt"><Cell value={o.notes} disabled={!canEdit} aria-label={'Notes of ' + o.name} onSave={v => edit(o.id, { notes: v })} /></td>
                 <td className="sh-x">{canEdit && <button className="chev" aria-label={'Remove ' + o.name} onClick={() => remove(o)}><Icon name="trash" /></button>}</td>
               </tr>
@@ -80,19 +75,12 @@ export function OemTab({ project: p, canEdit }) {
                 <td className="sh-no">{list.length + 1}</td>
                 {COLS.map(([k, l, c]) => <td key={k} className={c}><DraftCell value={draft[k]} placeholder={k === 'name' ? 'Type a name to add…' : ''} aria-label={'New OEM ' + l} onSet={v => addDraft({ ...draft, [k]: v })} /></td>)}
                 <td className="sh-st"><select className={'sh-sel s-' + draft.status} value={draft.status} aria-label="New OEM status" onChange={e => addDraft({ ...draft, status: e.target.value })}>{OEM_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></td>
-                <td className="sh-n"><DraftCell value={draft.qty} inputMode="decimal" aria-label="New OEM quantity" onSet={v => addDraft({ ...draft, qty: v })} /></td>
-                <td className="sh-q"><DraftCell value={draft.rate} inputMode="numeric" aria-label="New OEM rate" onSet={v => addDraft({ ...draft, rate: v })} /></td>
-                <td className="sh-n"><DraftCell value={draft.discount} inputMode="decimal" aria-label="New OEM discount" onSet={v => addDraft({ ...draft, discount: v })} /></td>
-                <td className="sh-q"><DraftCell value={draft.landing} inputMode="numeric" aria-label="New OEM landing cost" onSet={v => addDraft({ ...draft, landing: v })} /></td>
-                <td className="sh-q"><DraftCell value={draft.quote} inputMode="numeric" aria-label="New OEM total" onSet={v => addDraft({ ...draft, quote: v })} /></td>
+                <td className="sh-q"><DraftCell value={draft.quote} inputMode="numeric" aria-label="New OEM quote" onSet={v => addDraft({ ...draft, quote: v })} /></td>
                 <td className="sh-nt"><DraftCell value={draft.notes} aria-label="New OEM notes" onSet={v => addDraft({ ...draft, notes: v })} /></td>
                 <td className="sh-x" />
               </tr>
             )}
           </tbody>
-          {list.some(o => o.quote > 0 || o.landing > 0) && (
-            <tfoot><tr className="sh-sum"><td colSpan={9} style={{ textAlign: 'right' }}>Sum of all OEMs</td><td className="sh-q">{inr(list.reduce((s, o) => s + (o.landing > 0 && o.qty > 0 ? o.landing * o.qty : 0), 0))}</td><td className="sh-q sh-tot"><span className="sh-calc">{inr(list.reduce((s, o) => s + (o.quote || 0), 0))}</span></td><td colSpan={2} /></tr></tfoot>
-          )}
         </table>
       </div>
       {!list.length && !canEdit && <div style={{ fontSize: 12, color: 'var(--ink-4)', padding: '4px 0' }}>No OEM yet.</div>}
